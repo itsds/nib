@@ -24,3 +24,21 @@ export function pauseEnd(length: PauseLength, now: number): number {
   next.setHours(24, 0, 0, 0);
   return next.getTime();
 }
+
+export type PauseState = 'off' | 'paused' | 'running';
+
+/** `off`: switched off in Options; `paused`: a pause hasn't ended; `running`: working. */
+export function pauseState(
+  state: { enabled: boolean; pausedUntil: number | null },
+  now: number,
+): PauseState {
+  if (!state.enabled) return 'off';
+  return isPaused(state, now) ? 'paused' : 'running';
+}
+
+/** "until tomorrow" for a pause that ends at (or after) the next midnight, else "until 3:45 PM". */
+export function pauseLabel(until: number, now: number, locale?: string): string {
+  if (until >= pauseEnd('tomorrow', now)) return 'until tomorrow';
+  const time = new Date(until).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+  return `until ${time}`;
+}

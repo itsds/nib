@@ -98,3 +98,20 @@ export function pageSupport(url: string | undefined | null): PageSupport {
 export function isOriginEnabled(settings: Pick<Settings, 'sites'>, origin: string | null): boolean {
   return origin !== null && Object.hasOwn(settings.sites, origin);
 }
+
+/** What the popup says about the page you're on (EXT-07, FLD-18). */
+export type SiteView =
+  | { kind: 'restricted' }
+  | { kind: 'canvas'; origin: string; host: string }
+  | { kind: 'enabled' | 'off'; origin: string; host: string };
+
+export function describeSite(
+  url: string | undefined | null,
+  settings: Pick<Settings, 'sites'>,
+): SiteView {
+  const origin = pageSupport(url) === 'restricted' ? null : originOf(url ?? '');
+  if (!origin) return { kind: 'restricted' };
+  const host = new URL(origin).host;
+  if (pageSupport(url) === 'canvas') return { kind: 'canvas', origin, host };
+  return { kind: isOriginEnabled(settings, origin) ? 'enabled' : 'off', origin, host };
+}

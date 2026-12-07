@@ -1,0 +1,152 @@
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --card: #f6f7f9;
+  --text: #1c1f24;
+  --muted: #5b6370;
+  --border: #d5d9e0;
+  --accent: #3949ab;
+  --accent-text: #ffffff;
+  --problem: #b3261e;
+  --problem-bg: #fdecea;
+  --focus: #6d83f2;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15171b;
+    --card: #1e2127;
+    --text: #e8eaee;
+    --muted: #a3abb8;
+    --border: #353a44;
+    --accent: #8c9eff;
+    --accent-text: #11131a;
+    --problem: #ff8a80;
+    --problem-bg: #3a1f1d;
+    --focus: #b0bcff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  width: 380px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.popup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  min-height: 120px;
+}
+
+.popup-header,
+.popup-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.popup-header h1 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.card p {
+  margin: 0 0 8px;
+}
+
+.card p:last-child {
+  margin-bottom: 0;
+}
+
+.card.problem {
+  background: var(--problem-bg);
+  border-color: var(--problem);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.row p {
+  margin: 0;
+  flex: 1 1 auto;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.problem-text {
+  color: var(--problem);
+}
+
+button {
+  font: inherit;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--accent);
+}
+
+button.link {
+  border: none;
+  background: none;
+  color: var(--accent);
+  padding: 0;
+  text-decoration: underline;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+[data-state='warn'] {
+  border-color: #c77700;
+}
+
+[data-state='stop'] {
+  border-color: var(--problem);
+}
+
+.scratchpad {
+  display: block;
+}

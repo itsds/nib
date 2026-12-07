@@ -119,11 +119,6 @@ export default defineBackground(() => {
     void sites.broadcast({ type: 'config.changed' });
   });
 
-  // Until the popup arrives (task 1.11), the toolbar button opens the options page.
-  browser.action.onClicked.addListener(() => {
-    void browser.runtime.openOptionsPage();
-  });
-
   // The hotkey and the context menu open the panel on any page (D-08).
   browser.commands.onCommand.addListener((command, tab) => {
     void commands.onCommand(command, tab);

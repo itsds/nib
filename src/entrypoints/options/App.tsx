@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { KeySection } from './KeySection';
 import { ModelsSection } from './ModelsSection';
+import { ShortcutSection } from './ShortcutSection';
 
 export function App() {
   const version = browser.runtime.getManifest().version;
@@ -12,6 +13,7 @@ export function App() {
       </header>
       <KeySection />
       <ModelsSection />
+      <ShortcutSection />
     </main>
   );
 }

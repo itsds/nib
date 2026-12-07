@@ -41,6 +41,16 @@ export async function installedOptionsPage(context: BrowserContext): Promise<Pag
   return page;
 }
 
+/**
+ * Error lists whose browser is closing. Requests still in flight when a test
+ * ends fail with "The browser is shutting down": not Nib's errors.
+ */
+const closing = new WeakSet<string[]>();
+
+function record(errors: string[], text: string): void {
+  if (!closing.has(errors)) errors.push(text);
+}
+
 export const test = base.extend<Fixtures>({
   // Every test fails if an extension page or the service worker logs an error.
   // Playwright reads fixture dependencies from this destructuring, so it must stay an object pattern.
@@ -58,20 +68,21 @@ export const test = base.extend<Fixtures>({
     });
     const watch = (page: Page) => {
       page.on('console', (msg) => {
-        if (msg.type() === 'error') consoleErrors.push(`${page.url()}: ${msg.text()}`);
+        if (msg.type() === 'error') record(consoleErrors, `${page.url()}: ${msg.text()}`);
       });
-      page.on('pageerror', (error) => consoleErrors.push(`${page.url()}: ${error.message}`));
+      page.on('pageerror', (error) => record(consoleErrors, `${page.url()}: ${error.message}`));
     };
     context.pages().forEach(watch);
     context.on('page', watch);
     await use(context);
+    closing.add(consoleErrors);
     await context.close();
   },
 
   serviceWorker: async ({ context, consoleErrors }, use) => {
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     worker.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(`service worker: ${msg.text()}`);
+      if (msg.type() === 'error') record(consoleErrors, `service worker: ${msg.text()}`);
     });
     await use(worker);
   },

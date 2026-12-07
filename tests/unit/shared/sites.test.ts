@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  describeSite,
   PRESET_SITES,
   defaultFormality,
   isOriginEnabled,
@@ -64,5 +65,44 @@ describe('sites', () => {
     expect(isOriginEnabled(settings, 'https://evil.claude.ai.test')).toBe(false);
     expect(isOriginEnabled(settings, null)).toBe(false);
     expect(isOriginEnabled({ sites: {} }, 'toString')).toBe(false);
+  });
+});
+
+describe('describeSite (popup)', () => {
+  const settings = {
+    sites: { 'https://mail.google.com': { live: true, formality: 'neutral' as const } },
+  };
+
+  it('EXT-07: says Nib is not available on browser pages, the Web Store and PDFs', () => {
+    for (const url of [
+      undefined,
+      'chrome://extensions/',
+      'https://chromewebstore.google.com/detail/x',
+      'https://example.com/file.pdf',
+      'view-source:https://example.com/',
+    ]) {
+      expect(describeSite(url, settings)).toEqual({ kind: 'restricted' });
+    }
+  });
+
+  it('FLD-18: says canvas editors are not supported', () => {
+    expect(describeSite('https://docs.google.com/document/d/abc/edit', settings)).toEqual({
+      kind: 'canvas',
+      origin: 'https://docs.google.com',
+      host: 'docs.google.com',
+    });
+  });
+
+  it('says whether Nib is on for the site', () => {
+    expect(describeSite('https://mail.google.com/mail/u/0/', settings)).toEqual({
+      kind: 'enabled',
+      origin: 'https://mail.google.com',
+      host: 'mail.google.com',
+    });
+    expect(describeSite('http://localhost:3000/x', settings)).toEqual({
+      kind: 'off',
+      origin: 'http://localhost:3000',
+      host: 'localhost:3000',
+    });
   });
 });

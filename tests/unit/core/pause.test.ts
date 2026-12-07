@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPaused, pauseEnd } from '../../../src/core/pause';
+import { isPaused, pauseEnd, pauseLabel, pauseState } from '../../../src/core/pause';
 
 describe('pause', () => {
   const now = new Date(2026, 11, 7, 15, 30).getTime();
@@ -20,5 +20,24 @@ describe('pause', () => {
   it('is not paused without a timestamp, and always paused when Nib is switched off', () => {
     expect(isPaused({ enabled: true, pausedUntil: null }, now)).toBe(false);
     expect(isPaused({ enabled: false, pausedUntil: null }, now)).toBe(true);
+  });
+});
+
+describe('pause in the popup', () => {
+  const noon = new Date(2026, 11, 7, 12, 0).getTime();
+
+  it('is off, paused or running', () => {
+    expect(pauseState({ enabled: false, pausedUntil: null }, noon)).toBe('off');
+    expect(pauseState({ enabled: true, pausedUntil: noon + 1 }, noon)).toBe('paused');
+    expect(pauseState({ enabled: true, pausedUntil: noon }, noon)).toBe('running');
+    expect(pauseState({ enabled: true, pausedUntil: null }, noon)).toBe('running');
+  });
+
+  it('says "until tomorrow" for a pause to midnight, else the time', () => {
+    expect(pauseLabel(pauseEnd('tomorrow', noon), noon)).toBe('until tomorrow');
+    // Some ICU versions put a narrow no-break space before PM.
+    expect(pauseLabel(pauseEnd('hour', noon), noon, 'en-US').replace(/\s/g, ' ')).toBe(
+      'until 1:00 PM',
+    );
   });
 });
