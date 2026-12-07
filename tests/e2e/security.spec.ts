@@ -2,6 +2,14 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { EXTENSION_PATH, expect, test } from './fixtures';
 import { clickTest, storedEntries, typeKey } from './helpers';
+import {
+  ENABLED,
+  enableSite,
+  fromExtensionPage,
+  nibRunning,
+  openFixture,
+  serveFixtures,
+} from './sites';
 
 const KEY = 'sk-ant-api03-e2e-secret-key-ABCDEF123456';
 const WEB_PAGE = 'http://nib-fixture.test/';
@@ -34,6 +42,41 @@ test.describe('privacy and message safety', () => {
       .filter(([, value]) => value.includes(KEY))
       .map(([key]) => key);
     expect(holding).toEqual(['nib.secret.apiKey']);
+  });
+
+  test("PRV-03: content scripts can't read Nib's storage (TRUSTED_CONTEXTS); they get settings by message", async ({
+    context,
+    extensionId,
+    serviceWorker,
+  }) => {
+    await serveFixtures(context);
+    await fromExtensionPage(context, { type: 'key.set', apiKey: KEY });
+    await enableSite(context, extensionId, ENABLED);
+    const page = await openFixture(context, ENABLED, 'textarea');
+    await expect.poll(() => nibRunning(serviceWorker, page)).toBe(true);
+
+    // A script in the content scripts' world of that tab, as Nib's own runs.
+    const result = await serviceWorker.evaluate(async (url) => {
+      const tab = (await chrome.tabs.query({})).find((t) => t.url === url);
+      const [frame] = await chrome.scripting.executeScript({
+        target: { tabId: tab?.id ?? -1 },
+        func: async () => {
+          let storage: string;
+          try {
+            await chrome.storage.local.get(null);
+            storage = 'read';
+          } catch {
+            storage = 'blocked';
+          }
+          const config: unknown = await chrome.runtime.sendMessage({ type: 'content.config' });
+          return { storage, config: JSON.stringify(config) };
+        },
+      });
+      return frame?.result as { storage: string; config: string };
+    }, page.url());
+    expect(result.storage).toBe('blocked');
+    expect(result.config).toContain('"siteEnabled":true');
+    expect(result.config).not.toContain(KEY);
   });
 
   test('PRV-06: a web page cannot reach Nib, and its postMessage is ignored', async ({

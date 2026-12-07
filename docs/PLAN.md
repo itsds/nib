@@ -2,7 +2,7 @@
 
 > **Working name:** Nib (the tip of a pen). Rename with one find-and-replace if your repo uses another name.
 > **What it is:** a personal, Grammarly-style writing assistant for the browser, powered by the Claude API.
-> **Status:** Phase 0 done (`v0.0.1`) · next step: Phase 1
+> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 in review · next step: Phase 2
 > **Plan date:** 2026-12-07
 
 ## 0. How to read these documents
@@ -110,7 +110,7 @@ nib/
       content/index.ts          # registered at runtime, only on enabled sites
       popup/                    # index.html, main.tsx
       options/                  # index.html, main.tsx
-      practice/                 # index.html (sample editors)
+      practice/                 # index.html, main.ts (sample editors; runs the content code directly)
     core/          # pure TypeScript: no DOM, no chrome.*; 90%+ test coverage
       segment.ts        # paragraphs and sentences (Intl.Segmenter)
       normalize.ts      # nbsp, zero-width, quotes, dashes, NFC
@@ -301,7 +301,7 @@ web_accessible_resources:   none (icons are inline SVG)
 
 ### 3.10 Security and privacy rules (non-negotiable)
 
-1. The API key exists only in `chrome.storage.local` and in background memory. It is never sent to content scripts or pages, never logged, and never exported unless you tick "include key".
+1. The API key exists only in `chrome.storage.local` and in background memory. It is never sent to content scripts or pages, never logged, and never exported unless you tick "include key". `chrome.storage.local` is set to `TRUSTED_CONTEXTS`, so content scripts can't read it at all; they get the few settings they need through the `content.config` message (decided in Phase 1).
 2. Content scripts never make network requests.
 3. No `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `document.write`. ESLint bans them. Model output is rendered with `textContent` or Preact text nodes only. This also keeps Nib working on Trusted Types pages such as Gmail.
 4. Password, payment (`autocomplete="cc-*"`), one-time-code, hidden and read-only fields are never read.
@@ -405,9 +405,9 @@ Tests
 - E2E (mock engine): fixtures textarea, react-textarea, contenteditable and prosemirror. Open with the hotkey → stream → Replace → Ctrl+Z restores the original. Cancel aborts with no change. On a non-enabled fixture site the hotkey works through `activeTab`.
 
 Exit criteria
-- [ ] All tests green; no console errors in the extension or on the fixture pages.
-- [ ] A rewrite never leaves partial or duplicated text (verification plus rollback tested).
-- [ ] Cancel stops the request (the mock engine records the abort).
+- [x] All tests green; no console errors in the extension or on the fixture pages.
+- [x] A rewrite never leaves partial or duplicated text (verification plus rollback tested).
+- [x] Cancel stops the request (the mock engine records the abort).
 
 Your hands-on check: in Gmail (a new email and a reply) and on claude.ai, use the hotkey → Polish → Replace → Ctrl+Z. Try the Scratchpad.
 

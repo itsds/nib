@@ -4,6 +4,7 @@ import {
   OTHER,
   clickMenu,
   enableSite,
+  fromExtensionPage,
   grantOrigin,
   nibRunning,
   openFixture,
@@ -57,6 +58,30 @@ test('PRV-01: a site that is not enabled runs nothing until you press the hotkey
   // The site stays off: no Badge appears on focus.
   await page.locator('#subject').click();
   await expect(page.getByTestId('nib-badge')).toHaveCount(0);
+});
+
+test('PRV-01: on a site that is not enabled, the hotkey → rewrite → Replace → Ctrl+Z works through activeTab', async ({
+  context,
+  extensionId,
+  serviceWorker,
+  setScenario,
+}) => {
+  await setScenario({ rewrite: { chunks: ['I have ', 'an apple.'] } });
+  await fromExtensionPage(context, { type: 'key.set', apiKey: 'sk-ant-api03-e2e-mock-key' });
+  await grantOrigin(context, extensionId, OTHER);
+  const page = await openFixture(context, OTHER, 'textarea');
+  const field = page.locator('#ta');
+  const original = await field.inputValue();
+  await field.click();
+  expect(await pressCommand(serviceWorker, page)).toBe('injected');
+  await page.getByRole('button', { name: 'Polish' }).click();
+  await expect(page.getByTestId('nib-output')).toHaveText('I have an apple.');
+  await page.getByRole('button', { name: 'Replace', exact: true }).click();
+  await expect(page.getByTestId('nib-status')).toHaveText('Replaced.');
+  await expect(field).toHaveValue('I have an apple.');
+  await expect(field).toBeFocused();
+  await page.keyboard.press('Control+z');
+  await expect(field).toHaveValue(original);
 });
 
 test('RWR-14: the hotkey with no field and no selection opens the Scratchpad', async ({

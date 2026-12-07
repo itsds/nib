@@ -15,7 +15,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | FLD-04 | `autocomplete` is `cc-*`, `one-time-code`, `current-password` or `new-password` | Never read or touch them | 1 | U+E |
 | FLD-05 | `contenteditable="true"`, `"plaintext-only"` or `role="textbox"` | Support it | 1 | E |
 | FLD-06 | Field is `readonly`, `disabled`, `aria-readonly` or `aria-disabled` | Skip it | 1 | E |
-| FLD-07 | Field is hidden or tiny (display none, visibility hidden, opacity 0, under 20 px) | Skip it; re-check eligibility when it becomes visible | 1 | E |
+| FLD-07 | Field is hidden or tiny (display none, visibility hidden, opacity 0, under 20 px wide or 12 px tall; a compact one-line input can be under 20 px tall) | Skip it; re-check eligibility when it becomes visible | 1 | E |
 | FLD-08 | Code editors (CodeMirror, Monaco, Ace) or fields marked `data-gramm="false"`, `data-gramm_editor="false"`, `data-enable-grammarly="false"` | Skip them | 1 | E |
 | FLD-09 | Field inside an open shadow root | Detect it through `event.composedPath()` | 2 | E |
 | FLD-10 | Field inside a same-origin, `about:blank` or `srcdoc` iframe (TinyMCE, CKEditor 4) | Support it (`allFrames`, `matchOriginAsFallback`) | 2 | E |

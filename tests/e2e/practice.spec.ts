@@ -1,4 +1,4 @@
-import type { BrowserContext, Page, Worker } from '@playwright/test';
+import type { BrowserContext, Locator, Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { fromExtensionPage, pressCommand } from './sites';
 
@@ -19,13 +19,14 @@ async function saveKey(context: BrowserContext): Promise<void> {
   await fromExtensionPage(context, { type: 'key.set', apiKey: 'sk-ant-api03-e2e-mock-key' });
 }
 
-async function rewriteAndReplace(page: Page, serviceWorker: Worker): Promise<void> {
+async function rewriteAndReplace(page: Page, serviceWorker: Worker, field: Locator) {
   expect(await pressCommand(serviceWorker, page)).toBe('opened');
   await expect(page.getByTestId('nib-panel')).toHaveAttribute('data-scope', 'field');
   await page.getByRole('button', { name: 'Polish' }).click();
   await expect(page.getByTestId('nib-panel')).toHaveAttribute('data-phase', 'done');
   await page.getByRole('button', { name: 'Replace', exact: true }).click();
   await expect(page.getByTestId('nib-status')).toHaveText('Replaced.');
+  await expect(field).toBeFocused();
 }
 
 test('the practice page has a text input, a textarea and a rich text box with mistakes', async ({
@@ -54,7 +55,7 @@ test('textarea: hotkey → rewrite → Replace → Ctrl+Z restores; "Start over"
   const field = page.locator('#practice-email');
   const original = await field.inputValue();
   await field.click();
-  await rewriteAndReplace(page, serviceWorker);
+  await rewriteAndReplace(page, serviceWorker, field);
   await expect(field).toHaveValue(rewrite);
   await page.keyboard.press('Control+z');
   await expect(field).toHaveValue(original);
@@ -77,7 +78,7 @@ test('input: hotkey → rewrite → Replace → Ctrl+Z restores', async ({
   const page = await openPractice(context, extensionId);
   const subject = page.locator('#practice-subject');
   await subject.click();
-  await rewriteAndReplace(page, serviceWorker);
+  await rewriteAndReplace(page, serviceWorker, subject);
   await expect(subject).toHaveValue('A quick question about tomorrow’s meeting');
   await page.keyboard.press('Control+z');
   await expect(subject).toHaveValue('quick question abuot tomorows meeting');
@@ -96,7 +97,7 @@ test('rich text: hotkey → rewrite → Replace → Ctrl+Z restores', async ({
   const notes = page.locator('#practice-notes');
   const before = await notes.innerText();
   await notes.locator('p').first().click();
-  await rewriteAndReplace(page, serviceWorker);
+  await rewriteAndReplace(page, serviceWorker, notes);
   await expect(notes).toHaveText(rewrite);
   await page.keyboard.press('Control+z');
   await expect.poll(() => notes.innerText()).toBe(before);
