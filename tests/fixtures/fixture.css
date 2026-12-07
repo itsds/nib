@@ -1,0 +1,27 @@
+body {
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  margin: 24px;
+  max-width: 760px;
+}
+label {
+  display: block;
+  margin: 12px 0;
+}
+textarea,
+input,
+[contenteditable] {
+  font: inherit;
+}
+[contenteditable] {
+  border: 1px solid #888;
+  padding: 8px;
+  min-height: 80px;
+  margin: 12px 0;
+}
+.mention {
+  background: #def;
+  border-radius: 4px;
+  padding: 0 2px;
+}

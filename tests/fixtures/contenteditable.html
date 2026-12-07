@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Contenteditable fixture</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./fixture.css" />
+  </head>
+  <body>
+    <h1>Contenteditable fixture</h1>
+    <div id="plain" contenteditable="true">i has a apple. Their going to the park.</div>
+    <div id="multi" contenteditable="true">
+      <div>first paragraph has a error.</div>
+      <div>second paragraph too.</div>
+    </div>
+    <div id="rich" contenteditable="true">
+      <p>i has a <b>apple</b>. Their going to the park.</p>
+      <p>
+        See <a href="https://example.com/a">the link</a>&nbsp;now 🙂 and ping
+        <span class="mention" contenteditable="false">@sam</span>.
+      </p>
+      <ul>
+        <li>first item</li>
+        <li>second item</li>
+      </ul>
+      <p>line one<br />line two</p>
+    </div>
+    <div id="pt" contenteditable="plaintext-only">plain only text.</div>
+    <div id="role" role="textbox" contenteditable="true">role textbox text.</div>
+    <div id="compose">
+      <div id="mail" contenteditable="true">
+        <div>hi sam, can we meet tomorow?</div>
+        <div class="gmail_signature">-- Alex, Example Corp</div>
+        <div class="gmail_quote">On Monday Sam wrote: old quoted text.</div>
+      </div>
+    </div>
+    <button id="close-compose" type="button">Close compose</button>
+    <p>Input events seen: <output id="inputs">0</output></p>
+    <script type="module" src="./contenteditable.ts"></script>
+  </body>
+</html>

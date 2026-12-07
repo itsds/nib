@@ -36,15 +36,18 @@ export interface NibContent {
 const TOAST_MS = 5_000;
 const BLUR_GRACE_MS = 150;
 
-/** The frame that should answer the hotkey: the focused one. */
-function isTargetFrame(siteEnabled: boolean): boolean {
-  if (window !== window.top) return document.hasFocus();
+/**
+ * The innermost focused frame: it has focus and its active element isn't a
+ * child frame. At most one frame in a tab matches, so the hotkey never opens
+ * two panels (USR-07). If no frame with Nib matches, the background asks the
+ * top frame directly.
+ */
+function isFocusedFrame(): boolean {
   const active = document.activeElement;
-  const inChildFrame =
+  return (
     document.hasFocus() &&
-    (active instanceof HTMLIFrameElement || active instanceof HTMLFrameElement);
-  // Child frames of enabled sites run their own copy; otherwise the top frame answers for them.
-  return !(inChildFrame && siteEnabled);
+    !(active instanceof HTMLIFrameElement || active instanceof HTMLFrameElement)
+  );
 }
 
 export function startContent(ctx: ContentScriptContext, options: ContentOptions = {}): NibContent {
@@ -317,7 +320,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         sendResponse({ pong: true });
         return undefined;
       case 'panel.toggle':
-        if (!isTargetFrame(config.siteEnabled)) return undefined;
+        if (push.target === 'focused' && !isFocusedFrame()) return undefined;
         togglePanel();
         sendResponse({ handled: true });
         return undefined;

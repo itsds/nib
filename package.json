@@ -12,6 +12,7 @@
     "dev": "wxt",
     "build": "wxt build",
     "build:e2e": "wxt build --mode e2e",
+    "build:fixtures": "vite build --config tests/fixtures/vite.config.ts",
     "zip": "wxt zip",
     "postinstall": "wxt prepare",
     "typecheck": "tsc --noEmit",
@@ -21,7 +22,7 @@
     "test": "vitest",
     "test:unit": "vitest run --coverage",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:unit",
-    "test:e2e": "npm run build:e2e && playwright test",
+    "test:e2e": "npm run build:e2e && npm run build:fixtures && playwright test",
     "eval": "node tests/eval/run-eval.ts",
     "verify:build": "node scripts/verify-build.mjs"
   },

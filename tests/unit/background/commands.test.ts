@@ -1,0 +1,228 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type CommandTab,
+  type CommandsDeps,
+  MENU_ID,
+  MENU_TITLE,
+  createCommands,
+  createMenus,
+} from '../../../src/background/commands';
+import { CONTENT_SCRIPT_FILE } from '../../../src/background/sites';
+import { createTestHook } from '../../../src/background/test-hook';
+import { createLogger } from '../../../src/shared/log';
+import type { Push } from '../../../src/shared/messages';
+
+interface Frame {
+  nib: boolean;
+  focused?: boolean;
+  /** Chrome refuses injection here (cross-origin frame, restricted page). */
+  locked?: boolean;
+}
+
+function setup(frames: Record<number, Frame>, options: { popupFails?: boolean } = {}) {
+  const sent: { message: Push; frameId: number | undefined }[] = [];
+  const injected: number[] = [];
+  const popups: (number | undefined)[] = [];
+  const log = createLogger();
+  const deps: CommandsDeps = {
+    tabs: {
+      sendMessage: (_tabId, message, opts) => {
+        sent.push({ message, frameId: opts?.frameId });
+        if (opts?.frameId !== undefined) {
+          return frames[opts.frameId]?.nib
+            ? Promise.resolve({ handled: true })
+            : Promise.reject(new Error('Receiving end does not exist.'));
+        }
+        const withNib = Object.values(frames).filter((f) => f.nib);
+        if (withNib.length === 0) return Promise.reject(new Error('Receiving end does not exist.'));
+        return Promise.resolve(withNib.some((f) => f.focused) ? { handled: true } : undefined);
+      },
+      query: () => Promise.resolve([{ id: 9, url: 'https://news.test/a', windowId: 1 }]),
+    },
+    scripting: {
+      executeScript: ({ target, files }) => {
+        expect(files).toEqual([CONTENT_SCRIPT_FILE]);
+        const frameId = target.frameIds[0] ?? -1;
+        const frame = frames[frameId];
+        if (!frame || frame.locked) return Promise.reject(new Error('Cannot access contents'));
+        injected.push(frameId);
+        frame.nib = true;
+        return Promise.resolve([]);
+      },
+    },
+    openPopup: (windowId) => {
+      popups.push(windowId);
+      return options.popupFails ? Promise.reject(new Error('no window')) : Promise.resolve();
+    },
+    log,
+  };
+  return { commands: createCommands(deps), sent, injected, popups, log };
+}
+
+const TAB: CommandTab = { id: 4, url: 'https://news.test/story', windowId: 2 };
+
+describe('open-panel command and context menu', () => {
+  it('the focused frame that runs Nib answers the hotkey', async () => {
+    const { commands, sent, injected } = setup({ 0: { nib: true, focused: true } });
+    expect(await commands.openPanel(TAB, 'command')).toBe('opened');
+    expect(sent).toEqual([
+      {
+        message: { type: 'panel.toggle', source: 'command', target: 'focused' },
+        frameId: undefined,
+      },
+    ]);
+    expect(injected).toEqual([]);
+  });
+
+  it('an enabled site whose focused frame has no Nib falls back to the top frame', async () => {
+    const { commands, sent, injected } = setup({
+      0: { nib: true },
+      5: { nib: false, focused: true },
+    });
+    expect(await commands.openPanel(TAB, 'command')).toBe('opened');
+    expect(sent.at(-1)).toEqual({
+      message: { type: 'panel.toggle', source: 'command', target: 'this' },
+      frameId: 0,
+    });
+    expect(injected).toEqual([]);
+  });
+
+  it('PRV-01: on a site that is not enabled, Nib is injected into the top frame only when you act (activeTab)', async () => {
+    const { commands, injected, sent } = setup({ 0: { nib: false }, 3: { nib: false } });
+    expect(injected).toEqual([]);
+    expect(await commands.openPanel(TAB, 'command')).toBe('injected');
+    expect(injected).toEqual([0]);
+    expect(sent.at(-1)?.frameId).toBe(0);
+  });
+
+  it('EXT-07: a page where scripts cannot run opens the popup instead', async () => {
+    const { commands, sent, injected, popups } = setup({ 0: { nib: false } });
+    for (const url of ['chrome://settings/', 'https://chromewebstore.google.com/detail/x']) {
+      expect(await commands.openPanel({ id: 1, url, windowId: 7 }, 'command')).toBe('popup');
+    }
+    expect(sent).toEqual([]);
+    expect(injected).toEqual([]);
+    expect(popups).toEqual([7, 7]);
+  });
+
+  it('FLD-18: a canvas editor (Google Docs) opens the popup, which offers the Scratchpad', async () => {
+    const { commands, popups, injected } = setup({ 0: { nib: false } });
+    const docs = { id: 1, url: 'https://docs.google.com/document/d/abc/edit', windowId: 3 };
+    expect(await commands.openPanel(docs, 'command')).toBe('popup');
+    expect(popups).toEqual([3]);
+    expect(injected).toEqual([]);
+  });
+
+  it('EXT-07: when Chrome refuses the injection (URL hidden), the popup opens', async () => {
+    const { commands, popups } = setup({ 0: { nib: false, locked: true } });
+    expect(await commands.openPanel({ id: 1, windowId: 8 }, 'command')).toBe('popup');
+    expect(popups).toEqual([8]);
+  });
+
+  it('reports failure when even the popup cannot open', async () => {
+    const { commands } = setup({ 0: { nib: false, locked: true } }, { popupFails: true });
+    expect(await commands.openPanel({ id: 1 }, 'command')).toBe('failed');
+    expect(await commands.openPanel({}, 'command')).toBe('failed');
+  });
+
+  it('a tab without an ID opens the popup', async () => {
+    const { commands, popups } = setup({});
+    expect(await commands.openPanel({ windowId: 5 }, 'command')).toBe('popup');
+    expect(popups).toEqual([5]);
+  });
+
+  it('the context menu targets the frame you right-clicked in', async () => {
+    const { commands, sent, injected } = setup({ 0: { nib: true }, 6: { nib: false } });
+    expect(await commands.openPanel(TAB, 'menu', 6)).toBe('injected');
+    expect(injected).toEqual([6]);
+    expect(sent[0]).toEqual({
+      message: { type: 'panel.toggle', source: 'menu', target: 'this' },
+      frameId: 6,
+    });
+  });
+
+  it('a frame Nib cannot enter falls back to the top frame', async () => {
+    const { commands, sent } = setup({ 0: { nib: true }, 6: { nib: false, locked: true } });
+    expect(await commands.openPanel(TAB, 'menu', 6)).toBe('opened');
+    expect(sent.at(-1)?.frameId).toBe(0);
+  });
+
+  it('the context menu in the top frame asks it directly', async () => {
+    const { commands, sent } = setup({ 0: { nib: true } });
+    expect(await commands.openPanel(TAB, 'menu', 0)).toBe('opened');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.frameId).toBe(0);
+  });
+
+  it('a reply other than { handled: true } counts as unanswered', async () => {
+    const { commands, injected } = setup({ 0: { nib: false } });
+    // The focused ask resolves undefined only when some frame runs Nib; none does here.
+    expect(await commands.openPanel(TAB, 'command')).toBe('injected');
+    expect(injected).toEqual([0]);
+  });
+
+  it('logs the outcome as metadata only', async () => {
+    const { commands, log } = setup({ 0: { nib: true, focused: true } });
+    await commands.openPanel(TAB, 'command');
+    expect(log.entries().at(-1)).toMatchObject({
+      event: 'command',
+      meta: { kind: 'command.opened' },
+    });
+  });
+
+  it('onCommand: open-panel uses the given tab, or the active tab', async () => {
+    const { commands, sent } = setup({ 0: { nib: true, focused: true } });
+    expect(await commands.onCommand('open-panel', TAB)).toBe('opened');
+    expect(await commands.onCommand('open-panel')).toBe('opened');
+    expect(sent).toHaveLength(2);
+  });
+
+  it('onCommand: other commands only log in Phase 1', async () => {
+    const { commands, sent, log } = setup({ 0: { nib: true, focused: true } });
+    expect(await commands.onCommand('next-issue', TAB)).toBeNull();
+    expect(sent).toEqual([]);
+    expect(log.entries().at(-1)?.meta).toEqual({ kind: 'next-issue' });
+  });
+
+  it('onCommand: a tab Chrome gives without an ID or window opens the popup', async () => {
+    const { commands, popups } = setup({});
+    expect(await commands.onCommand('open-panel', {})).toBe('popup');
+    expect(popups).toEqual([undefined]);
+  });
+});
+
+describe('context menu item', () => {
+  it('is recreated cleanly on install and update', async () => {
+    const calls: string[] = [];
+    let created: unknown;
+    await createMenus({
+      removeAll: () => {
+        calls.push('removeAll');
+        return Promise.resolve();
+      },
+      create: (props) => {
+        calls.push('create');
+        created = props;
+      },
+    });
+    expect(calls).toEqual(['removeAll', 'create']);
+    expect(created).toEqual({
+      id: MENU_ID,
+      title: MENU_TITLE,
+      contexts: ['editable', 'selection'],
+    });
+  });
+});
+
+describe('E2E test hook', () => {
+  it('finds the tab by URL prefix and runs the command or the menu', async () => {
+    const { commands, sent } = setup({ 0: { nib: true, focused: true } });
+    const hook = createTestHook(commands, () =>
+      Promise.resolve([{ id: 1, url: 'https://a.test/' }, { id: 2 }, TAB]),
+    );
+    expect(await hook.command('open-panel', 'https://news.test/')).toBe('opened');
+    expect(await hook.menu('https://news.test/')).toBe('opened');
+    expect(sent.at(-1)).toMatchObject({ frameId: 0, message: { source: 'menu' } });
+    await expect(hook.menu('https://none.test/')).rejects.toThrow('no tab');
+  });
+});

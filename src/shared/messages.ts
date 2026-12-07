@@ -170,8 +170,16 @@ export const pushSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('check.error'), reqId: reqIdSchema, code: errorCodeSchema }),
   /** Is a Nib content script running in this tab? Answered with `{ pong: true }`. */
   z.object({ type: z.literal('nib.ping') }),
-  /** The hotkey or the context menu: open the panel, or close it if it's open (USR-07). */
-  z.object({ type: z.literal('panel.toggle'), source: z.enum(['command', 'menu']) }),
+  /**
+   * The hotkey or the context menu: open the panel, or close it if it's open (USR-07).
+   * `focused`: only the innermost focused frame answers. `this`: the frame the
+   * background addressed with `frameId` answers.
+   */
+  z.object({
+    type: z.literal('panel.toggle'),
+    source: z.enum(['command', 'menu']),
+    target: z.enum(['focused', 'this']),
+  }),
   /** The site was turned off or its permission removed: remove Nib's UI now (USR-04, EXT-04). */
   z.object({ type: z.literal('site.disabled'), origin: originSchema }),
   /** Settings changed: ask for `content.config` again. */

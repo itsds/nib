@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { wordDiff } from '../../core/diff';
 import { type RewriteWarning, reviewRewrite } from '../../core/review';
 import { MAX_REWRITE_CHARS } from '../../shared/constants';
@@ -127,8 +127,9 @@ export function RewritePanel({
   const tooLong = isScratch ? scratch.length > MAX_REWRITE_CHARS : source.tooLong;
   const canApply = Boolean(actions.replace) && source.kind !== 'page' && !isScratch;
 
-  // Focus moves into the panel when it opens (keyboard use, OVL-15 style).
-  useEffect(() => {
+  // Focus moves into the panel as soon as it opens, before the next key press
+  // (keyboard use, OVL-15 style). A layout effect runs before paint.
+  useLayoutEffect(() => {
     (isScratch ? scratchRef.current : firstRef.current)?.focus();
   }, [isScratch]);
 

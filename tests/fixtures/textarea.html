@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Textarea fixture</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./fixture.css" />
+  </head>
+  <body>
+    <h1>Textarea fixture</h1>
+    <p id="outside">This sentence sits outside any field, so you can only copy its rewrite.</p>
+    <label
+      >Message
+      <textarea id="ta" rows="6" cols="60">
+i has a apple. Their going to the park at 5 pm on May 3.</textarea>
+    </label>
+    <label>Subject <input id="subject" type="text" value="meeting tomorow" size="40" /></label>
+    <label>Search <input id="search" type="search" value="find thing" /></label>
+    <label>Password <input id="password" type="password" value="hunter2-secret" /></label>
+    <label>Email <input id="email" type="email" value="someone@example.com" /></label>
+    <label>Code <input id="otp" type="text" autocomplete="one-time-code" value="123456" /></label>
+    <label>Read only <textarea id="readonly" readonly>Read only text.</textarea></label>
+    <label>Opted out <textarea id="optout" data-gramm="false">Opted out text.</textarea></label>
+    <textarea id="tiny" style="width: 10px; height: 10px">tiny</textarea>
+    <p>Input events seen: <output id="inputs">0</output></p>
+    <button id="away" type="button">A button outside the fields</button>
+    <script type="module" src="./textarea.ts"></script>
+  </body>
+</html>

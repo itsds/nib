@@ -1,12 +1,14 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { showKeyState } from '../background/badge';
+import { MENU_ID, createCommands, createMenus } from '../background/commands';
 import { createEngine } from '../background/engine-factory';
 import { createHandlers, currentKeyState } from '../background/handlers';
 import { createKeyStatusStore } from '../background/key-status';
 import { createRouter } from '../background/router';
 import { createSecretStore } from '../background/secrets';
 import { type ScriptingApi, createSiteRegistry } from '../background/sites';
+import { createTestHook } from '../background/test-hook';
 import { log } from '../shared/log';
 import { createSettingsStore } from '../shared/settings';
 
@@ -29,6 +31,16 @@ export default defineBackground(() => {
     settings,
     log,
   });
+
+  const commands = createCommands({
+    tabs: browser.tabs,
+    scripting: browser.scripting as unknown as Parameters<typeof createCommands>[0]['scripting'],
+    openPopup: (windowId) => browser.action.openPopup(windowId === undefined ? {} : { windowId }),
+    log,
+  });
+  if (import.meta.env.MODE === 'e2e') {
+    Object.assign(globalThis, { nibTest: createTestHook(commands, () => browser.tabs.query({})) });
+  }
 
   const router = createRouter({
     runtimeId: browser.runtime.id,
@@ -60,6 +72,15 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener(router.listener);
 
   browser.runtime.onInstalled.addListener(({ reason }) => {
+    void createMenus({
+      removeAll: () => browser.contextMenus.removeAll(),
+      create: (properties) => {
+        browser.contextMenus.create(properties, () => {
+          // Reading lastError keeps Chrome from logging a duplicate-ID warning.
+          void browser.runtime.lastError;
+        });
+      },
+    });
     void startup().then(async () => {
       // NET-01: first run asks for the API key.
       if (reason === 'install') await browser.runtime.openOptionsPage();
@@ -87,8 +108,11 @@ export default defineBackground(() => {
     void browser.runtime.openOptionsPage();
   });
 
-  // The hotkeys are declared now and get their actions in task 1.6.
-  browser.commands.onCommand.addListener((command) => {
-    log.info('command', { kind: command });
+  // The hotkey and the context menu open the panel on any page (D-08).
+  browser.commands.onCommand.addListener((command, tab) => {
+    void commands.onCommand(command, tab);
+  });
+  browser.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId === MENU_ID && tab) void commands.openPanel(tab, 'menu', info.frameId);
   });
 });

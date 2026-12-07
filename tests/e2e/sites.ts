@@ -1,0 +1,163 @@
+import type { BrowserContext, Page, Worker } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { expect, installedOptionsPage } from './fixtures';
+
+/**
+ * Fixture sites for content-script tests. `npm run build:fixtures` writes the
+ * pages to .output/fixtures; Playwright serves them at https://<host>.nib.test/
+ * so they are real https origins (secure contexts, like the sites Nib runs on)
+ * without any network access.
+ */
+
+export const FIXTURE_DIR = path.resolve(import.meta.dirname, '../../.output/fixtures');
+/** A site the tests enable in Nib. */
+export const ENABLED = 'https://site.nib.test';
+/** A site that stays off: Nib reaches it only through the hotkey or menu (activeTab). */
+export const OTHER = 'https://other.nib.test';
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+};
+
+export async function serveFixtures(context: BrowserContext): Promise<void> {
+  await context.route('https://*.nib.test/**', async (route) => {
+    const { pathname } = new URL(route.request().url());
+    const file = path.join(FIXTURE_DIR, path.normalize(decodeURIComponent(pathname)));
+    const body = file.startsWith(FIXTURE_DIR) ? await readFile(file).catch(() => null) : null;
+    if (!body) {
+      await route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: TYPES[path.extname(file)] ?? 'application/octet-stream',
+      body,
+    });
+  });
+}
+
+/**
+ * Grant Nib access to `origin` without a prompt. chrome://extensions
+ * pre-approves the site ("Site access → On specific sites"), then Nib's own
+ * page asks for it with `permissions.request`, as the popup does; Chrome
+ * grants it without showing a dialog. On its own, without enabling the site,
+ * this stands in for the one-time `activeTab` grant Chrome gives when you
+ * press the hotkey (Playwright can't press extension hotkeys).
+ */
+export async function grantOrigin(
+  context: BrowserContext,
+  extensionId: string,
+  origin: string,
+): Promise<void> {
+  // Wait for the tab Chrome opens on install, or it may take over this one.
+  const options = await installedOptionsPage(context);
+  const page = await context.newPage();
+  await page.goto('chrome://extensions');
+  await page.evaluate(([id, pattern]) => chrome.developerPrivate.addHostPermission(id, pattern), [
+    extensionId,
+    `${origin}/*`,
+  ] as const);
+  await page.close();
+  const granted = await options.evaluate(
+    (pattern) => chrome.permissions.request({ origins: [pattern] }),
+    `${origin}/*`,
+  );
+  expect(granted, `access to ${origin}`).toBe(true);
+}
+
+/** Revoke it, as removing the site in chrome://extensions does (EXT-04). */
+export async function revokeOrigin(
+  context: BrowserContext,
+  extensionId: string,
+  origin: string,
+): Promise<void> {
+  await installedOptionsPage(context);
+  const page = await context.newPage();
+  await page.goto('chrome://extensions');
+  await page.evaluate(
+    ([id, pattern]) => chrome.developerPrivate.removeHostPermission(id, pattern),
+    [extensionId, `${origin}/*`] as const,
+  );
+  await page.close();
+}
+
+/** Send a request from one of Nib's own pages, as the popup and options page do. */
+export async function fromExtensionPage<T>(context: BrowserContext, message: object): Promise<T> {
+  const page = await installedOptionsPage(context);
+  const envelope = await page.evaluate(
+    (m) => chrome.runtime.sendMessage<object, { ok: boolean; data?: unknown; code?: string }>(m),
+    message,
+  );
+  if (!envelope.ok) throw new Error(`request failed: ${envelope.code}`);
+  return envelope.data as T;
+}
+
+/** Grant and enable a site, as the popup's "Enable on this site" does. */
+export async function enableSite(
+  context: BrowserContext,
+  extensionId: string,
+  origin: string,
+): Promise<void> {
+  await grantOrigin(context, extensionId, origin);
+  const { enabled } = await fromExtensionPage<{ enabled: boolean }>(context, {
+    type: 'site.toggle',
+    origin,
+    enabled: true,
+  });
+  expect(enabled).toBe(true);
+}
+
+type HookResult = 'opened' | 'injected' | 'popup' | 'failed' | null;
+
+/** Press a Nib hotkey on the tab showing `page` (E2E-only hook in the background). */
+export async function pressCommand(
+  serviceWorker: Worker,
+  page: Page,
+  name = 'open-panel',
+): Promise<HookResult> {
+  return serviceWorker.evaluate(
+    ([command, url]) =>
+      (
+        globalThis as unknown as {
+          nibTest: { command(n: string, u: string): Promise<HookResult> };
+        }
+      ).nibTest.command(command, url),
+    [name, page.url()] as const,
+  );
+}
+
+/** Click "Rewrite with Nib" in the context menu of `page`'s top frame. */
+export async function clickMenu(serviceWorker: Worker, page: Page): Promise<HookResult> {
+  return serviceWorker.evaluate(
+    (url) =>
+      (globalThis as unknown as { nibTest: { menu(u: string): Promise<HookResult> } }).nibTest.menu(
+        url,
+      ),
+    page.url(),
+  );
+}
+
+/** True when a Nib content script answers in the tab showing `page`. */
+export async function nibRunning(serviceWorker: Worker, page: Page): Promise<boolean> {
+  return serviceWorker.evaluate(async (url) => {
+    const tabs = await chrome.tabs.query({});
+    const tab = tabs.find((t) => t.url === url);
+    if (tab?.id === undefined) return false;
+    try {
+      const reply: unknown = await chrome.tabs.sendMessage(tab.id, { type: 'nib.ping' });
+      return (reply as { pong?: boolean } | undefined)?.pong === true;
+    } catch {
+      return false;
+    }
+  }, page.url());
+}
+
+/** Open a fixture page on `origin`. */
+export async function openFixture(context: BrowserContext, origin: string, name: string) {
+  const page = await context.newPage();
+  await page.goto(`${origin}/${name}.html`);
+  return page;
+}
