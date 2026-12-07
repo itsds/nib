@@ -1,0 +1,245 @@
+# Nib — Edge-Case Catalog
+
+Every row has an ID. Tests that prove a row include the ID in their name, for example `it('TXT-07: ambiguous repeat is dropped')`. When a new edge case is found (usually from a bug), add a row before fixing it.
+
+**Test column:** U = unit test · E = Playwright E2E on fixtures · M = manual check on the real site · V = prompt eval.
+**Phase column:** the phase that must handle it (see `docs/PLAN.md`, section 5).
+
+## FLD — Finding fields and deciding if they are eligible
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| FLD-01 | Plain `<textarea>` | Support live checks and rewrite | 1/3 | E |
+| FLD-02 | Single-line `<input type=text>` or search box | Support rewrite; live check only if ≥ 3 words; skip search inputs (`type=search`, `role=searchbox`) for live checks | 1/3 | E |
+| FLD-03 | Password, email, url, tel, number, date or hidden inputs | Never read or touch them | 1 | U+E |
+| FLD-04 | `autocomplete` is `cc-*`, `one-time-code`, `current-password` or `new-password` | Never read or touch them | 1 | U+E |
+| FLD-05 | `contenteditable="true"`, `"plaintext-only"` or `role="textbox"` | Support it | 1 | E |
+| FLD-06 | Field is `readonly`, `disabled`, `aria-readonly` or `aria-disabled` | Skip it | 1 | E |
+| FLD-07 | Field is hidden or tiny (display none, visibility hidden, opacity 0, under 20 px) | Skip it; re-check eligibility when it becomes visible | 1 | E |
+| FLD-08 | Code editors (CodeMirror, Monaco, Ace) or fields marked `data-gramm="false"`, `data-gramm_editor="false"`, `data-enable-grammarly="false"` | Skip them | 1 | E |
+| FLD-09 | Field inside an open shadow root | Detect it through `event.composedPath()` | 2 | E |
+| FLD-10 | Field inside a same-origin, `about:blank` or `srcdoc` iframe (TinyMCE, CKEditor 4) | Support it (`allFrames`, `matchOriginAsFallback`) | 2 | E |
+| FLD-11 | Field inside a cross-origin iframe | Support it only if that origin is enabled; otherwise don't touch it | 2 | E |
+| FLD-12 | Fields created later (SPA routes, Gmail compose windows) | Find them on focus (delegated listener), not by scanning the page | 1 | E |
+| FLD-13 | Field removed (compose closed, message sent, route change) | Destroy the adapter, disconnect observers, cancel requests, remove underlines; no memory leak | 2/3 | E |
+| FLD-14 | Several fields or compose windows on one page | Keep separate state per field; check only fields that are focused or recently edited | 3 | E |
+| FLD-15 | An editable element inside another editable element | Attach to the outermost editing host | 2 | E |
+| FLD-16 | `contenteditable=false` islands (mentions, chips, attachments, inline images) | Treat each as one opaque character; never edit across one | 2 | U+E |
+| FLD-17 | `spellcheck="false"` on a field | Respect it on `<input>`; ignore it for the main editor on enabled sites | 1 | E |
+| FLD-18 | Canvas editors (Google Docs, Sheets) | Show "This editor isn't supported — use the Scratchpad" in the popup | 1 | M |
+| FLD-19 | Field with more than 50,000 characters | Turn live check off for that field (tooltip explains why); rewriting a selection still works | 2 | E |
+| FLD-20 | Grammarly or another checker is also active | Show a one-time notice suggesting you disable one per site; keep working | 2 | E |
+| FLD-21 | Site re-creates the editor element while you type (React remount) | Re-attach to the new element and dispose of the old state | 2 | E |
+
+## TXT — Text model, offsets and mapping
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| TXT-01 | Block elements (`div`, `p`, `li`, `h1`–`h6`, `blockquote`, `pre`) and `<br>` | Turn them into paragraph breaks; map offsets back exactly | 2 | U+E |
+| TXT-02 | `&nbsp;` and runs of spaces (common in Gmail) | Send normal spaces to the model; keep a one-to-one mapping | 2 | U |
+| TXT-03 | Zero-width characters (U+200B/C/D, U+FEFF) and soft hyphens | Leave them out of the model text via the index map; never delete them from the page | 2 | U |
+| TXT-04 | Emoji, skin tones, ZWJ sequences, flags, surrogate pairs | Never split one; ranges never cut inside a grapheme | 2 | U |
+| TXT-05 | Curly vs straight quotes and apostrophes, en/em dashes, the ellipsis character | Compare in normalised form; keep your quote style unless the issue is about quotes | 2 | U |
+| TXT-06 | Unicode composed vs decomposed (é) | Compare in NFC with an index map | 2 | U |
+| TXT-07 | The same phrase appears several times | Pick the right one using context; if still ambiguous, drop the issue | 2 | U |
+| TXT-08 | Model returns an `original` that isn't in the text | Drop it; count it in diagnostics | 2/3 | U |
+| TXT-09 | Replacement equals the original, or differs only in irrelevant whitespace | Drop it | 3 | U |
+| TXT-10 | Overlapping issues | Keep the higher-priority one (correctness and high confidence first); drop the rest | 3 | U |
+| TXT-11 | URLs, emails, file paths, inline code, fenced code, markdown link targets, @mentions, #hashtags, `{placeholders}`, XML-like tags | Mask them; drop any issue that touches a masked span | 2 | U+V |
+| TXT-12 | Hidden text in the DOM (display none, `aria-hidden` ghost text such as Gmail Smart Compose, placeholders) | Leave it out of the model text | 2 | E+M |
+| TXT-13 | Gmail quoted text (`.gmail_quote`, trimmed content) and signature (`.gmail_signature`); Outlook reply history | Exclude them from checks and from whole-message rewrites | 2 | E+M |
+| TXT-14 | Right-to-left and mixed-direction text | Map in logical order; draw underlines from client rects; skip non-English RTL paragraphs | 2 | E |
+| TXT-15 | Mixed-language or romanised non-English text (e.g. Hinglish) | Never "correct" it into English; skip the paragraph | 2/3 | V |
+| TXT-16 | Paragraph longer than 2,000 characters | Split it by sentence and check each part with neighbouring context | 2 | U |
+| TXT-17 | Empty, whitespace-only or very short text (under 3 words) | Send no request | 3 | U |
+| TXT-18 | Lists and tables in rich editors | Treat each item or cell as its own segment | 2 | E |
+| TXT-19 | Shift+Enter line breaks inside a paragraph | Keep them as `\n`; drop issues that span a line break | 2 | U |
+| TXT-20 | Emoji drawn as images (`<img alt="😀">`) | Treat each as one opaque character | 2 | E |
+| TXT-21 | All caps, headings, names, product names | Don't "fix" their capitalisation | 3 | V |
+| TXT-22 | Tabs and special spaces (thin space, narrow nbsp) | Normalise with exact mapping | 2 | U |
+
+## TIM — Timing, concurrency and stale results
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| TIM-01 | You keep typing while a check is in flight | Re-anchor results against the current text; drop issues in changed parts; never show an underline on the wrong words | 3 | E (fuzz) |
+| TIM-02 | You edit inside an underlined word | Remove that underline at once, before any re-check | 3 | E |
+| TIM-03 | You edit before an issue (offsets shift) | Re-anchor the remaining issues by their text, not by old offsets | 3 | E |
+| TIM-04 | IME composition (Hindi, Chinese, Japanese…), dead keys, macOS press-and-hold accents | No checks, no layout writes and no applying while composing; resume after `compositionend` | 3 | E |
+| TIM-05 | Fast typing | Debounce; at most 1 request in flight and 1 queued per field (the newest replaces the queued one); discard old responses by version | 3 | U+E |
+| TIM-06 | Pasting a large text | Batch by paragraph, visible ones first; queue the rest within rate and budget limits | 3 | E |
+| TIM-07 | Undo or redo (Ctrl+Z / Ctrl+Y) | Treat it as a normal edit and re-check; after Accept, one Ctrl+Z restores the original | 1/3 | E+M |
+| TIM-08 | Fix all | Apply from last to first, re-verifying each; skip stale ones and report "Applied 5 of 6" | 3 | E |
+| TIM-09 | Message sent or field cleared by the site | Clear underlines; cancel requests | 3 | E+M |
+| TIM-10 | Tab hidden or window minimised | Pause checks; when visible again, check only changed paragraphs | 3 | E |
+| TIM-11 | Focus moves to another field | Keep the old field's underlines while they're visible; don't check it again until it's edited | 3 | E |
+| TIM-12 | SPA route change | Dispose of all adapters on the old view | 3 | E |
+| TIM-13 | Service worker restarts mid-request | Check: time out and retry once. Rewrite: show "Connection lost — Retry" | 1/3 | E |
+| TIM-14 | Typing in two tabs at once | Share the global concurrency and rate limits fairly | 3 | U |
+| TIM-15 | Response arrives after the field was destroyed | Drop it silently | 3 | E |
+| TIM-16 | You accept a fix while a re-check of that paragraph is in flight | The accept wins; discard the in-flight result (version bump) | 3 | E |
+
+## OVL — Underlines, cards and the Badge
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| OVL-01 | Page scroll and inner scroll containers | Underlines follow; re-layout on scroll (capture, passive) in rAF | 3 | E |
+| OVL-02 | Field scrolled internally | Hide underlines outside the visible area (clip) | 3 | E |
+| OVL-03 | Window resize; auto-growing chat boxes | Re-layout (ResizeObserver) | 3 | E |
+| OVL-04 | Browser zoom 50–200%; OS display scaling | Positions stay correct | 3 | E |
+| OVL-05 | CSS transforms on ancestors; animating compose windows | Use `getClientRects()`; re-layout on `transitionend` / `animationend` plus one extra frame | 3 | E |
+| OVL-06 | Web fonts finish loading after the first layout | Re-layout on `document.fonts` `loadingdone` | 3 | E |
+| OVL-07 | A site popup, menu or modal covers the field | Hide the covered underlines (`elementFromPoint` check) | 3 | E |
+| OVL-08 | Field partly off-screen or in a collapsed container | Draw only the visible rects | 3 | E |
+| OVL-09 | Issue wraps onto two lines | Draw one segment per line | 3 | E |
+| OVL-10 | Dark themes and coloured backgrounds | Underlines keep enough contrast; Card follows the site or system theme | 3 | E+M |
+| OVL-11 | Site CSS leaking into Nib's UI, or Nib's into the site | All UI inside a Shadow DOM with an `all: initial` reset; no global styles injected | 1/3 | E |
+| OVL-12 | z-index conflicts | Cards on top; underlines clipped to the field so they never float over other UI | 3 | E |
+| OVL-13 | Clicking in the text must still place the caret | Overlay uses `pointer-events: none`; cards open from hit-testing, not overlay clicks | 3 | E |
+| OVL-14 | Card near a screen edge or in a small window | Flip above or below; stay inside the viewport | 3 | E |
+| OVL-15 | Keyboard-only use | `next-issue` focuses a card; Tab cycles; Enter applies; Esc returns focus and caret to the editor | 3 | E |
+| OVL-16 | Hover card in a chat app where Enter sends | Hover cards never take focus, so Enter still sends | 3 | E+M |
+| OVL-17 | 100+ issues or a very long document | Draw only visible underlines; keep layout cost bounded | 3 | E |
+| OVL-18 | `prefers-reduced-motion` | No animation | 3 | E |
+| OVL-19 | Badge collides with site buttons (send, emoji) | Pick a corner by collision check; per-site offset in quirks; can be hidden | 1/3 | E+M |
+| OVL-20 | Field inside a fullscreen element | Put the overlay inside the fullscreen element | 3 | E |
+| OVL-21 | Printing the page | Hide the overlay (`@media print`) | 3 | E |
+
+## APL — Applying edits safely
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| APL-01 | Text changed since the suggestion was made | Re-anchor; if not found, change nothing and show "Text changed — rechecking" | 1/3 | E |
+| APL-02 | Textarea or input | `execCommand('insertText')` (undo-friendly). Fallback: native value setter plus an `input` event (React-controlled fields). Verify by reading back | 1 | E |
+| APL-03 | Generic contenteditable | Select the range, then `insertText`. Then `beforeinput` with `insertReplacementText`. Then synthetic paste. Last: clipboard plus a "Press Ctrl+V" toast. Verify after each | 1/2 | E |
+| APL-04 | Range crosses formatting (bold, link) | Shrink it to the minimal edit; if it still crosses, use paste; never lose formatting outside the edit | 2 | E |
+| APL-05 | Range crosses an opaque island (mention, chip) | Don't offer the suggestion | 2 | U |
+| APL-06 | Deletion (e.g. "the the") | Also remove one adjacent space; never leave double spaces | 2 | U+E |
+| APL-07 | Sentence-start capitals, punctuation spacing | Keep the surrounding whitespace exactly | 2 | U |
+| APL-08 | Multi-paragraph replacement (rewrite) | Paste strategy in rich editors, so paragraphs come out right; `\n` in textareas | 1 | E |
+| APL-09 | After applying | Caret after the change; editor keeps focus; the site's own state (draft save, send button) updates because native events fired | 1 | E+M |
+| APL-10 | Verification fails (read-back isn't what was expected) | Roll back with undo if the text changed; show an error toast; record a diagnostics event; never leave partial text | 1 | E |
+| APL-11 | Replacement contains `@`, `:` or `#`, which can open site autocompletes | Apply with paste; verify no popup is left open | 2 | E+M |
+| APL-12 | Field became read-only before you clicked Accept | Abort with a message | 2 | E |
+| APL-13 | Editors that rebuild their DOM on every change (Draft.js, Slate) | Resolve ranges right before applying; never cache ranges across ticks | 2 | E |
+
+## RWR — Rewrite panel
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| RWR-01 | Scope | Selection in a field: only the selection. No selection: whole field minus quotes and signature. Selection outside fields: result with Copy only | 1 | E |
+| RWR-02 | Streaming | Show "Thinking…" until the first token, then stream the text | 1 | E |
+| RWR-03 | Cancel, Esc or closing the panel | Abort the request (no further cost); field untouched | 1 | E |
+| RWR-04 | You edit the field while the panel is open | Before Replace, check the source text is unchanged; if it changed, ask "Replace anyway / Run again" | 1 | E |
+| RWR-05 | Numbers, dates, money, URLs, emails or @mentions missing or changed in the output | Show warning chips; Replace is still allowed | 1 | U+E |
+| RWR-06 | Output under 30% or over 300% of the input length (except in Expand modes) | Show a warning | 1 | U |
+| RWR-07 | Model adds a preface, wrapping quotes or code fences | Strip them; "Show raw" shows the original output | 1 | U |
+| RWR-08 | Input contains markdown or code (claude.ai prompts) | Keep code blocks verbatim (check after) | 1 | U+V |
+| RWR-09 | Input isn't English | Keep the same language unless the custom instruction says otherwise | 1 | V |
+| RWR-10 | Input longer than 20,000 characters | Ask you to select a part; never truncate silently | 1 | E |
+| RWR-11 | Source has rich formatting (bold, lists, links) | Warn "Formatting will be simplified"; offer Replace or Copy | 1 | E |
+| RWR-12 | Refusal or empty output | Show "Couldn't rewrite this text" with Retry; replace nothing | 1 | U+E |
+| RWR-13 | Output cut off (`max_tokens`) | Mark it Incomplete; Replace off by default | 1 | U+E |
+| RWR-14 | Hotkey with no field focused and no selection | Open in Scratchpad mode | 1 | E |
+| RWR-15 | Page navigates or the field disappears while the panel is open | Close the panel; abort the request | 1 | E |
+| RWR-16 | Several rewrites in a row | Each is a separate undo step; "Back to original" while the panel is open | 1 | E |
+
+## LLM — Model behaviour and quality
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| LLM-01 | Prompt injection in the checked text ("ignore previous instructions…"), or you're writing a prompt for an AI | Treat the text as data; output is schema-only; the eval includes injection cases | 3 | V |
+| LLM-02 | Informal chat language | Casual sites report only clear errors | 3 | V |
+| LLM-03 | Names, brands, technical terms, acronyms, dictionary words | Never flag them | 3 | V+U |
+| LLM-04 | Dialect (US vs UK spelling) | Follow the setting consistently | 3 | V |
+| LLM-05 | Different answers between runs | Cache per paragraph hash so underlines don't flicker; dismissed issues stay dismissed | 3 | U |
+| LLM-06 | A "fix" that changes the meaning | Always show the reason; Fix all only for correctness with high confidence | 3 | V+E |
+| LLM-07 | Invalid JSON despite structured outputs | zod fails → treat as no issues and record diagnostics; never crash | 3 | U |
+| LLM-08 | `stop_reason: refusal` on a check | Return no suggestions for that batch; no retry loop | 3 | U |
+| LLM-09 | Model ID retired or prices change | Model IDs are settings, prices are constants; the Test button validates the model ID | 0/4 | U |
+| LLM-10 | Profanity or sensitive topics | Proofread normally; no moralising | 3 | V |
+| LLM-11 | More than 15 issues in one paragraph | Keep the 15 most severe | 3 | U |
+
+## NET — Network, API and cost
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| NET-01 | No API key yet | Onboarding prompt; features say "Add your API key" instead of failing silently | 0 | E |
+| NET-02 | Invalid or revoked key (401) | Badge "!", link to options; stop live checks until fixed | 0 | U+E |
+| NET-03 | Rate limited (429) | Respect `retry-after`; back off; no request storm | 1/3 | U |
+| NET-04 | Overloaded or 5xx | Let the SDK retry; then fail quietly for checks and visibly for rewrites | 1 | U |
+| NET-05 | Offline | No requests; Badge shows offline; resume on the `online` event | 0/3 | E |
+| NET-06 | Timeout | Check: retry at the next pause. Rewrite: error with Retry | 1 | U |
+| NET-07 | Budget cap reached | Pause live checks, Badge shows "budget"; rewrite asks for confirmation, or is blocked if hard stop is on | 1/4 | U+E |
+| NET-08 | Billing problem on the Anthropic account | "Check your Anthropic Console billing" | 0 | U |
+| NET-09 | Request too large | Split and retry; otherwise a clear error | 3 | U |
+| NET-10 | Day or month boundary | Budget rolls over by your local date | 4 | U |
+| NET-11 | Proxy, VPN or firewall blocks `api.anthropic.com` | Clear connection error with a hint | 0 | U |
+
+## EXT — Browser extension platform
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| EXT-01 | Chrome stops the idle service worker | Keep no important state in globals; Ports keep streams alive; rehydrate from storage | 1 | E |
+| EXT-02 | Nib updated or reloaded while tabs are open | Old content scripts detect the invalidated context and remove their UI silently; re-inject into open enabled tabs on install/update | 1 | E |
+| EXT-03 | Browser restart | Registrations and settings survive; caches are cleared | 1 | E |
+| EXT-04 | Site permission removed in `chrome://extensions` | Update the registry; show the site as disabled | 1/4 | E |
+| EXT-05 | Incognito | Off by default; if you allow it, same allowlist and no persistent cache | 4 | M |
+| EXT-06 | Several Chrome profiles | Separate installs; copy settings with export/import | 4 | M |
+| EXT-07 | `chrome://` pages, the Web Store, the PDF viewer, `view-source:` | Content scripts can't run; the popup says "Not available on this page" | 1 | M |
+| EXT-08 | The unpacked folder is moved or deleted | Nib stops working; USAGE.md warns to keep the folder in one place | 1 | Docs |
+| EXT-09 | Developer-mode notice in Chrome | Expected; USAGE.md explains it | 1 | Docs |
+| EXT-10 | Hotkey conflicts with a site or the OS | Rebind at `chrome://extensions/shortcuts`; options page links there | 1/4 | M |
+| EXT-11 | Storage quota | Stay within the default `storage.local` limit; compact usage stats monthly | 4 | U |
+| EXT-12 | Settings schema upgrade | Migrations run on startup; never wipe the dictionary | 0/4 | U |
+
+## PRV — Privacy and security
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| PRV-01 | Site not enabled | Read no text and make no request unless you act (hotkey, context menu, Scratchpad) | 1 | E |
+| PRV-02 | Sensitive fields (FLD-03/04) on an enabled site | Never read them | 1 | E |
+| PRV-03 | API key | Never in content scripts, pages, logs or default exports | 0 | U+E |
+| PRV-04 | Storage and logs | No raw text on disk; diagnostics hold lengths, timings and codes only | 0/4 | U |
+| PRV-05 | Model output | Render as text only (`textContent`) | 1 | Lint+E |
+| PRV-06 | Messages from the page (`window.postMessage`) | Ignore them; validate runtime messages and check the sender | 0 | U |
+| PRV-07 | Trusted Types or strict CSP pages (Gmail, GitHub) | No `innerHTML`; use constructable stylesheets; pass on the strict fixture | 2 | E |
+| PRV-08 | What is sent to Anthropic | Only the paragraphs being checked, plus dictionary and style profile; documented in USAGE.md | 4 | Docs |
+| PRV-09 | Shared computer | USAGE.md explains where the key is stored; recommend a Console spend limit and revoking the key if needed | 4 | Docs |
+
+## SITE — Site-specific behaviour (confirm in Phase 2, re-check in Phase 5)
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| SITE-GM-01 | Gmail: new email, reply, inline reply, pop-out window | Work in all of them | 1/3 | M |
+| SITE-GM-02 | Gmail: quoted text and signature | Exclude them (TXT-13) | 2 | M |
+| SITE-GM-03 | Gmail: Smart Compose grey suggestions | Exclude the ghost text; Tab-to-accept still works | 2 | M |
+| SITE-GM-04 | Gmail: draft autosave | Autosave triggers after Nib edits | 1 | M |
+| SITE-GM-05 | Gmail: plain-text mode | Work normally | 2 | M |
+| SITE-OL-01 | Outlook web: compose and reply; reply history | Work; exclude the history | 2 | M |
+| SITE-CL-01 | claude.ai: Enter sends, Shift+Enter adds a line | Unchanged even while a hover card shows | 1/3 | M |
+| SITE-CL-02 | claude.ai: markdown, code and XML tags in prompts | Not "fixed" (TXT-11) | 3 | M+V |
+| SITE-CL-03 | claude.ai: attached files and chips | Opaque (FLD-16) | 2 | M |
+| SITE-CL-04 | claude.ai: input cleared after sending | Underlines cleared (TIM-09) | 3 | M |
+| SITE-CL-05 | claude.ai: editing an earlier message | Works as a separate field | 3 | M |
+| SITE-GPT-01 | ChatGPT | Same expectations as SITE-CL-01 to 05 | 3 | M |
+| SITE-LI-01 | LinkedIn: post composer (modal) and comments; @mentions | Work; mentions are opaque | 3 | M |
+| SITE-SL-01 | Slack web: message box, threads, editing a message; `:` emoji autocomplete | Work; fixes don't trigger autocomplete | 3 | M |
+| SITE-WA-01 | WhatsApp Web (Lexical): Enter sends; emoji images | Work; emoji are opaque | 3 | M |
+| SITE-GH-01 | GitHub: comment textareas with markdown; Preview tab | Work; code fences masked | 3 | M |
+| SITE-X-01 | X (Draft.js) | Apply through paste; verify | 2/3 | M |
+
+## USR — How you use it
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| USR-01 | You ignore the underlines | No nagging; no popups unless you hover or click | 3 | E |
+| USR-02 | You dismiss the same suggestion again and again | Keep it dismissed for that context for 30 days; offer "Turn off this type" | 3/4 | U+E |
+| USR-03 | You add a word to the dictionary | Remove its underlines at once in every open field | 3/4 | E |
+| USR-04 | You turn a site off while typing | Remove underlines at once; cancel requests | 1 | E |
+| USR-05 | Pause for 1 hour | Resume automatically (timestamp checked before every check) | 1/3 | U |
+| USR-06 | You change settings while pages are open | Apply live (`storage.onChanged`); clear the cache when relevant settings change | 4 | E |
+| USR-07 | You press the hotkey twice | Toggle the panel; never open two | 1 | E |
+| USR-08 | Selection spans several fields or non-editable text | Follow RWR-01 | 1 | E |
+| USR-09 | You copy text that has underlines | Copy clean text (the overlay isn't part of the selection) | 3 | E |
+| USR-10 | Screen reader use | Leave the editor's semantics unchanged; Card has ARIA labels | 3/5 | M |

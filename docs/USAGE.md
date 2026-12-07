@@ -1,0 +1,112 @@
+# Using Nib
+
+## 1. What you need (one time)
+
+| Item | Why | Where |
+|---|---|---|
+| Chrome, Edge, Brave or Arc | Nib is a Chromium extension | Already installed |
+| Git | To download and update Nib | git-scm.com |
+| Node.js LTS (24.x) | To build Nib | nodejs.org |
+| An Anthropic Console account with an API key | Nib calls Claude with **your** key. API billing is separate from a claude.ai subscription | platform.claude.com → API keys |
+| A monthly spend limit in the Console | A safety net beyond Nib's own budget cap | Console → Billing / Limits |
+
+## 2. Install
+
+1. Choose a folder that won't move, for example `~/Apps`, then download and build Nib there:
+
+```bash
+git clone https://github.com/<you>/nib.git ~/Apps/nib
+```
+
+```bash
+cd ~/Apps/nib && npm ci && npm run build
+```
+
+2. Open `chrome://extensions` (Edge: `edge://extensions`) and turn on **Developer mode**.
+3. Click **Load unpacked** and select `~/Apps/nib/.output/chrome-mv3`.
+4. Pin Nib to the toolbar (puzzle icon → pin).
+
+> Keep the folder where it is. Chrome loads Nib from that folder, so moving or deleting it breaks Nib. Chrome may sometimes show a notice about developer-mode extensions; that's expected.
+
+## 3. First run (about 2 minutes)
+
+1. The Nib welcome page opens. Paste your API key and click **Test**. You should see ✓.
+2. Tick the sites for live checking: Gmail, claude.ai, ChatGPT, LinkedIn, Slack, WhatsApp Web, Outlook, GitHub. You can change this any time.
+3. Set your budget (defaults: $1 per day, $10 per month).
+4. Optional: add words Nib should never flag (names, company and tech terms) and a short style profile, e.g. "Friendly but professional. Short sentences. British spelling."
+5. Try everything on the **practice page**.
+
+## 4. Everyday use
+
+| You're… | What happens | What you do |
+|---|---|---|
+| Writing an email in Gmail | After you pause, mistakes are underlined: red = spelling and grammar, blue = clarity, violet = tone | Hover → **Accept**. Before sending, press `Ctrl+Shift+Space` → **Polish** → review → **Replace** |
+| Replying in Gmail | The quoted email and your signature are never checked or rewritten | Same as above |
+| Writing a prompt on claude.ai or ChatGPT | Casual mode: only clear mistakes. Code, markdown and tags are left alone. Enter still sends | Fix what's underlined; send as usual |
+| Posting on LinkedIn | Formal mode: also clarity and tone suggestions | `Ctrl+Shift+Space` → **Professional** or **Concise** |
+| Chatting on Slack or WhatsApp | Casual mode, so no nagging about informal style | Accept what you like |
+| On any other website | No live checking (privacy) | Select text or click into the box → `Ctrl+Shift+Space`. Or popup → **Enable on this site** |
+| In Google Docs or a desktop app | Nib can't read these editors | Copy the text → Nib popup → **Scratchpad** → rewrite → **Copy** → paste back |
+
+**Fix all:** click the Nib badge (the bottom-right corner of the box) → **Fix all**. This applies only clear spelling and grammar fixes, never style.
+
+## 5. Keyboard shortcuts
+
+| Keys (Mac uses Cmd for Ctrl) | Action |
+|---|---|
+| `Ctrl+Shift+Space` | Open or close the rewrite panel (selection, or the whole message) |
+| `Alt+Shift+N` | Jump to the next underline and open its card |
+| In a card: `Enter` / `Esc` / `Tab` | Accept / close (back to your text) / move between buttons |
+| In the panel: `Esc` | Cancel (stops the request; nothing changes) |
+
+Change them at `chrome://extensions/shortcuts` (the options page has a link).
+
+## 6. The popup (toolbar icon)
+
+- **This site:** live checking on/off and the formality level.
+- **Pause:** 1 hour, or until tomorrow.
+- **Today:** estimated cost and number of checks.
+- **Scratchpad:** paste any text, rewrite it, copy the result.
+
+## 7. Costs
+
+- Live checks use Claude Haiku 5.5. A typical day of writing costs a few cents.
+- Rewrites use Claude Opus 5.5, roughly 1–3 cents each.
+- Options → **Usage** shows tokens and estimated dollars per day. Nib pauses live checks when it hits your cap. The Console spend limit is the final safety net.
+
+## 8. Updating
+
+```bash
+cd ~/Apps/nib && git pull && npm ci && npm run build
+```
+
+Then `chrome://extensions` → Nib → **reload** (↻), and reload any open tabs where you write.
+
+## 9. Backup and other computers
+
+Options → **Export settings** saves sites, dictionary, style profile and budget (the key is excluded unless you tick it). On another computer or Chrome profile: install, then **Import settings**.
+
+## 10. Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| No underlines anywhere | Popup: is the site enabled and not paused? Badge "!" means a key problem; open Options → Test |
+| Badge shows "budget" | You hit your cap. Raise it in Options → Budget, or wait for tomorrow |
+| Badge shows "offline" | Check your internet, VPN or firewall (it must reach api.anthropic.com) |
+| Underlines slightly off after a site update | Reload the tab. If it persists, file a bug with diagnostics |
+| Nothing works after moving the folder | Load unpacked again from the new location |
+| Hotkey does nothing | Another app or extension owns it. Rebind at `chrome://extensions/shortcuts` |
+| "Extension context invalidated" after an update | Reload the tab |
+| Found a bug | Options → Diagnostics → **Copy** and use the bug template in `docs/TESTING.md` |
+
+## 11. Privacy
+
+- Nib reads text only on sites you enabled, or when you call it yourself (hotkey, context menu, Scratchpad).
+- It never reads password, payment or one-time-code fields.
+- What's sent to Anthropic: only the paragraphs being checked or rewritten, plus your dictionary and style profile.
+- Nothing you type is saved to disk by Nib. Diagnostics contain timings and error codes only.
+- Your API key is stored in this Chrome profile's extension storage. On a shared computer, set a Console spend limit, and revoke the key in the Console if you lose control of the computer.
+
+## 12. Uninstall
+
+`chrome://extensions` → Nib → **Remove**. Optionally revoke the API key in the Console and delete the `~/Apps/nib` folder.

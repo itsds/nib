@@ -1,0 +1,60 @@
+# CLAUDE.md — rules for working in this repo
+
+**Nib** is a personal, Grammarly-style browser extension (Chromium, Manifest V3, WXT + TypeScript + Preact) that underlines writing mistakes and rewrites text through the Claude API.
+
+## Source of truth
+
+- `docs/PLAN.md`: locked decisions (section 2), architecture (section 3), phases with tasks and exit criteria (section 5). **Follow it.**
+- `docs/EDGE-CASES.md`: edge cases with IDs. Name tests by ID: `it('TXT-07: …')`.
+- `docs/TESTING.md`: test strategy, fixtures, eval gates, manual checklist, release checklist.
+- `docs/USAGE.md`: user-facing behaviour. Keep it true to the build.
+
+## Status
+
+| Phase | Name | Status | Tag |
+|---|---|---|---|
+| 0 | Foundation | Not started | |
+| 1 | Rewrite MVP | Not started | |
+| 2 | Text engine and editor adapters | Not started | |
+| 3 | Live checking and underlines | Not started | |
+| 4 | Personalisation, privacy and cost controls | Not started | |
+| 5 | Hardening and release v1.0 | Not started | |
+| 6 | Optional add-ons | Not started | |
+
+## Workflow for every session
+
+1. Read this file, then the current phase in `docs/PLAN.md`, then `docs/EDGE-CASES.md` and `docs/TESTING.md`.
+2. Work on branch `phase-N-<slug>`. Do the tasks in order and tick their checkboxes in PLAN.md as you finish them.
+3. Cover every edge-case ID listed for the phase with tests named by ID. A new edge case found → add a row first, then fix it.
+4. Before every push: `npm run check` and `npm run test:e2e` must be green.
+5. Prompt, model or effort changed → run `npm run eval` and commit the report.
+6. Finish the phase: update the status table above, open a PR with a summary, and give the user the "Your hands-on check" steps.
+7. Never change a locked decision (PLAN section 2) silently. Propose it in the PR with a reason and update the table.
+
+## Non-negotiable rules
+
+- **Security and privacy (PLAN 3.10):** the API key stays in the background (never in content scripts, pages, logs or default exports). Content scripts make no network requests. No `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `document.write` (lint enforced). Model output is rendered as text only. Never read password, payment, OTP, hidden or read-only fields. Read nothing on sites that aren't enabled unless the user acts. No raw text in storage or logs.
+- **Editor safety:** never change the editor's DOM except through `content/apply.ts`. Always verify an edit by reading it back; roll back on mismatch. Underlines and UI live in Nib's own Shadow DOM layer, never inside the editor.
+- **Performance:** no layout reads or heavy work in `input` / `keydown` handlers. Batch DOM reads, then writes, in `requestAnimationFrame`. Respect the budgets in TESTING.md.
+- **Claude API:** load the `claude-api` skill before writing or changing engine code, and copy SDK syntax from it.
+    - Models come from settings (defaults `claude-haiku-5-5` for checks, `claude-opus-5-5` for rewrites).
+    - Never send `temperature`, `top_p` or `top_k`. No assistant prefill.
+    - Checks use structured outputs plus zod validation. Rewrites stream.
+    - Opus 5.5 rewrites enable server-side refusal fallbacks.
+    - Always check `stop_reason` (`refusal`, `max_tokens`) before reading content.
+    - Prices live in `src/core/cost.ts`.
+- **Tests don't spend money:** E2E uses `MockEngine`. Only `npm run eval` calls the real API.
+
+## Commands
+
+```bash
+npm run dev        # WXT dev mode with hot reload
+npm run build      # production build -> .output/chrome-mv3
+npm run check      # typecheck + lint + format check + unit tests
+npm run test:e2e   # Playwright against fixtures with the mock engine
+npm run eval       # prompt-quality eval against the real API (costs cents)
+```
+
+## Naming
+
+The working name is "Nib". If the repository uses another name, rename in Phase 0: replace `Nib`/`nib` in docs, the manifest name, the package name and UI strings, in one commit.
