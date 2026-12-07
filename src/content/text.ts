@@ -122,6 +122,19 @@ export function nodeText(node: Node): string {
   return out.toString().replace(/\n+$/, '');
 }
 
+/** The text nodes `nodeText` reads, in document order: hidden and aria-hidden parts are skipped. */
+export function visibleTextNodes(root: Node): Text[] {
+  const nodes: Text[] = [];
+  const visit = (node: Node) => {
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType === Node.TEXT_NODE) nodes.push(child as Text);
+      else if (child instanceof Element && !isSkipped(child)) visit(child);
+    }
+  };
+  visit(root);
+  return nodes;
+}
+
 export function rangeText(range: Range): string {
   return nodeText(range.cloneContents());
 }

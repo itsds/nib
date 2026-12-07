@@ -1,37 +1,37 @@
-import { createElement as h, useEffect, useRef, useState } from 'react';
+import { createElement as h, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 /**
  * React-controlled textareas. `#ta` accepts `insertText`. `#ta-strict`
- * cancels `beforeinput`, like editors that block `execCommand`, so Nib must
- * fall back to the native value setter plus an `input` event (APL-02).
- * `#state` and `#state-strict` show React's own state.
+ * ignores scripted multi-character `insertText` input, like sites that filter
+ * input by its type, so React puts its old value back and Nib must fall back
+ * to the native value setter plus an `input` event (APL-02). `#state` and
+ * `#state-strict` show React's own state.
  */
 function Controlled(props: { id: string; strict: boolean; initial: string }) {
   const [value, setValue] = useState(props.initial);
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !props.strict) return undefined;
-    // Typing one character works; scripted multi-character inserts are cancelled.
-    const block = (event: InputEvent) => {
-      if (event.inputType.startsWith('insert') && (event.data?.length ?? 2) > 1)
-        event.preventDefault();
-    };
-    el.addEventListener('beforeinput', block);
-    return () => el.removeEventListener('beforeinput', block);
-  }, [props.strict]);
   return h(
     'label',
     null,
     props.strict ? 'Strict message' : 'Message',
     h('textarea', {
       id: props.id,
-      ref,
       rows: 5,
       cols: 60,
       value,
-      onChange: (event: { target: HTMLTextAreaElement }) => setValue(event.target.value),
+      onChange: (event: { target: HTMLTextAreaElement; nativeEvent: Event }) => {
+        const native = event.nativeEvent;
+        // Typing one character works; a scripted multi-character insert is ignored.
+        if (
+          props.strict &&
+          native instanceof InputEvent &&
+          native.inputType === 'insertText' &&
+          (native.data?.length ?? 0) > 1
+        ) {
+          return;
+        }
+        setValue(event.target.value);
+      },
     }),
     h('output', { id: props.id === 'ta' ? 'state' : 'state-strict' }, value),
   );

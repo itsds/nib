@@ -4,6 +4,7 @@ import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { log } from '../shared/log';
 import { type ResponseOf, pushSchema, sendRequest } from '../shared/messages';
 import { connectRewrite } from '../shared/rewrite-client';
+import { type ApplySession, createApplySession } from './apply-session';
 import { BADGE_SIZE } from './ui/Badge';
 import { chooseBadgeSpot, fieldHitTest, panelPlacement } from './badge-position';
 import { copyText } from './clipboard';
@@ -62,8 +63,12 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   };
   let layer: Layer | null = null;
   let state: AppState = { badge: null, panel: null, toast: null };
-  let session: { scope: Scope; restore: () => void; observer: MutationObserver | null } | null =
-    null;
+  let session: {
+    scope: Scope;
+    restore: () => void;
+    observer: MutationObserver | null;
+    applier: ApplySession | null;
+  } | null = null;
   let panelKey = 0;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let blurTimer: ReturnType<typeof setTimeout> | undefined;
@@ -90,7 +95,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     paint();
   }
 
-  // Used by the Applier (task 1.8) for "Press Ctrl+V" and errors.
+  /** "Press Ctrl+V" and Applier errors (task 1.8). */
   function toast(text: string, ok: boolean): void {
     clearTimeout(toastTimer);
     set({ toast: { id: Date.now(), text, ok } });
@@ -228,13 +233,33 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     };
   }
 
-  function actionsFor(): PanelActions {
-    return {
+  /** A diagnostics event for the background's log: kinds and counts, never text (APL-10). */
+  function diag(kind: string, meta: { ok?: boolean; count?: number; chars?: number } = {}): void {
+    log.info('diag', { kind, ...meta });
+    void sendRequest({ type: 'diag.event', event: 'diag', meta: { kind, ...meta } }).catch(() =>
+      invalid(),
+    );
+  }
+
+  function actionsFor(applier: ApplySession | null): PanelActions {
+    const base: PanelActions = {
       copy: (text) => copyText(text, layer),
       openOptions: () => {
         void sendRequest({ type: 'options.open' }).catch(() => invalid());
       },
       close: () => closePanel(true),
+    };
+    if (!applier) return base;
+    return {
+      ...base,
+      replace: (text, force) => applier.apply('replace', text, force),
+      insertBelow: (text, force) => applier.apply('insert', text, force),
+      backToOriginal: () => applier.backToOriginal(),
+      refresh: () => {
+        const scope = applier.refresh();
+        if (session) session.scope = scope;
+        return sourceOf(scope);
+      },
     };
   }
 
@@ -260,14 +285,19 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     const scope = extractScope(field);
     const rect = field ? field.el.getBoundingClientRect() : null;
     const place = panelPlacement(rect, { width: window.innerWidth, height: window.innerHeight });
-    session = { scope, restore: restorerFor(field), observer: watchField(field) };
+    const applier = createApplySession(scope, {
+      copy: (text) => copyText(text, layer),
+      toast,
+      diag,
+    });
+    session = { scope, restore: restorerFor(field), observer: watchField(field), applier };
     panelKey += 1;
     set({
       badge: null,
       panel: {
         key: panelKey,
         source: sourceOf(scope),
-        actions: actionsFor(),
+        actions: actionsFor(applier),
         connect: connectRewrite,
         variant: 'page',
         style: {
@@ -337,7 +367,6 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
 
   browser.runtime.onMessage.addListener(onPush);
   ctx.onInvalidated(destroy);
-  void toast;
   void loadConfig();
 
   return { destroy };

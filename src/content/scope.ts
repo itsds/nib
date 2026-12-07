@@ -56,12 +56,40 @@ export function fieldText(field: Field): string {
   return (field.el as HTMLTextAreaElement | HTMLInputElement).value;
 }
 
-/** A Range over the field's own text: from its start to the first quote or signature. */
+/** Text nodes in `host` with visible characters, in document order, up to `stop`. */
+function textNodesBefore(host: HTMLElement, stop: Element): Text[] {
+  const doc = host.ownerDocument;
+  const walker = doc.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (stop.contains(node)) continue;
+    // DOCUMENT_POSITION_PRECEDING: `node` comes before `stop`.
+    if (!(stop.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING)) break;
+    if ((node.nodeValue ?? '').trim()) nodes.push(node as Text);
+  }
+  return nodes;
+}
+
+/**
+ * A Range over the field's own text: from its start to the first quote or
+ * signature. With a quote or signature, the Range starts and ends inside text
+ * nodes, never between blocks, so replacing it can't merge the signature
+ * into your last line.
+ */
 export function wholeFieldRange(host: HTMLElement): Range {
   const range = host.ownerDocument.createRange();
   range.selectNodeContents(host);
   const excluded = host.querySelector(EXCLUDED_SELECTOR);
-  if (excluded) range.setEndBefore(excluded);
+  if (!excluded) return range;
+  const nodes = textNodesBefore(host, excluded);
+  const first = nodes[0];
+  const last = nodes.at(-1);
+  if (!first || !last) {
+    range.setEnd(host, 0);
+    return range;
+  }
+  range.setStart(first, 0);
+  range.setEnd(last, last.length);
   return range;
 }
 
@@ -81,6 +109,22 @@ function make(
     rich,
     tooLong: text.length > MAX_REWRITE_CHARS,
   };
+}
+
+/** The text a target covers, as the panel shows it. */
+export function targetText(target: ApplyTarget): string {
+  if (target.kind === 'text') return target.el.value.slice(target.start, target.end);
+  return rangeText(target.range).replace(/^\n+/, '');
+}
+
+/** A scope for a target found again, such as after you edited the field (RWR-04). */
+export function scopeOfTarget(
+  kind: 'selection' | 'field',
+  field: Field,
+  target: ApplyTarget,
+): Scope {
+  const rich = target.kind === 'range' && hasRichFormatting(target.range);
+  return make(kind, targetText(target), field, target, rich);
 }
 
 function textControlScope(field: Field): Scope {
@@ -130,11 +174,8 @@ export function extractScope(field: Field | null, doc: Document = document): Sco
         hasRichFormatting(selected.range),
       );
     }
-    if (!selected) {
-      const range = wholeFieldRange(host);
-      const text = rangeText(range).replace(/^\n+/, '');
-      return make('field', text, field, { kind: 'range', host, range }, hasRichFormatting(range));
-    }
+    if (!selected)
+      return scopeOfTarget('field', field, { kind: 'range', host, range: wholeFieldRange(host) });
   }
   // A selection outside any field, or across a field's edge (USR-08): Copy only.
   if (selected) return make('page', selected.text, null, null);
