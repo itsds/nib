@@ -36,7 +36,7 @@
 
 ## 4. E2E tests (Playwright with the real extension)
 
-**Harness:** build with `ENGINE=mock`, then `chromium.launchPersistentContext` with the `.output/chrome-mv3` folder loaded as an extension (see Playwright's "Chrome extensions" docs). In test builds, `MockEngine` reads per-test scenarios (issues to return, delays, errors) from `chrome.storage.local`, so tests can script late responses, errors and refusals.
+**Harness:** `npm run build:e2e` (`wxt build --mode e2e`) builds a copy that uses `MockEngine` into `.output/chrome-mv3-e2e`, kept apart from the production build so a mock build is never loaded by mistake. `tests/e2e/fixtures.ts` then calls `chromium.launchPersistentContext` with that folder loaded as an extension, one fresh profile per test, and fails any test whose extension pages or service worker log an error (see Playwright's "Chrome extensions" docs). In test builds, `MockEngine` reads per-test scenarios (issues to return, delays, errors) from `chrome.storage.local`, so tests can script late responses, errors and refusals.
 
 **Fixture pages** (`tests/fixtures/`, served locally; each uses the real editor library from npm):
 
@@ -153,7 +153,7 @@ Nib version: <from popup>   Browser + version: <chrome://version>
 
 ## 8. CI pipeline (`.github/workflows/ci.yml`)
 
-On every push and PR: `npm ci` → `npm run check` → `npm run build` → `npx playwright install chromium` → `npm run test:e2e` → `npm audit --audit-level=high`. Upload the Playwright report on failure. Merging requires all green.
+On every push and PR: `npm ci` → `npm run check` → `npm run build` → `npm run verify:build` (manifest matches 3.9, no mock code, the key's storage name only in the background) → `npx playwright install chromium` → `npm run test:e2e` → `npm audit --audit-level=high`. Upload the Playwright report on failure. Merging requires all green.
 
 ## 9. Release checklist (v1.0 and every later release)
 

@@ -1,5 +1,7 @@
 # Using Nib
 
+> **Build status.** This guide describes Nib v1.0. Nib is built in phases (see the status table in `CLAUDE.md`). Today it installs, opens its options page on first run, tests and saves your API key, and lets you choose the models. Everything else below arrives in later phases.
+
 ## 1. What you need (one time)
 
 | Item | Why | Where |
@@ -30,7 +32,7 @@ cd ~/Apps/nib && npm ci && npm run build
 
 ## 3. First run (about 2 minutes)
 
-1. The Nib welcome page opens. Paste your API key and click **Test**. You should see ✓.
+1. The Nib options page opens. Paste your API key and click **Test**. You should see ✓ (the key is then saved). Until a working key is saved, the toolbar icon shows a red **!**.
 2. Tick the sites for live checking: Gmail, claude.ai, ChatGPT, LinkedIn, Slack, WhatsApp Web, Outlook, GitHub. You can change this any time.
 3. Set your budget (defaults: $1 per day, $10 per month).
 4. Optional: add words Nib should never flag (names, company and tech terms) and a short style profile, e.g. "Friendly but professional. Short sentences. British spelling."

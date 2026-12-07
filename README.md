@@ -2,7 +2,38 @@
 
 A personal, Grammarly-style writing assistant for the browser. Nib underlines real mistakes as you type in Gmail, claude.ai, LinkedIn, Slack and more, fixes them in one click, and rewrites a selection or a whole message on demand: polish, professional, friendly, concise. It runs on the Claude API with your own key.
 
-**Status:** planning complete. Building in phases (see [docs/PLAN.md](docs/PLAN.md)).
+**Status:** Phase 0 (foundation) is in review. The extension loads, opens its options page on first run, tests and saves your API key, and lets you choose models. See the status table in [CLAUDE.md](CLAUDE.md) and the phases in [docs/PLAN.md](docs/PLAN.md).
+
+## Quick start
+
+You need Node.js 24 LTS (22.18 or newer works), Git, and a Chromium browser (Chrome, Edge, Brave or Arc).
+
+```bash
+git clone https://github.com/<you>/nib.git ~/Apps/nib
+```
+
+```bash
+cd ~/Apps/nib && npm ci && npm run build
+```
+
+1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick `~/Apps/nib/.output/chrome-mv3`.
+2. The Nib options page opens. Paste your Anthropic API key (Console → API keys) and click **Test**. You should see ✓.
+3. Set a monthly spend limit in the Anthropic Console as a safety net.
+
+[docs/USAGE.md](docs/USAGE.md) has the full guide.
+
+## Development
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | WXT dev mode with hot reload |
+| `npm run build` | Production build into `.output/chrome-mv3` |
+| `npm run check` | Typecheck, lint, format check, unit tests with coverage |
+| `npm run test:e2e` | Builds with the mock engine, then runs Playwright against the real extension. Costs nothing |
+| `npm run verify:build` | Checks the production build: manifest, no mock code, the key stays in the background |
+| `npm run eval` | Prompt-quality eval against the real API (from Phase 3; costs cents) |
+
+Unit and E2E tests never call the Claude API. Only `npm run eval` does, and it prints what it spent.
 
 | Document | Contents |
 |---|---|
