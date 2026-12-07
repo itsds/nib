@@ -3,6 +3,7 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { showKeyState } from '../background/badge';
 import { MENU_ID, createCommands, createMenus } from '../background/commands';
 import { createEngine } from '../background/engine-factory';
+import { createBudget } from '../background/budget';
 import { createHandlers, currentKeyState } from '../background/handlers';
 import { createKeyStatusStore } from '../background/key-status';
 import { createRewritePortHandler } from '../background/rewrite-port';
@@ -44,6 +45,7 @@ export default defineBackground(() => {
   }
 
   const engine = createEngine();
+  const budget = createBudget({ settings });
   const router = createRouter({
     runtimeId: browser.runtime.id,
     extensionOrigin: browser.runtime.getURL('/'),
@@ -57,6 +59,7 @@ export default defineBackground(() => {
       isOnline: () => navigator.onLine,
       onKeyStateChange,
       sites,
+      budget,
       openOptions: () => browser.runtime.openOptionsPage(),
     }),
   });
@@ -78,6 +81,7 @@ export default defineBackground(() => {
       engine,
       secrets,
       settings,
+      budget,
       isOnline: () => navigator.onLine,
       log,
     }),

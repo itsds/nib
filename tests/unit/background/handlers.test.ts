@@ -254,6 +254,29 @@ describe('content and popup handlers', () => {
 
   const fromPage = (url: string) => ({ sender: { id: 'x', url }, fromExtensionPage: false });
 
+  it("NET-07: budget.status reports today's spend from the budget", async () => {
+    const mem = memoryStorage();
+    const base = {
+      secrets: createSecretStore(mem.area),
+      keyStatus: createKeyStatusStore(mem.area),
+      settings: createSettingsStore(mem.area, mem.changes),
+      engine: {} as Engine,
+      log: createLogger(),
+      isOnline: () => true,
+    };
+    const status = { spentTodayUsd: 0.85, capUsd: 1, state: 'warn' as const };
+    const handlers = createHandlers({ ...base, budget: { status: () => Promise.resolve(status) } });
+    expect(
+      await handlers['budget.status']?.({ type: 'budget.status' }, fromPage('https://a.test/')),
+    ).toEqual(status);
+    await expect(
+      createHandlers(base)['budget.status']?.(
+        { type: 'budget.status' },
+        fromPage('https://a.test/'),
+      ),
+    ).rejects.toThrow('no budget');
+  });
+
   it('PRV-01: content.config tells a content script on a site that is not enabled', async () => {
     const { handlers } = withSites();
     const config = await handlers['content.config']?.(

@@ -1,3 +1,4 @@
+import type { Worker } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { openSite, polish, pressCommand, serveFixtures } from './sites';
 
@@ -123,4 +124,79 @@ test('RWR-10: more than 20,000 characters asks you to select a part and sends no
   expect(await mockCalls()).toEqual([]);
   // Never truncated: the field is as it was.
   expect((await page.locator('#ta').inputValue()).length).toBe(20_005);
+});
+
+/** Spend already recorded for today, as the budget stores it (numbers only). */
+async function spentToday(serviceWorker: Worker, usd: number) {
+  await serviceWorker.evaluate(async (amount) => {
+    const now = new Date();
+    const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    await chrome.storage.local.set({
+      'nib.usage': { days: { [day]: { usd: amount, requests: 1, inTokens: 0, outTokens: 0 } } },
+    });
+  }, usd);
+}
+
+async function setHardStop(serviceWorker: Worker, hardStop: boolean) {
+  await serviceWorker.evaluate(async (value) => {
+    const stored = (await chrome.storage.local.get('nib.settings'))['nib.settings'] as {
+      budget: { hardStop: boolean };
+    };
+    stored.budget.hardStop = value;
+    await chrome.storage.local.set({ 'nib.settings': stored });
+  }, hardStop);
+}
+
+test('NET-07: at the daily cap with the hard stop on, a rewrite is blocked and nothing is sent', async ({
+  context,
+  extensionId,
+  serviceWorker,
+  setScenario,
+  mockCalls,
+}) => {
+  const page = await openSite({ context, extensionId, serviceWorker, setScenario }, 'textarea', [
+    'x',
+  ]);
+  await spentToday(serviceWorker, 1);
+  await page.locator('#ta').click();
+  await pressCommand(serviceWorker, page);
+  await page.getByRole('button', { name: 'Polish' }).click();
+  await expect(page.getByTestId('nib-error')).toHaveAttribute('data-code', 'BUDGET_EXCEEDED');
+  await expect(page.getByRole('button', { name: 'Rewrite anyway' })).toHaveCount(0);
+  expect(await mockCalls()).toEqual([]);
+});
+
+test('NET-07: with the hard stop off, "Rewrite anyway" goes ahead and the spend is recorded', async ({
+  context,
+  extensionId,
+  serviceWorker,
+  setScenario,
+  mockCalls,
+}) => {
+  const page = await openSite({ context, extensionId, serviceWorker, setScenario }, 'textarea', [
+    'x',
+  ]);
+  await setScenario({
+    rewrite: { chunks: ['I have an apple.'], inTokens: 1_000_000, outTokens: 0 },
+  });
+  await setHardStop(serviceWorker, false);
+  await spentToday(serviceWorker, 1);
+  await page.locator('#ta').click();
+  await pressCommand(serviceWorker, page);
+  await page.getByRole('button', { name: 'Polish' }).click();
+  await expect(page.getByTestId('nib-error')).toHaveAttribute('data-code', 'BUDGET_EXCEEDED');
+  await page.getByRole('button', { name: 'Rewrite anyway' }).click();
+  await expect(page.getByTestId('nib-output')).toHaveText('I have an apple.');
+  expect(await mockCalls()).toEqual(['rewrite']);
+  // 1M input tokens on Opus 5.5 cost $4, on top of the $1 already spent.
+  await expect
+    .poll(() =>
+      serviceWorker.evaluate(async () => {
+        const stored = (await chrome.storage.local.get('nib.usage'))['nib.usage'] as {
+          days: Record<string, { usd: number }>;
+        };
+        return Object.values(stored.days)[0]?.usd;
+      }),
+    )
+    .toBe(5);
 });

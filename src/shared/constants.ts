@@ -50,6 +50,11 @@ export const DEFAULT_MODELS = { check: 'claude-haiku-5-5', rewrite: 'claude-opus
 export const STORAGE_KEYS = {
   settings: 'nib.settings',
   keyStatus: 'nib.keyStatus',
+  /** Spend and token counts per local day. Numbers only, never text (PRV-04). */
+  usage: 'nib.usage',
 } as const;
+
+/** Days of usage kept: enough for this month and the last (Phase 4 shows them). */
+export const USAGE_DAYS_KEPT = 62;
 
 export const CONSOLE_URL = 'https://platform.claude.com/';

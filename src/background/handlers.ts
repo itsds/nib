@@ -5,6 +5,7 @@ import type { KeyState } from '../shared/messages';
 import type { SettingsStore } from '../shared/settings';
 import { isOriginEnabled, originOf } from '../shared/sites';
 import type { KeyStatusStore } from './key-status';
+import type { Budget } from './budget';
 import type { Handlers } from './router';
 import type { SecretStore } from './secrets';
 import type { SiteRegistry } from './sites';
@@ -19,6 +20,7 @@ export interface HandlerDeps {
   /** Called after the key or its state changes (updates the toolbar badge). */
   onKeyStateChange?: (state: KeyState) => Promise<void>;
   sites?: SiteRegistry;
+  budget?: Pick<Budget, 'status'>;
   openOptions?: () => Promise<void>;
   now?: () => number;
 }
@@ -122,6 +124,11 @@ export function createHandlers(deps: HandlerDeps): Handlers {
         pausedUntil: until !== null && until > now() ? until : null,
       }));
       return { pausedUntil: next.pausedUntil };
+    },
+
+    'budget.status': async () => {
+      if (!deps.budget) throw new Error('no budget');
+      return deps.budget.status();
     },
 
     'diag.event': async ({ event, meta }) => {
