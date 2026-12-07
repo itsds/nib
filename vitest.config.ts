@@ -12,7 +12,17 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
       // Entrypoints and UI are covered by the Playwright E2E suite (TESTING.md section 1).
-      exclude: ['src/entrypoints/**', 'src/**/*.tsx'],
+      // Modules that only make sense in a real browser (layout, focus, editors,
+      // Ports) are covered by the E2E suite instead (TESTING.md principle 2).
+      exclude: [
+        'src/entrypoints/**',
+        'src/**/*.tsx',
+        'src/content/main.ts',
+        'src/content/layer.ts',
+        'src/content/clipboard.ts',
+        'src/content/ui/useRewrite.ts',
+        'src/shared/rewrite-client.ts',
+      ],
       reporter: ['text-summary', 'html'],
       thresholds: {
         lines: 90,
