@@ -58,7 +58,7 @@ test('FLD-05: contenteditable, plaintext-only and role="textbox" editors are sup
   }
 });
 
-test('FLD-03, FLD-04, FLD-06, FLD-08: password, email, one-time-code, read-only and opted-out fields are never read', async ({
+test('FLD-03, FLD-04, FLD-06, FLD-08, PRV-02: on an enabled site, password, email, one-time-code, read-only and opted-out fields are never read', async ({
   context,
   extensionId,
   serviceWorker,
