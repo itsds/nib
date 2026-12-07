@@ -1,4 +1,5 @@
 import type { BrowserContext, Page, Worker } from '@playwright/test';
+import type { MockScenarioInput } from '../../src/engine/mock';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, installedOptionsPage } from './fixtures';
@@ -160,4 +161,32 @@ export async function openFixture(context: BrowserContext, origin: string, name:
   const page = await context.newPage();
   await page.goto(`${origin}/${name}.html`);
   return page;
+}
+
+export interface Setup {
+  context: BrowserContext;
+  extensionId: string;
+  serviceWorker: Worker;
+  setScenario: (scenario: MockScenarioInput) => Promise<void>;
+}
+
+/** Script the mock, save a key, enable the fixture site and open `fixture` with Nib running. */
+export async function openSite(
+  { context, extensionId, serviceWorker, setScenario }: Setup,
+  fixture: string,
+  chunks: string[],
+): Promise<Page> {
+  await setScenario({ rewrite: { chunks } });
+  await fromExtensionPage(context, { type: 'key.set', apiKey: 'sk-ant-api03-e2e-mock-key' });
+  await enableSite(context, extensionId, ENABLED);
+  const page = await openFixture(context, ENABLED, fixture);
+  await expect.poll(() => nibRunning(serviceWorker, page)).toBe(true);
+  return page;
+}
+
+/** Open the panel from the field that has focus and run Polish to the end. */
+export async function polish(page: Page, serviceWorker: Worker): Promise<void> {
+  await pressCommand(serviceWorker, page);
+  await page.getByRole('button', { name: 'Polish' }).click();
+  await expect(page.getByTestId('nib-panel')).toHaveAttribute('data-phase', 'done');
 }

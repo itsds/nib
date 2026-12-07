@@ -1,15 +1,6 @@
-import type { BrowserContext, Page, Worker } from '@playwright/test';
-import type { MockScenarioInput } from '../../src/engine/mock';
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import {
-  ENABLED,
-  enableSite,
-  fromExtensionPage,
-  nibRunning,
-  openFixture,
-  pressCommand,
-  serveFixtures,
-} from './sites';
+import { ENABLED, openSite, polish, pressCommand, serveFixtures } from './sites';
 
 /**
  * The Applier on real editors (task 1.8): a rewrite streams from the mock
@@ -20,33 +11,6 @@ import {
 test.beforeEach(async ({ context }) => {
   await serveFixtures(context);
 });
-
-interface Setup {
-  context: BrowserContext;
-  extensionId: string;
-  serviceWorker: Worker;
-  setScenario: (scenario: MockScenarioInput) => Promise<void>;
-}
-
-async function openSite(
-  { context, extensionId, serviceWorker, setScenario }: Setup,
-  fixture: string,
-  chunks: string[],
-): Promise<Page> {
-  await setScenario({ rewrite: { chunks } });
-  await fromExtensionPage(context, { type: 'key.set', apiKey: 'sk-ant-api03-e2e-mock-key' });
-  await enableSite(context, extensionId, ENABLED);
-  const page = await openFixture(context, ENABLED, fixture);
-  await expect.poll(() => nibRunning(serviceWorker, page)).toBe(true);
-  return page;
-}
-
-/** Open the panel from the field that has focus and run Polish to the end. */
-async function polish(page: Page, serviceWorker: Worker): Promise<void> {
-  await pressCommand(serviceWorker, page);
-  await page.getByRole('button', { name: 'Polish' }).click();
-  await expect(page.getByTestId('nib-panel')).toHaveAttribute('data-phase', 'done');
-}
 
 async function replace(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Replace', exact: true }).click();

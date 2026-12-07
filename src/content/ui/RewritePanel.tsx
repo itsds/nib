@@ -71,12 +71,18 @@ function errorText(code: RunErrorCode): string {
   return ERROR_INFO[code].message;
 }
 
+/** At most four values, then a count, so the chip stays short. */
+function listOf(values: string[]): string {
+  const shown = values.slice(0, 4).join(', ');
+  return values.length > 4 ? `${shown} and ${values.length - 4} more` : shown;
+}
+
 function warningText(warning: RewriteWarning | { kind: 'formatting' }): string {
   switch (warning.kind) {
     case 'facts': {
       const parts: string[] = [];
-      if (warning.missing.length) parts.push(`missing ${warning.missing.join(', ')}`);
-      if (warning.added.length) parts.push(`new ${warning.added.join(', ')}`);
+      if (warning.missing.length) parts.push(`missing ${listOf(warning.missing)}`);
+      if (warning.added.length) parts.push(`new ${listOf(warning.added)}`);
       return `Check the facts: ${parts.join('; ')}`;
     }
     case 'length':
