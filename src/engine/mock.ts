@@ -164,11 +164,7 @@ export class MockEngine implements Engine {
       throw error;
     }
     if (scenario.rewrite?.error) throw new NibError(scenario.rewrite.error);
-    yield {
-      type: 'done',
-      fullText,
-      usage: { inTokens: 0, outTokens: 0, model },
-      stopReason: plan.stopReason,
-    };
+    const usage = { inTokens: 0, outTokens: 0, model };
+    yield { type: 'done', fullText, usage, billed: [usage], stopReason: plan.stopReason };
   }
 }

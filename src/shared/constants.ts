@@ -23,6 +23,8 @@ export const CHECK_TIMEOUT_MS = 15_000;
 export const REWRITE_TIMEOUT_MS = 90_000;
 /** A rewrite stream with no new delta for this long is treated as timed out. */
 export const REWRITE_IDLE_TIMEOUT_MS = 30_000;
+/** How often an open rewrite Port pings the background (EXT-01: Chrome stops idle workers after 30 s). */
+export const PORT_KEEPALIVE_MS = 20_000;
 /** The Options page "Test" request. */
 export const TEST_KEY_TIMEOUT_MS = 15_000;
 

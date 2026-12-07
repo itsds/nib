@@ -218,6 +218,11 @@ export const rewriteClientMessageSchema = z.discriminatedUnion('type', [
     confirmOverBudget: z.boolean().optional(),
   }),
   z.object({ type: z.literal('cancel') }),
+  /**
+   * Sent every few seconds while a rewrite runs. Each message resets Chrome's
+   * idle timer, so the service worker isn't stopped mid-stream (EXT-01).
+   */
+  z.object({ type: z.literal('keepalive') }),
 ]);
 export type RewriteClientMessage = z.infer<typeof rewriteClientMessageSchema>;
 

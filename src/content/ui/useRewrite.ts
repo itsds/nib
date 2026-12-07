@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { PORT_KEEPALIVE_MS } from '../../shared/constants';
 import type { ErrorCode } from '../../shared/errors';
 import type { RewriteMode, Usage } from '../../shared/messages';
 import type { ConnectRewrite, RewritePort } from '../../shared/rewrite-client';
@@ -32,8 +33,10 @@ export type RunState =
 export function useRewrite(connect: ConnectRewrite) {
   const [state, setState] = useState<RunState>({ phase: 'idle' });
   const portRef = useRef<RewritePort | null>(null);
+  const keepaliveRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   const stop = useCallback((sendCancel: boolean) => {
+    clearInterval(keepaliveRef.current);
     const port = portRef.current;
     portRef.current = null;
     if (!port) return;
@@ -90,6 +93,7 @@ export function useRewrite(connect: ConnectRewrite) {
       });
       port.onDisconnect(() => {
         if (portRef.current !== port || finished) return;
+        clearInterval(keepaliveRef.current);
         portRef.current = null;
         setState({ phase: 'error', request, code: 'CONNECTION_LOST', canOverride: false });
       });
@@ -101,6 +105,14 @@ export function useRewrite(connect: ConnectRewrite) {
         ...(request.instruction ? { instruction: request.instruction } : {}),
         ...(request.confirmOverBudget ? { confirmOverBudget: true } : {}),
       });
+      // EXT-01: keep the service worker awake while it streams (thinking can be silent for a while).
+      keepaliveRef.current = setInterval(() => {
+        try {
+          port.post({ type: 'keepalive' });
+        } catch {
+          // The Port closed; onDisconnect reports it.
+        }
+      }, PORT_KEEPALIVE_MS);
     },
     [connect, stop],
   );

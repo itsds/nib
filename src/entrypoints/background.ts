@@ -5,6 +5,7 @@ import { MENU_ID, createCommands, createMenus } from '../background/commands';
 import { createEngine } from '../background/engine-factory';
 import { createHandlers, currentKeyState } from '../background/handlers';
 import { createKeyStatusStore } from '../background/key-status';
+import { createRewritePortHandler } from '../background/rewrite-port';
 import { createRouter } from '../background/router';
 import { createSecretStore } from '../background/secrets';
 import { type ScriptingApi, createSiteRegistry } from '../background/sites';
@@ -42,6 +43,7 @@ export default defineBackground(() => {
     Object.assign(globalThis, { nibTest: createTestHook(commands, () => browser.tabs.query({})) });
   }
 
+  const engine = createEngine();
   const router = createRouter({
     runtimeId: browser.runtime.id,
     extensionOrigin: browser.runtime.getURL('/'),
@@ -50,7 +52,7 @@ export default defineBackground(() => {
       secrets,
       keyStatus,
       settings,
-      engine: createEngine(),
+      engine,
       log,
       isOnline: () => navigator.onLine,
       onKeyStateChange,
@@ -70,6 +72,16 @@ export default defineBackground(() => {
 
   // Listeners are registered synchronously so Chrome can wake the worker for them.
   browser.runtime.onMessage.addListener(router.listener);
+  browser.runtime.onConnect.addListener(
+    createRewritePortHandler({
+      runtimeId: browser.runtime.id,
+      engine,
+      secrets,
+      settings,
+      isOnline: () => navigator.onLine,
+      log,
+    }),
+  );
 
   browser.runtime.onInstalled.addListener(({ reason }) => {
     void createMenus({
