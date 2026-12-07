@@ -13,7 +13,7 @@
 
 | Phase | Name | Status | Tag |
 |---|---|---|---|
-| 0 | Foundation | In review | |
+| 0 | Foundation | Done | `v0.0.1` |
 | 1 | Rewrite MVP | Not started | |
 | 2 | Text engine and editor adapters | Not started | |
 | 3 | Live checking and underlines | Not started | |
