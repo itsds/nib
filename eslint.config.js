@@ -1,0 +1,153 @@
+// @ts-check
+import js from '@eslint/js';
+import reactHooks from 'eslint-plugin-react-hooks';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
+
+/**
+ * Security rules from docs/PLAN.md section 3.10. They apply to every file.
+ * `no-restricted-syntax` can only be set once per file, so content-script
+ * files below re-use this list and add to it.
+ */
+const bannedSyntax = [
+  {
+    selector: 'MemberExpression[property.name=/^(innerHTML|outerHTML|insertAdjacentHTML)$/]',
+    message: 'Banned (PLAN 3.10): build DOM with textContent or Preact text nodes.',
+  },
+  {
+    selector:
+      'MemberExpression[computed=true][property.value=/^(innerHTML|outerHTML|insertAdjacentHTML)$/]',
+    message: 'Banned (PLAN 3.10): build DOM with textContent or Preact text nodes.',
+  },
+  {
+    selector: 'JSXAttribute[name.name="dangerouslySetInnerHTML"]',
+    message: 'Banned (PLAN 3.10): model output is rendered as text only.',
+  },
+  {
+    selector:
+      'CallExpression[arguments.0.value="message"][callee.property.name="addEventListener"]',
+    message: 'Banned (PLAN 3.5): Nib never listens to window.postMessage.',
+  },
+  {
+    selector: 'CallExpression[arguments.0.value="message"][callee.name="addEventListener"]',
+    message: 'Banned (PLAN 3.5): Nib never listens to window.postMessage.',
+  },
+  {
+    selector: 'AssignmentExpression[left.property.name="onmessage"]',
+    message: 'Banned (PLAN 3.5): Nib never listens to window.postMessage.',
+  },
+  {
+    selector: 'MemberExpression[property.name=/^(onMessageExternal|onConnectExternal)$/]',
+    message: 'Banned (PLAN 3.10): Nib accepts messages only from its own contexts.',
+  },
+];
+
+const bannedProperties = [
+  { object: 'document', property: 'write', message: 'Banned (PLAN 3.10).' },
+  { object: 'document', property: 'writeln', message: 'Banned (PLAN 3.10).' },
+];
+
+const sdkImport = {
+  name: '@anthropic-ai/sdk',
+  message: 'The Claude SDK is used only in src/engine/claude.ts and src/engine/errors.ts.',
+};
+const secretsImport = {
+  group: ['**/background/secrets', '**/background/secrets.ts'],
+  message: 'The API key stays in the background (PLAN 3.10 rule 1).',
+};
+
+export default tseslint.config(
+  {
+    ignores: [
+      'node_modules/',
+      '.output/',
+      '.wxt/',
+      'coverage/',
+      'playwright-report/',
+      'test-results/',
+    ],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.recommendedTypeChecked,
+  {
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+      globals: { ...globals.browser },
+    },
+    rules: {
+      'no-restricted-syntax': ['error', ...bannedSyntax],
+      'no-restricted-properties': ['error', ...bannedProperties],
+      'no-restricted-imports': ['error', { paths: [sdkImport], patterns: [secretsImport] }],
+      'no-eval': 'error',
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
+      '@typescript-eslint/consistent-type-imports': 'error',
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    },
+  },
+  {
+    files: ['**/*.tsx'],
+    ...reactHooks.configs.flat['recommended-latest'],
+  },
+  {
+    // Source code logs only through src/shared/log.ts (metadata only, PLAN 3.10 rule 6).
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/shared/log.ts'],
+    rules: { 'no-console': 'error' },
+  },
+  {
+    // The engine may use the SDK, but never reads the stored key itself.
+    files: ['src/engine/claude.ts', 'src/engine/errors.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [secretsImport] }] },
+  },
+  {
+    // The background owns the key.
+    files: ['src/background/**/*.ts', 'src/entrypoints/background.ts'],
+    rules: { 'no-restricted-imports': ['error', { paths: [sdkImport] }] },
+  },
+  {
+    // Content scripts make no network requests and never touch the engine or the key.
+    files: ['src/content/**/*.{ts,tsx}', 'src/entrypoints/content/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].map((name) => ({
+          name,
+          message: 'Content scripts make no network requests (PLAN 3.10 rule 2).',
+        })),
+      ],
+      'no-restricted-properties': [
+        'error',
+        ...bannedProperties,
+        { object: 'navigator', property: 'sendBeacon', message: 'No network in content scripts.' },
+        { object: 'window', property: 'fetch', message: 'No network in content scripts.' },
+      ],
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [sdkImport],
+          patterns: [
+            secretsImport,
+            {
+              group: ['**/engine/*', '**/background/*'],
+              message: 'Content scripts talk to the background only through messages.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Tests and tooling may import anything and run in Node.
+    files: ['tests/**/*.{ts,tsx}', '*.config.ts', 'scripts/**/*.{ts,js,mjs}'],
+    languageOptions: { globals: { ...globals.node } },
+    rules: { 'no-restricted-imports': 'off' },
+  },
+  {
+    files: ['**/*.{js,mjs,cjs}'],
+    ...tseslint.configs.disableTypeChecked,
+  },
+);

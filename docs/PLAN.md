@@ -2,7 +2,7 @@
 
 > **Working name:** Nib (the tip of a pen). Rename with one find-and-replace if your repo uses another name.
 > **What it is:** a personal, Grammarly-style writing assistant for the browser, powered by the Claude API.
-> **Status:** planning complete · next step: Phase 0
+> **Status:** Phase 0 in review · next step: Phase 1
 > **Plan date:** 2026-12-07
 
 ## 0. How to read these documents
@@ -183,8 +183,13 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 | content → bg | `budget.status` | → `{spentTodayUsd, capUsd, state}` |
 | popup → bg | `site.toggle` · `pause.set` | `origin`, `enabled` · `until` |
 | any | `diag.event` | metadata only: type, origin, timing, tokens, code. Never text |
+| options → bg | `key.status` | → `{state: missing · unknown · valid · invalid}`. Never the key |
+| options → bg | `key.set` · `key.clear` | `apiKey` · nothing |
+| options → bg | `key.test` | `apiKey?` (the saved key if omitted) → `{ok, saved, latencyMs}` or `{ok, code, field, saved}` |
 
-**Error codes:** `NO_KEY`, `BAD_KEY`, `RATE_LIMITED`, `OVERLOADED`, `OFFLINE`, `TIMEOUT`, `BUDGET_EXCEEDED`, `REFUSED`, `TRUNCATED`, `BAD_RESPONSE`, `TOO_LARGE`, `BILLING`, `UNSUPPORTED_PAGE`, `UNKNOWN`. Every code has a user-facing message and a recovery action (Phase 5 review).
+Every reply is an envelope: `{ok: true, data}` or `{ok: false, code}`. Messages that change the key, sites or pause are accepted only from Nib's own extension pages (`sender.url` under `chrome-extension://<id>/`), never from content scripts.
+
+**Error codes:** `NO_KEY`, `BAD_KEY`, `BAD_MODEL`, `FORBIDDEN`, `RATE_LIMITED`, `OVERLOADED`, `OFFLINE`, `NETWORK`, `TIMEOUT`, `ABORTED`, `BUDGET_EXCEEDED`, `REFUSED`, `TRUNCATED`, `BAD_RESPONSE`, `BAD_REQUEST`, `TOO_LARGE`, `BILLING`, `UNSUPPORTED_PAGE`, `UNKNOWN`. Phase 0 added `BAD_MODEL` (404, LLM-09), `FORBIDDEN` (403), `NETWORK` (online but api.anthropic.com unreachable, NET-11), `ABORTED` (cancelled by Nib) and `BAD_REQUEST` (400, or a malformed message). Every code has a user-facing message and a recovery action (Phase 5 review).
 
 ### 3.6 Settings schema (`src/shared/settings.ts`)
 
@@ -352,26 +357,26 @@ Each phase runs on its own branch, `phase-N-<slug>`, and ends with a PR, green C
 **Goal:** a clean, tested skeleton that loads in Chrome and can talk to the Claude API.
 
 Tasks
-- [ ] 0.1 Scaffold WXT with TypeScript strict and Preact. Add npm scripts: `dev`, `build`, `check` (typecheck + lint + format check + unit tests), `test`, `test:e2e`, `eval`.
-- [ ] 0.2 Add ESLint (flat config) and Prettier. Ban `innerHTML`, `outerHTML`, `insertAdjacentHTML` and `document.write` with `no-restricted-properties` / `no-restricted-syntax`.
-- [ ] 0.3 Add Vitest with coverage and fast-check.
-- [ ] 0.4 Add Playwright with a harness that loads the built extension in a persistent Chromium context, plus one smoke test.
-- [ ] 0.5 Add a CI workflow that runs `npm ci`, `check`, `build`, `test:e2e` (mock engine) and `npm audit --audit-level=high`.
-- [ ] 0.6 Write `shared/settings.ts` (zod schema, defaults, `migrate()`, storage wrapper with change events) and `shared/constants.ts`.
-- [ ] 0.7 Write `shared/messages.ts` (typed protocol and runtime validation) and the background `router.ts` with the sender check.
-- [ ] 0.8 Write `shared/log.ts`: levels, a ring buffer for diagnostics, and an API that accepts metadata only (no text parameter exists).
-- [ ] 0.9 Add the Engine interface, `MockEngine`, and `ClaudeEngine.testKey()` (a tiny request), with full error mapping in `engine/errors.ts`.
-- [ ] 0.10 Options page skeleton: API key field (masked, show/hide, Test button with a clear result), model fields with defaults.
-- [ ] 0.11 Manifest and permissions as in 3.9; name, icons, version.
-- [ ] 0.12 README quick start; update the status table in CLAUDE.md.
+- [x] 0.1 Scaffold WXT with TypeScript strict and Preact. Add npm scripts: `dev`, `build`, `check` (typecheck + lint + format check + unit tests), `test`, `test:e2e`, `eval`.
+- [x] 0.2 Add ESLint (flat config) and Prettier. Ban `innerHTML`, `outerHTML`, `insertAdjacentHTML` and `document.write` with `no-restricted-properties` / `no-restricted-syntax`.
+- [x] 0.3 Add Vitest with coverage and fast-check.
+- [x] 0.4 Add Playwright with a harness that loads the built extension in a persistent Chromium context, plus one smoke test.
+- [x] 0.5 Add a CI workflow that runs `npm ci`, `check`, `build`, `test:e2e` (mock engine) and `npm audit --audit-level=high`.
+- [x] 0.6 Write `shared/settings.ts` (zod schema, defaults, `migrate()`, storage wrapper with change events) and `shared/constants.ts`.
+- [x] 0.7 Write `shared/messages.ts` (typed protocol and runtime validation) and the background `router.ts` with the sender check.
+- [x] 0.8 Write `shared/log.ts`: levels, a ring buffer for diagnostics, and an API that accepts metadata only (no text parameter exists).
+- [x] 0.9 Add the Engine interface, `MockEngine`, and `ClaudeEngine.testKey()` (a tiny request), with full error mapping in `engine/errors.ts`.
+- [x] 0.10 Options page skeleton: API key field (masked, show/hide, Test button with a clear result), model fields with defaults.
+- [x] 0.11 Manifest and permissions as in 3.9; name, icons, version.
+- [x] 0.12 README quick start; update the status table in CLAUDE.md.
 
 Edge cases: `EXT-12`, `NET-01`, `NET-02`, `NET-05`, `NET-11`, `PRV-03`, `PRV-06`.
 
 Exit criteria
-- [ ] `npm run check` is green locally and in CI; `npm run build` produces `.output/chrome-mv3`.
-- [ ] The extension loads unpacked with zero errors on `chrome://extensions`.
-- [ ] Test key shows ✓ with a valid key, and a specific message for an invalid key, no network and a billing problem.
-- [ ] The E2E smoke test passes (the extension loads and the options page opens).
+- [x] `npm run check` is green locally and in CI; `npm run build` produces `.output/chrome-mv3`.
+- [x] The extension loads unpacked with zero errors on `chrome://extensions`. (E2E loads the built extension and fails on any console error; confirm by hand once.)
+- [ ] Test key shows ✓ with a valid key, and a specific message for an invalid key, no network and a billing problem. (The messages are verified by unit tests through the real SDK with faked HTTP responses, and by E2E with the mock engine. ✓ against the live API waits for your hands-on check with a real key.)
+- [x] The E2E smoke test passes (the extension loads and the options page opens).
 
 Your hands-on check: load unpacked, paste your API key, click Test, and see ✓.
 

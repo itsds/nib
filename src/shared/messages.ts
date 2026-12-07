@@ -1,0 +1,230 @@
+import { z } from 'zod';
+import { browser } from 'wxt/browser';
+import { MAX_BATCH } from './constants';
+import { ERROR_CODES, NibError, type ErrorCode } from './errors';
+import { isOrigin } from './guards';
+import { COMMAND_NAMES, LOG_EVENTS } from './log';
+import { CATEGORIES, FORMALITIES } from './settings';
+
+/**
+ * The message protocol (docs/PLAN.md section 3.5). Every message is a
+ * discriminated union member, validated with zod when it arrives. The
+ * background only accepts messages whose `sender.id` is Nib's own ID
+ * (src/background/router.ts). Nib never listens to `window.postMessage`.
+ */
+
+export const errorCodeSchema = z.enum(ERROR_CODES);
+const modelFieldSchema = z.enum(['check', 'rewrite']);
+const originSchema = z.string().refine(isOrigin, 'Not an origin');
+const reqIdSchema = z.string().min(1).max(64);
+
+/** Format check only. Real validation is the Test button. */
+export const apiKeySchema = z
+  .string()
+  .trim()
+  .min(8, 'That key looks too short.')
+  .max(512, 'That key looks too long.')
+  .regex(/^[\x21-\x7E]+$/, 'An API key has no spaces or special characters.');
+
+// ---------------------------------------------------------------------------
+// Check issues (the shape of docs/PLAN.md section 3.7, validated again in Phase 3)
+// ---------------------------------------------------------------------------
+
+export const issueSchema = z.object({
+  paragraph_id: z.string(),
+  original: z.string(),
+  replacements: z.array(z.string()),
+  context_before: z.string(),
+  context_after: z.string(),
+  category: z.enum(CATEGORIES),
+  explanation: z.string(),
+  confidence: z.enum(['high', 'medium']),
+});
+export type Issue = z.infer<typeof issueSchema>;
+
+export const usageSchema = z.object({
+  inTokens: z.number().int().nonnegative(),
+  outTokens: z.number().int().nonnegative(),
+  model: z.string(),
+});
+export type Usage = z.infer<typeof usageSchema>;
+
+// ---------------------------------------------------------------------------
+// Requests: runtime.sendMessage -> background, answered with an Envelope
+// ---------------------------------------------------------------------------
+
+const paragraphSchema = z.object({
+  id: z.string().min(1).max(64),
+  text: z.string().max(MAX_BATCH.chars),
+  contextBefore: z.string().max(MAX_BATCH.chars).optional(),
+});
+
+export const requestSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('key.status') }),
+  z.object({ type: z.literal('key.set'), apiKey: apiKeySchema }),
+  z.object({ type: z.literal('key.clear') }),
+  /** Tests the typed key when given (and saves it if it works), otherwise the saved key. */
+  z.object({ type: z.literal('key.test'), apiKey: apiKeySchema.optional() }),
+  z.object({
+    type: z.literal('check.request'),
+    reqId: reqIdSchema,
+    fieldKey: z.string().min(1).max(200),
+    site: originSchema,
+    formality: z.enum(FORMALITIES),
+    paragraphs: z.array(paragraphSchema).min(1).max(MAX_BATCH.paragraphs),
+  }),
+  z.object({ type: z.literal('budget.status') }),
+  z.object({ type: z.literal('site.toggle'), origin: originSchema, enabled: z.boolean() }),
+  z.object({ type: z.literal('pause.set'), until: z.number().int().nonnegative().nullable() }),
+  z.object({
+    type: z.literal('diag.event'),
+    event: z.enum(LOG_EVENTS),
+    meta: z.record(z.string(), z.unknown()).optional(),
+  }),
+]);
+
+export type Request = z.infer<typeof requestSchema>;
+export type RequestType = Request['type'];
+export type RequestOf<T extends RequestType> = Extract<Request, { type: T }>;
+
+/** Who may send each request. Key and site changes come only from Nib's own pages. */
+export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'any'>> = {
+  'key.status': 'any',
+  'key.set': 'extension-page',
+  'key.clear': 'extension-page',
+  'key.test': 'extension-page',
+  'check.request': 'any',
+  'budget.status': 'any',
+  'site.toggle': 'extension-page',
+  'pause.set': 'extension-page',
+  'diag.event': 'any',
+};
+
+/** `missing`: no key saved. `unknown`: saved but not tested yet. */
+export const keyStateSchema = z.enum(['missing', 'unknown', 'valid', 'invalid']);
+export type KeyState = z.infer<typeof keyStateSchema>;
+
+export const keyTestResultSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), saved: z.boolean(), latencyMs: z.number().nonnegative() }),
+  z.object({
+    ok: z.literal(false),
+    code: errorCodeSchema,
+    field: modelFieldSchema.nullable(),
+    saved: z.boolean(),
+  }),
+]);
+export type KeyTestResult = z.infer<typeof keyTestResultSchema>;
+
+export const responseSchemas = {
+  // The key itself is never part of any response (PRV-03).
+  'key.status': z.object({ state: keyStateSchema }).strict(),
+  'key.set': z.object({ saved: z.literal(true) }),
+  'key.clear': z.object({ cleared: z.literal(true) }),
+  'key.test': keyTestResultSchema,
+  'check.request': z.object({ accepted: z.literal(true) }),
+  'budget.status': z.object({
+    spentTodayUsd: z.number().nonnegative(),
+    capUsd: z.number().nonnegative(),
+    state: z.enum(['ok', 'warn', 'stop']),
+  }),
+  'site.toggle': z.object({ enabled: z.boolean() }),
+  'pause.set': z.object({ pausedUntil: z.number().nullable() }),
+  'diag.event': z.object({ recorded: z.boolean() }),
+} satisfies Record<RequestType, z.ZodType>;
+
+export type ResponseOf<T extends RequestType> = z.infer<(typeof responseSchemas)[T]>;
+
+export const envelopeSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), data: z.unknown() }),
+  z.object({ ok: z.literal(false), code: errorCodeSchema }),
+]);
+export type Envelope = { ok: true; data: unknown } | { ok: false; code: ErrorCode };
+
+// ---------------------------------------------------------------------------
+// Pushes: background -> content (tabs.sendMessage)
+// ---------------------------------------------------------------------------
+
+export const pushSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('check.result'),
+    reqId: reqIdSchema,
+    issues: z.array(issueSchema),
+    usage: usageSchema,
+  }),
+  z.object({ type: z.literal('check.error'), reqId: reqIdSchema, code: errorCodeSchema }),
+]);
+export type Push = z.infer<typeof pushSchema>;
+
+// ---------------------------------------------------------------------------
+// Port "rewrite" (streaming, Phase 1)
+// ---------------------------------------------------------------------------
+
+export const REWRITE_PORT = 'rewrite';
+export const REWRITE_MODES = [
+  'fix',
+  'polish',
+  'professional',
+  'friendly',
+  'concise',
+  'simplify',
+  'custom',
+] as const;
+
+export const rewriteClientMessageSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('start'),
+    mode: z.enum(REWRITE_MODES),
+    text: z.string().min(1),
+    instruction: z.string().max(1_000).optional(),
+    site: originSchema.nullable(),
+  }),
+  z.object({ type: z.literal('cancel') }),
+]);
+export type RewriteClientMessage = z.infer<typeof rewriteClientMessageSchema>;
+
+export const rewriteServerMessageSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('thinking') }),
+  z.object({ type: z.literal('delta'), text: z.string() }),
+  z.object({
+    type: z.literal('done'),
+    fullText: z.string(),
+    usage: usageSchema,
+    stopReason: z.string().nullable(),
+  }),
+  z.object({ type: z.literal('error'), code: errorCodeSchema }),
+]);
+export type RewriteServerMessage = z.infer<typeof rewriteServerMessageSchema>;
+
+export const commandNameSchema = z.enum(COMMAND_NAMES);
+
+// ---------------------------------------------------------------------------
+// Client helper
+// ---------------------------------------------------------------------------
+
+export type SendFn = (message: unknown) => Promise<unknown>;
+
+const defaultSend: SendFn = (message) => browser.runtime.sendMessage(message);
+
+/**
+ * Send a request to the background and validate the answer. Throws a NibError
+ * with the background's code, or BAD_RESPONSE / UNKNOWN when the answer is
+ * missing or malformed.
+ */
+export async function sendRequest<T extends RequestType>(
+  request: RequestOf<T>,
+  send: SendFn = defaultSend,
+): Promise<ResponseOf<T>> {
+  let raw: unknown;
+  try {
+    raw = await send(request);
+  } catch {
+    throw new NibError('UNKNOWN');
+  }
+  const envelope = envelopeSchema.safeParse(raw);
+  if (!envelope.success) throw new NibError('BAD_RESPONSE');
+  if (!envelope.data.ok) throw new NibError(envelope.data.code);
+  const schema: z.ZodType = responseSchemas[request.type];
+  const data = schema.safeParse(envelope.data.data);
+  if (!data.success) throw new NibError('BAD_RESPONSE');
+  return data.data as ResponseOf<T>;
+}

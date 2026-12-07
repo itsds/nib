@@ -1,0 +1,53 @@
+/**
+ * Limits and tuning constants (docs/PLAN.md section 3.8). Change values here,
+ * never inline them elsewhere.
+ */
+
+export const DEBOUNCE_MS = 800;
+export const DEBOUNCE_MIN_MS = 400;
+export const DEBOUNCE_MAX_MS = 2_000;
+
+/** Per paragraph: fewer words or characters than this is never sent. */
+export const MIN_TEXT_TO_CHECK = { words: 3, chars: 12 } as const;
+
+export const MAX_PARAGRAPH_CHARS = 2_000;
+export const MAX_BATCH = { paragraphs: 8, chars: 6_000 } as const;
+export const MAX_FIELD_CHARS_LIVE = 50_000;
+export const MAX_REWRITE_CHARS = 20_000;
+
+export const INFLIGHT_PER_FIELD = { inFlight: 1, queued: 1 } as const;
+export const INFLIGHT_GLOBAL = 4;
+export const RATE_LIMIT_CHECKS_PER_MINUTE = 30;
+
+export const CHECK_TIMEOUT_MS = 15_000;
+export const REWRITE_TIMEOUT_MS = 90_000;
+/** A rewrite stream with no new delta for this long is treated as timed out. */
+export const REWRITE_IDLE_TIMEOUT_MS = 30_000;
+/** The Options page "Test" request. */
+export const TEST_KEY_TIMEOUT_MS = 15_000;
+
+export const CACHE_ENTRIES = 1_000;
+export const MAX_ISSUES_RENDERED = 100;
+export const MAX_ISSUES_PER_PARAGRAPH = 15;
+
+export const HOVER_OPEN_MS = 250;
+export const HOVER_CLOSE_MS = 300;
+export const DISMISS_TTL_DAYS = 30;
+
+export const BUDGET_DEFAULTS = { dailyUsd: 1, monthlyUsd: 10, warnAt: 0.8 } as const;
+
+export const MAX_DICTIONARY_ENTRIES = 5_000;
+export const MAX_STYLE_PROFILE_CHARS = 1_500;
+
+/** Diagnostics keep the most recent events in memory (PLAN 4.7). */
+export const LOG_BUFFER_SIZE = 200;
+
+export const DEFAULT_MODELS = { check: 'claude-haiku-5-5', rewrite: 'claude-opus-5-5' } as const;
+
+/** Keys in chrome.storage.local that hold no secrets. The API key's storage key is private to src/background/secrets.ts. */
+export const STORAGE_KEYS = {
+  settings: 'nib.settings',
+  keyStatus: 'nib.keyStatus',
+} as const;
+
+export const CONSOLE_URL = 'https://platform.claude.com/';
