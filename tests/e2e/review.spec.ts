@@ -126,6 +126,25 @@ test('RWR-10: more than 20,000 characters asks you to select a part and sends no
   expect((await page.locator('#ta').inputValue()).length).toBe(20_005);
 });
 
+test('NET-09: when the API says the request is too large, the panel asks for a smaller part and changes nothing', async ({
+  context,
+  extensionId,
+  serviceWorker,
+  setScenario,
+}) => {
+  const page = await openSite({ context, extensionId, serviceWorker, setScenario }, 'textarea', []);
+  await setScenario({ rewrite: { chunks: [], error: 'TOO_LARGE' } });
+  const before = await page.locator('#ta').inputValue();
+  await page.locator('#ta').click();
+  await pressCommand(serviceWorker, page);
+  await page.getByRole('button', { name: 'Polish' }).click();
+  const error = page.getByTestId('nib-error');
+  await expect(error).toHaveAttribute('data-code', 'TOO_LARGE');
+  await expect(error).toContainText('This text is too long. Select a smaller part.');
+  await expect(page.getByRole('button', { name: 'Replace', exact: true })).toBeDisabled();
+  await expect(page.locator('#ta')).toHaveValue(before);
+});
+
 /** Spend already recorded for today, as the budget stores it (numbers only). */
 async function spentToday(serviceWorker: Worker, usd: number) {
   await serviceWorker.evaluate(async (amount) => {

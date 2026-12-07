@@ -282,6 +282,12 @@ describe('ClaudeEngine.rewrite', () => {
     expect(fetch.calls).toHaveLength(1);
   });
 
+  it('NET-09: a request the API finds too large (413) fails once with TOO_LARGE, not retried', async () => {
+    const fetch = fakeFetch(() => fastError(413, 'request_too_large'));
+    expect(await failure(new ClaudeEngine({ fetch }).rewrite(request()))).toBe('TOO_LARGE');
+    expect(fetch.calls).toHaveLength(1);
+  });
+
   it('NET-05: offline sends nothing', async () => {
     const fetch = fakeFetch(() => fastError(500, 'api_error'));
     const engine = new ClaudeEngine({ fetch, isOnline: () => false });
