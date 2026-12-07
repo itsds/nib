@@ -387,7 +387,7 @@ Your hands-on check: load unpacked, paste your API key, click Test, and see ✓.
 Tasks
 - [x] 1.1 Site registry (`background/sites.ts`): presets, runtime content-script registration per enabled site, re-sync on startup and install, handling of `permissions.onRemoved`.
 - [x] 1.2 Field detection v1: `focusin` with `composedPath()`, the editing host, and the eligibility rules (`FLD-01` to `FLD-08`, `FLD-17`).
-- [ ] 1.3 Simple scope extraction: a selection in the field; otherwise `textarea.value` or contenteditable text minus Gmail and Outlook quotes and signatures.
+- [x] 1.3 Simple scope extraction: a selection in the field; otherwise `textarea.value` or contenteditable text minus Gmail and Outlook quotes and signatures.
 - [ ] 1.4 Rewrite Panel UI (Shadow DOM, Preact): modes, streaming text, a "Thinking…" state, word-diff toggle, Replace / Insert below / Copy / Retry / Cancel / Back to original, Esc to close, focus management.
 - [ ] 1.5 Nib Badge at the corner of the focused field (opens the panel), with collision avoidance against site buttons.
 - [ ] 1.6 Commands: `open-panel` hotkey; `activeTab` one-time injection on sites that aren't enabled; context menu "Rewrite with Nib".
