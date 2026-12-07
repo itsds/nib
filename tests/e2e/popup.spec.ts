@@ -179,4 +179,26 @@ test("EXT-10: Options and the popup link to Chrome's shortcuts page to change th
   await options.getByRole('button', { name: 'Change the shortcut' }).click();
   const shortcuts = await opened;
   await expect.poll(() => shortcuts.url()).toBe('chrome://extensions/shortcuts');
+
+  const practice = context.waitForEvent('page');
+  await options.getByRole('button', { name: 'Try it on the practice page' }).click();
+  await expect((await practice).getByRole('heading', { name: 'Practice with Nib' })).toBeVisible();
+});
+
+test('on the practice page the popup says so; its footer opens the practice page', async ({
+  context,
+  extensionId,
+  serviceWorker,
+}) => {
+  await saveKey(context);
+  const practice = await context.newPage();
+  await practice.goto(`chrome-extension://${extensionId}/practice.html`);
+  const popup = await openPopup(context, extensionId, await tabIdOf(serviceWorker, practice));
+  await expect(popup.getByTestId('nib-popup-site')).toHaveAttribute('data-kind', 'practice');
+  await expect(popup.getByTestId('nib-popup-site')).toContainText("This is Nib's practice page.");
+
+  const opened = context.waitForEvent('page');
+  await popup.getByRole('button', { name: 'Practice page' }).click();
+  const page = await opened;
+  await expect(page.getByRole('heading', { name: 'Practice with Nib' })).toBeVisible();
 });

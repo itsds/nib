@@ -396,7 +396,7 @@ Tasks
 - [x] 1.9 `core/facts.ts` (numbers, dates, money, URLs, emails, @mentions) and the length check; rewrite clean-up.
 - [x] 1.10 Budget guard v1: estimate before the request, record actual usage after it, enforce the daily cap.
 - [x] 1.11 Popup v1: site status, enable or disable here, pause for 1 hour or until tomorrow, today's spend, Scratchpad (paste → rewrite → copy).
-- [ ] 1.12 Practice page with a textarea, an input, a contenteditable and sample mistakes.
+- [x] 1.12 Practice page with a textarea, an input, a contenteditable and sample mistakes.
 
 Edge cases: `FLD-01`–`08`, `FLD-17`, `FLD-18`, `RWR-01`–`16`, `APL-01`–`03`, `APL-08`–`10`, `NET-01`–`11`, `EXT-01`–`04`, `EXT-07`, `EXT-10`, `PRV-01`–`06`, `USR-04`, `USR-07`, `SITE-GM-01`, `SITE-CL-01`.
 

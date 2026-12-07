@@ -54,6 +54,7 @@ function setup(frames: Record<number, Frame>, options: { popupFails?: boolean } 
       popups.push(windowId);
       return options.popupFails ? Promise.reject(new Error('no window')) : Promise.resolve();
     },
+    extensionOrigin: 'chrome-extension://nibid/',
     log,
   };
   return { commands: createCommands(deps), sent, injected, popups, log };
@@ -123,6 +124,25 @@ describe('open-panel command and context menu', () => {
     const { commands } = setup({ 0: { nib: false, locked: true } }, { popupFails: true });
     expect(await commands.openPanel({ id: 1 }, 'command')).toBe('failed');
     expect(await commands.openPanel({}, 'command')).toBe('failed');
+  });
+
+  it("Nib's practice page runs Nib itself: it is asked, never injected", async () => {
+    const practice = { id: 3, url: 'chrome-extension://nibid/practice.html', windowId: 4 };
+    const running = setup({ 0: { nib: true, focused: true } });
+    expect(await running.commands.openPanel(practice, 'command')).toBe('opened');
+    expect(await running.commands.openPanel(practice, 'menu', 0)).toBe('opened');
+    expect(running.injected).toEqual([]);
+    expect(running.sent.map((s) => s.message)).toEqual([
+      { type: 'panel.toggle', source: 'command', target: 'focused' },
+      { type: 'panel.toggle', source: 'menu', target: 'this' },
+    ]);
+
+    // Another Nib page (Options) has no panel: the popup opens.
+    const options = setup({ 0: { nib: false } });
+    const page = { id: 3, url: 'chrome-extension://nibid/options.html', windowId: 4 };
+    expect(await options.commands.openPanel(page, 'command')).toBe('popup');
+    expect(options.injected).toEqual([]);
+    expect(options.popups).toEqual([4]);
   });
 
   it('a tab without an ID opens the popup', async () => {

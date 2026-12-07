@@ -105,4 +105,11 @@ describe('describeSite (popup)', () => {
       host: 'localhost:3000',
     });
   });
+
+  it("recognises Nib's practice page; other Nib pages are restricted", () => {
+    const root = 'chrome-extension://nibid/';
+    expect(describeSite(`${root}practice.html`, settings, root)).toEqual({ kind: 'practice' });
+    expect(describeSite(`${root}options.html`, settings, root)).toEqual({ kind: 'restricted' });
+    expect(describeSite(`${root}practice.html`, settings)).toEqual({ kind: 'restricted' });
+  });
 });

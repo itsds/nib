@@ -7,7 +7,7 @@ import { pauseEnd, pauseLabel, pauseState } from '../../core/pause';
 import { type KeyState, type ResponseOf, sendRequest } from '../../shared/messages';
 import { connectRewrite } from '../../shared/rewrite-client';
 import { type Settings, createSettingsStore } from '../../shared/settings';
-import { describeSite, originPattern } from '../../shared/sites';
+import { PRACTICE_PAGE, describeSite, originPattern } from '../../shared/sites';
 
 /**
  * The toolbar popup (docs/PLAN.md task 1.11): the site you're on, pause,
@@ -63,7 +63,7 @@ export function App({ tabId }: { tabId: number | null }) {
 
   if (!loaded || !settings) return <main class="popup" aria-busy="true" />;
 
-  const site = describeSite(url, settings);
+  const site = describeSite(url, settings, browser.runtime.getURL('/'));
   const pause = pauseState(settings, now);
 
   async function setSite(enabled: boolean, origin: string): Promise<void> {
@@ -128,6 +128,11 @@ export function App({ tabId }: { tabId: number | null }) {
               Scratchpad below.
             </p>
           </>
+        )}
+        {site.kind === 'practice' && (
+          <p>
+            This is Nib's <strong>practice page</strong>. Click into a box and press the hotkey.
+          </p>
         )}
         {site.kind === 'canvas' && (
           <>
@@ -223,6 +228,15 @@ export function App({ tabId }: { tabId: number | null }) {
       </section>
 
       <footer class="popup-footer">
+        <button
+          type="button"
+          class="link"
+          onClick={() =>
+            void browser.tabs.create({ url: browser.runtime.getURL(`/${PRACTICE_PAGE}`) })
+          }
+        >
+          Practice page
+        </button>
         <button
           type="button"
           class="link"

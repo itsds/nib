@@ -11,7 +11,8 @@ import { CONTENT_SCRIPT_FILE } from './sites';
  * there is no content script yet, so Nib injects it one time through
  * `activeTab`, which Chrome grants for this tab because you pressed the hotkey
  * or clicked the menu (PRV-01: nothing is read before you act). Pages where
- * scripts can't run get the popup instead (EXT-07, FLD-18).
+ * scripts can't run get the popup instead (EXT-07, FLD-18). Nib's own pages
+ * (the practice page) run the content code themselves, so they are only asked.
  */
 
 export const MENU_ID = 'nib-rewrite';
@@ -39,6 +40,8 @@ export interface CommandsDeps {
   };
   /** `chrome.action.openPopup`. Rejects when Chrome won't open it. */
   openPopup(windowId: number | undefined): Promise<void>;
+  /** `chrome.runtime.getURL('/')`: Nib's own pages start with it. */
+  extensionOrigin?: string;
   log: Logger;
 }
 
@@ -54,7 +57,11 @@ function isHandled(reply: unknown): boolean {
 }
 
 export function createCommands(deps: CommandsDeps) {
-  const { tabs, scripting, log } = deps;
+  const { tabs, scripting, log, extensionOrigin } = deps;
+
+  function ownPage(url: string | undefined): boolean {
+    return Boolean(extensionOrigin && url?.startsWith(extensionOrigin));
+  }
 
   async function ask(
     tabId: number,
@@ -106,8 +113,11 @@ export function createCommands(deps: CommandsDeps) {
     frameId: number | undefined,
   ): Promise<OpenResult> {
     if (tab.id === undefined) return popup(tab.windowId);
-    if (tab.url !== undefined && pageSupport(tab.url) !== 'ok') return popup(tab.windowId);
     const tabId = tab.id;
+    if (ownPage(tab.url)) {
+      return (await ask(tabId, source, frameId)) ? 'opened' : popup(tab.windowId);
+    }
+    if (tab.url !== undefined && pageSupport(tab.url) !== 'ok') return popup(tab.windowId);
 
     // The hotkey goes to the focused frame; the menu names its frame.
     if (frameId === undefined && (await ask(tabId, source, undefined))) return 'opened';

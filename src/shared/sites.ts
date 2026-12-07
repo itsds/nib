@@ -99,16 +99,25 @@ export function isOriginEnabled(settings: Pick<Settings, 'sites'>, origin: strin
   return origin !== null && Object.hasOwn(settings.sites, origin);
 }
 
+/** Nib's practice page, relative to the extension's root. */
+export const PRACTICE_PAGE = 'practice.html';
+
 /** What the popup says about the page you're on (EXT-07, FLD-18). */
 export type SiteView =
   | { kind: 'restricted' }
+  | { kind: 'practice' }
   | { kind: 'canvas'; origin: string; host: string }
   | { kind: 'enabled' | 'off'; origin: string; host: string };
 
+/** `extensionOrigin` is `chrome.runtime.getURL('/')`, to recognise the practice page. */
 export function describeSite(
   url: string | undefined | null,
   settings: Pick<Settings, 'sites'>,
+  extensionOrigin?: string,
 ): SiteView {
+  if (extensionOrigin && url?.startsWith(`${extensionOrigin}${PRACTICE_PAGE}`)) {
+    return { kind: 'practice' };
+  }
   const origin = pageSupport(url) === 'restricted' ? null : originOf(url ?? '');
   if (!origin) return { kind: 'restricted' };
   const host = new URL(origin).host;

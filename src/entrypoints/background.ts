@@ -38,6 +38,7 @@ export default defineBackground(() => {
     tabs: browser.tabs,
     scripting: browser.scripting as unknown as Parameters<typeof createCommands>[0]['scripting'],
     openPopup: (windowId) => browser.action.openPopup(windowId === undefined ? {} : { windowId }),
+    extensionOrigin: browser.runtime.getURL('/'),
     log,
   });
   if (import.meta.env.MODE === 'e2e') {

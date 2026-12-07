@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import { PRACTICE_PAGE } from '../../shared/sites';
 
 const SHORTCUTS_URL = 'chrome://extensions/shortcuts';
 
@@ -15,9 +16,20 @@ export function ShortcutSection() {
         <kbd>Shift</kbd>+<kbd>Space</kbd>). If a site or your computer already uses it, choose
         another one in Chrome.
       </p>
-      <button type="button" onClick={() => void browser.tabs.create({ url: SHORTCUTS_URL })}>
-        Change the shortcut
-      </button>
+      <div class="row">
+        <button type="button" onClick={() => void browser.tabs.create({ url: SHORTCUTS_URL })}>
+          Change the shortcut
+        </button>
+        <button
+          type="button"
+          class="secondary"
+          onClick={() =>
+            void browser.tabs.create({ url: browser.runtime.getURL(`/${PRACTICE_PAGE}`) })
+          }
+        >
+          Try it on the practice page
+        </button>
+      </div>
     </section>
   );
 }
