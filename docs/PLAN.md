@@ -385,7 +385,7 @@ Your hands-on check: load unpacked, paste your API key, click Test, and see ✓.
 **Goal:** something you can use every day: rewrite or polish what you're writing, anywhere.
 
 Tasks
-- [ ] 1.1 Site registry (`background/sites.ts`): presets, runtime content-script registration per enabled site, re-sync on startup and install, handling of `permissions.onRemoved`.
+- [x] 1.1 Site registry (`background/sites.ts`): presets, runtime content-script registration per enabled site, re-sync on startup and install, handling of `permissions.onRemoved`.
 - [ ] 1.2 Field detection v1: `focusin` with `composedPath()`, the editing host, and the eligibility rules (`FLD-01` to `FLD-08`, `FLD-17`).
 - [ ] 1.3 Simple scope extraction: a selection in the field; otherwise `textarea.value` or contenteditable text minus Gmail and Outlook quotes and signatures.
 - [ ] 1.4 Rewrite Panel UI (Shadow DOM, Preact): modes, streaming text, a "Thinking…" state, word-diff toggle, Replace / Insert below / Copy / Retry / Cancel / Back to original, Esc to close, focus management.

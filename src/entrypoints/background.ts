@@ -6,15 +6,29 @@ import { createHandlers, currentKeyState } from '../background/handlers';
 import { createKeyStatusStore } from '../background/key-status';
 import { createRouter } from '../background/router';
 import { createSecretStore } from '../background/secrets';
+import { type ScriptingApi, createSiteRegistry } from '../background/sites';
 import { log } from '../shared/log';
 import { createSettingsStore } from '../shared/settings';
 
 export default defineBackground(() => {
+  // Content scripts can't read chrome.storage.local, where the API key lives.
+  // They get the few settings they need through messages (PLAN 3.10, rule 1).
+  void browser.storage.local
+    .setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
+    .catch(() => log.error('diag', { kind: 'storage.access-level', ok: false }));
+
   const settings = createSettingsStore();
   const secrets = createSecretStore();
   const keyStatus = createKeyStatusStore();
   const onKeyStateChange = (state: Parameters<typeof showKeyState>[1]) =>
     showKeyState(browser.action, state);
+  const sites = createSiteRegistry({
+    scripting: browser.scripting as unknown as ScriptingApi,
+    permissions: browser.permissions,
+    tabs: browser.tabs,
+    settings,
+    log,
+  });
 
   const router = createRouter({
     runtimeId: browser.runtime.id,
@@ -28,6 +42,8 @@ export default defineBackground(() => {
       log,
       isOnline: () => navigator.onLine,
       onKeyStateChange,
+      sites,
+      openOptions: () => browser.runtime.openOptionsPage(),
     }),
   });
 
@@ -36,6 +52,8 @@ export default defineBackground(() => {
     if (changed) log.info('settings.migrated');
     log.info('startup');
     await onKeyStateChange(await currentKeyState(secrets, keyStatus));
+    // Registrations survive restarts; this repairs any drift (EXT-03, EXT-04).
+    await sites.sync();
   }
 
   // Listeners are registered synchronously so Chrome can wake the worker for them.
@@ -45,6 +63,8 @@ export default defineBackground(() => {
     void startup().then(async () => {
       // NET-01: first run asks for the API key.
       if (reason === 'install') await browser.runtime.openOptionsPage();
+      // EXT-02: tabs opened before this install or update get the new content script.
+      await sites.injectIntoOpenTabs();
     });
   });
 
@@ -52,12 +72,22 @@ export default defineBackground(() => {
     void startup();
   });
 
-  // No popup until Phase 1: the toolbar button opens the options page.
+  // EXT-04: a site permission removed in chrome://extensions disables that site.
+  browser.permissions.onRemoved.addListener(() => {
+    void sites.onPermissionsRemoved();
+  });
+
+  // Open pages fetch `content.config` again when settings change.
+  settings.subscribe(() => {
+    void sites.broadcast({ type: 'config.changed' });
+  });
+
+  // Until the popup arrives (task 1.11), the toolbar button opens the options page.
   browser.action.onClicked.addListener(() => {
     void browser.runtime.openOptionsPage();
   });
 
-  // The hotkeys are declared now and get their actions in Phase 1.
+  // The hotkeys are declared now and get their actions in task 1.6.
   browser.commands.onCommand.addListener((command) => {
     log.info('command', { kind: command });
   });
