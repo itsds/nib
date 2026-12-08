@@ -38,6 +38,7 @@ Phase 3 adds:
 | Fixture | Simulates |
 |---|---|
 | `layout-torture.html` | Underline layout (OVL-*): nested scroll containers, a fixed header that covers what scrolls under it, a transformed parent, a compose window that slides, a menu that covers a field, a wrapping issue, a dark theme, fullscreen, a 120-paragraph document, right-to-left text and a textarea. Every editor has one "teh" per paragraph for the mock engine to flag |
+| `chat.html` | A Slack-style composer on the window's bottom edge where Enter sends and clears, with a note field at the top: cards must not take Enter (OVL-16), flip above the word at the edge (OVL-14), and go when the text is sent (TIM-09) |
 
 Two dependency notes, to keep `npm audit` clean: Draft.js pins an old `immutable`, so
 `package.json` overrides it to 3.8.4 (same 3.x API, with the security fixes), and

@@ -22,6 +22,7 @@ const pages = [
   'strict-csp',
   'lab',
   'layout-torture',
+  'chat',
 ];
 
 export default defineConfig({

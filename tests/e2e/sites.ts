@@ -131,7 +131,7 @@ export async function enableSite(
   expect(enabled).toBe(true);
 }
 
-type HookResult = 'opened' | 'injected' | 'popup' | 'failed' | null;
+type HookResult = 'opened' | 'injected' | 'popup' | 'failed' | 'shown' | 'none' | null;
 
 /** Press a Nib hotkey on the tab showing `page` (E2E-only hook in the background). */
 export async function pressCommand(

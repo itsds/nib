@@ -137,7 +137,11 @@ function fakeBackground() {
 
 function setup(
   text = '',
-  options: { gate?: () => Gate | null; visible?: (key: string) => boolean } = {},
+  options: {
+    gate?: () => Gate | null;
+    visible?: (key: string) => boolean;
+    hidden?: (issue: LiveIssue) => boolean;
+  } = {},
 ) {
   const field = new FakeField(text);
   const bg = fakeBackground();
@@ -164,6 +168,7 @@ function setup(
         }
       : {}),
     onUpdate: updates,
+    ...(options.hidden ? { hidden: options.hidden } : {}),
   });
   /** Type, then let the change reach the field (a microtask). */
   const type = async (next: string, composing = false) => {
@@ -485,6 +490,42 @@ describe('live field', () => {
     expect(bg.pending).toHaveLength(0);
     expect(live.issues()).toEqual([]);
     expect(live.status()).toEqual({ state: 'idle' });
+  });
+
+  it('USR-02, USR-03: hidden issues never show; refilter() applies a new filter at once', async () => {
+    const hide = new Set<string>(['recieve']);
+    const { bg, cache, live, type, pause, updates } = setup('', {
+      hidden: (issue) => hide.has(issue.original),
+    });
+    const text = 'I will recieve teh parcel alot sooner.';
+    await type(text);
+    await pause();
+    await bg.next();
+    // Hidden in the answer, and not cached for the next check either.
+    expect(shown(live, text)).toEqual(['teh', 'alot']);
+    expect([...cache.get(live.issues()[0]?.unitKey ?? '')!].map((i) => i.original)).toEqual([
+      'teh',
+      'alot',
+    ]);
+
+    // A word added to the dictionary: gone at once, without a check.
+    hide.add('teh');
+    updates.mockClear();
+    live.refilter();
+    expect(shown(live, text)).toEqual(['alot']);
+    expect(updates).toHaveBeenCalledTimes(1);
+    // Nothing more to hide: no update.
+    live.refilter();
+    expect(updates).toHaveBeenCalledTimes(1);
+    expect(bg.pending).toHaveLength(0);
+
+    // A cached answer is filtered too when the field is rebuilt from it.
+    hide.add('alot');
+    live.request(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown(live, text)).toEqual([]);
+    live.destroy();
+    live.refilter();
   });
 
   it('TIM-09: clear() forgets the issues and cancels the check that is out', async () => {

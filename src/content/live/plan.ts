@@ -125,6 +125,20 @@ export class IssueCache {
     this.#entries.clear();
   }
 
+  /**
+   * Remove the issues that pass `test` from every answer: a word added to the
+   * dictionary, a type turned off, a dismissed suggestion (USR-02, USR-03).
+   */
+  drop(test: (issue: LiveIssue) => boolean): void {
+    for (const [key, issues] of this.#entries) {
+      if (issues.some(test))
+        this.#entries.set(
+          key,
+          issues.filter((issue) => !test(issue)),
+        );
+    }
+  }
+
   get size(): number {
     return this.#entries.size;
   }

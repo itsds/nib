@@ -244,11 +244,14 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
         await cache.set(entries);
       }
 
-      // The pipeline runs on every answer, cached or new, with today's settings.
+      // The pipeline runs on every answer, cached or new, with the settings as
+      // they are now: a word added to the dictionary or a type turned off
+      // while the check was out applies to its answer too (USR-03, USR-06).
+      const latest = misses.length > 0 ? await settings.get() : current;
       const options = {
-        categories: current.categories,
-        minConfidence: current.minConfidence,
-        dictionary: toDictionary(current.dictionary),
+        categories: latest.categories,
+        minConfidence: latest.minConfidence,
+        dictionary: toDictionary(latest.dictionary),
       };
       const dropped: Partial<Record<DropReason, number>> = {};
       const results: CheckResultMessage['results'] = request.paragraphs.map((unit) => {

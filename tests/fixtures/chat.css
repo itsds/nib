@@ -1,0 +1,46 @@
+body {
+  margin: 0;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  /* Room for the dock, so the list never hides under it. */
+  padding-bottom: 120px;
+}
+
+#top {
+  padding: 8px 16px;
+}
+
+#top h1 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+#sent {
+  padding: 0 32px;
+}
+
+/* The composer sits on the window's bottom edge, like Slack's. */
+#dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 8px 16px;
+  background: #f4f5f7;
+  border-top: 1px solid #d5d9e0;
+}
+
+#composer {
+  flex: 1;
+  font: inherit;
+  resize: none;
+}
+
+#status {
+  margin: 0;
+  font-size: 12px;
+}

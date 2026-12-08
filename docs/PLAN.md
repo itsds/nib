@@ -180,6 +180,8 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 | Port `rewrite` → bg | `start` · `cancel` | `mode`, `text`, `instruction?`, `site` |
 | bg → Port `rewrite` | `thinking` · `delta` · `done` · `error` | `text` · `fullText`, `usage`, `stopReason` · `code`, `message` |
 | content → bg | `budget.status` | → `{spentTodayUsd, capUsd, state}` |
+| content → bg | `dictionary.add` · `category.off` | `word` (one line, ≤ 64 chars) → `{result: added · exists · full}` · `category` → `{off}`: a card's "Add to dictionary" and "Turn off this type" (Phase 3, USR-02, USR-03). Pages hear of it through `config.changed` |
+| bg → content | `issue.next` | the `next-issue` hotkey: the innermost focused frame opens a focused card (Phase 3, OVL-15) |
 | popup → bg | `site.toggle` · `pause.set` | `origin`, `enabled` · `until` |
 | any | `diag.event` | metadata only: type, origin, timing, tokens, code. Never text |
 | options → bg | `key.status` | → `{state: missing · unknown · valid · invalid}`. Never the key |
@@ -456,7 +458,7 @@ Tasks
 - [x] 3.5 Local invalidation on edit; re-anchoring on response; discard by version.
 - [x] 3.6 Overlay: one layer per document in a Shadow DOM; reads batched in `requestAnimationFrame`; clipping to the field and its scroll ancestors; occlusion check with `elementFromPoint`; re-layout triggers (scroll capture, resize, ResizeObserver, MutationObserver, `document.fonts`, `transitionend`/`animationend`, zoom); only visible underlines drawn.
 - [x] 3.7 Underline styles: red for correctness, blue for clarity and word choice, violet for tone. Dark-mode aware; `prefers-reduced-motion`; hidden when printing.
-- [ ] 3.8 Card: suggestion(s), reason, Accept / Dismiss / Add to dictionary / Turn off this type. A hover card never takes focus; the `next-issue` command opens a focused card (Enter applies, Esc returns the caret).
+- [x] 3.8 Card: suggestion(s), reason, Accept / Dismiss / Add to dictionary / Turn off this type. A hover card never takes focus; the `next-issue` command opens a focused card (Enter applies, Esc returns the caret).
 - [ ] 3.9 Badge: issue count and states (checking, all good, paused, offline, budget, error). The Badge panel lists issues, offers **Fix all** (correctness with high confidence only, applied from the end backwards) and the rewrite tools.
 - [ ] 3.10 Dismiss memory (key = paragraph context hash + original + replacement, 30 days).
 - [ ] 3.11 Sent or cleared fields: wipe the overlay and cancel requests.

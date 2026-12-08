@@ -1,12 +1,14 @@
 import { h, render } from 'preact';
 import { browser } from 'wxt/browser';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
+import { HOVER_OPEN_MS } from '../shared/constants';
 import { log } from '../shared/log';
-import { type ResponseOf, pushSchema, sendRequest } from '../shared/messages';
+import { type LiveIssue, type ResponseOf, pushSchema, sendRequest } from '../shared/messages';
 import { connectRewrite } from '../shared/rewrite-client';
 import type { Adapter } from './adapters/adapter';
 import { createAdapterRegistry } from './adapters/registry';
 import { type ApplySession, createApplySession } from './apply-session';
+import { type Cards, type HideHandle, createCards } from './cards';
 import { BADGE_SIZE } from './ui/Badge';
 import { chooseBadgeSpot, fieldHitTest, panelPlacement } from './badge-position';
 import { copyText } from './clipboard';
@@ -112,7 +114,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
 
   function paint(): void {
     if (destroyed) return;
-    if (!layer && !state.badge && !state.panel && !state.toast) return;
+    if (!layer && !state.badge && !state.panel && !state.toast && !state.card) return;
     render(h(App, { state, onBadge: () => openPanel() }), ensureLayer().mount);
   }
 
@@ -132,6 +134,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   function destroy(): void {
     if (destroyed) return;
     closePanel(false);
+    cards.close();
     destroyed = true;
     life.abort();
     adapters.destroyAll();
@@ -171,12 +174,15 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       return;
     }
     layer?.setTheme(config.theme);
-    // USR-06: new settings (dictionary, categories, formality) apply to every answer.
+    // USR-06: new settings (dictionary, categories, formality) apply to every
+    // answer. The background now filters what the cards hid; check again at
+    // once, from the background's cache (USR-03).
+    hides = hides.filter((entry) => !entry.confirmed);
     issueCache.clear();
     if (config.siteEnabled) {
       if (attachTo(watcher.current())) lookForOtherChecker();
       for (const live of lives.values()) {
-        if (config.live?.on) live.request();
+        if (config.live?.on) live.request(0);
         else live.clear();
       }
     } else {
@@ -238,8 +244,30 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     overlay ??= createUnderlineOverlay({
       root: () => ensureLayer().root,
       host: () => layer?.host ?? null,
+      onDraw: (drawn) => cards.drawn(drawn),
     });
     return overlay;
+  }
+
+  /**
+   * Issues the cards hid in this page (Dismiss, Add to dictionary, Turn off
+   * this type) before the background knows. Once it confirms the change and
+   * new settings arrive, its own filter takes over.
+   */
+  let hides: { test: (issue: LiveIssue) => boolean; confirmed: boolean }[] = [];
+  const isHidden = (issue: LiveIssue) => hides.some((entry) => entry.test(issue));
+
+  function hide(test: (issue: LiveIssue) => boolean): HideHandle {
+    const entry = { test, confirmed: false };
+    hides.push(entry);
+    issueCache.drop(test);
+    // USR-03: at once, in every field of the page.
+    for (const live of lives.values()) live.refilter();
+    return {
+      confirm: () => {
+        entry.confirmed = true;
+      },
+    };
   }
   let fieldCount = 0;
   /** Where checks are sent from: an address of its own, else the page that made the frame (FLD-10). */
@@ -279,6 +307,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       cache: issueCache,
       visibleKeys: (units) => visibleUnits(adapter, units),
       onUpdate: () => overlay?.schedule(),
+      hidden: isHidden,
     });
     lives.set(adapter, live);
     ensureOverlay().add(live);
@@ -301,6 +330,32 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   };
   document.addEventListener('visibilitychange', resumeLive, { signal });
   window.addEventListener('online', resumeLive, { signal });
+
+  // ---------------------------------------------------------------------------
+  // Cards (task 3.8)
+  // ---------------------------------------------------------------------------
+
+  const cards: Cards = createCards({
+    overlay: () => overlay,
+    focusedField: () => {
+      const field = watcher.current();
+      const adapter = field ? adapters.get(field.el) : undefined;
+      return adapter ? (lives.get(adapter) ?? null) : null;
+    },
+    hoverDelayMs: () => config.live?.hoverDelayMs ?? HOVER_OPEN_MS,
+    show: (card) => set({ card }),
+    toast: (text, ok) => toast(text, ok),
+    hide,
+    restorer: restorerFor,
+    ports: {
+      dictionaryAdd: async (word) => (await sendRequest({ type: 'dictionary.add', word })).result,
+      categoryOff: async (category) => {
+        await sendRequest({ type: 'category.off', category });
+      },
+    },
+    host: () => layer?.host ?? null,
+    signal,
+  });
 
   // ---------------------------------------------------------------------------
   // Badge (task 1.5)
@@ -410,9 +465,8 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   }
 
   /** Put focus and the selection back where they were (Esc, Close). */
-  function restorerFor(field: Field | null): () => void {
-    if (!field) return () => undefined;
-    const el = field.el;
+  function restorerFor(el: HTMLElement | null): () => void {
+    if (!el) return () => undefined;
     if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
       const { selectionStart, selectionEnd } = el;
       return () => {
@@ -491,7 +545,12 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       toast,
       diag,
     });
-    session = { scope, restore: restorerFor(field), observer: watchField(field), applier };
+    session = {
+      scope,
+      restore: restorerFor(field?.el ?? null),
+      observer: watchField(field),
+      applier,
+    };
     panelKey += 1;
     set({
       badge: null,
@@ -560,6 +619,11 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         return undefined;
       case 'config.changed':
         void loadConfig();
+        return undefined;
+      case 'issue.next':
+        // OVL-15: the hotkey goes to the field you are in.
+        if (!isFocusedFrame() || !config.siteEnabled) return undefined;
+        sendResponse({ handled: cards.next() });
         return undefined;
       default:
         return undefined;

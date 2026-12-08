@@ -265,6 +265,26 @@ describe('check.request', () => {
     expect(JSON.stringify(diag)).not.toContain('Their');
   });
 
+  it('USR-03: a word added to the dictionary while the check is out applies to its answer', async () => {
+    let release: (() => void) | null = null;
+    const { request, settings } = await setup({
+      check: (req) =>
+        new Promise((resolve) => {
+          release = () =>
+            resolve(
+              result(
+                [THEIR, HAS].filter((i) => req.paragraphs.some((p) => p.id === i.paragraph_id)),
+              ),
+            );
+        }),
+    });
+    const answer = request();
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    await settings.update((s) => ({ ...s, dictionary: ['has'] }));
+    (release as unknown as () => void)();
+    expect((await answer).results.map((r) => r.issues.length)).toEqual([1, 0]);
+  });
+
   it('NET-05: offline, nothing new is sent; units already checked are still answered', async () => {
     const { request, failure, check, net } = await setup();
     await request(checkRequest([{ id: 'a', text: TEXT_A }]));

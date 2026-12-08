@@ -62,7 +62,14 @@ export interface OverlayOptions {
   root: () => ShadowRoot;
   /** Nib's host element, which hit tests look through. */
   host: () => Element | null;
+  /** After each frame is drawn, in the same frame: the card follows its underline (task 3.8). */
+  onDraw?: (drawn: readonly Drawn[]) => void;
   win?: Window;
+}
+
+/** An issue's identity across the page: the same for each of its lines. */
+export function drawnId(drawn: Pick<Drawn, 'live' | 'issue'>): string {
+  return `${drawn.live.fieldKey}:${drawn.issue.id}`;
 }
 
 /** The kind of underline: its colour (task 3.7). */
@@ -78,7 +85,7 @@ function parentOf(node: Element): Element | null {
 }
 
 /** The inside of an element's borders, as drawn (transforms and zoom included). */
-function clientBox(el: Element): Box {
+export function clientBox(el: Element): Box {
   const rect = el.getBoundingClientRect();
   if (!(el instanceof HTMLElement) || el.offsetWidth === 0 || el.clientWidth === 0) {
     return toBox(rect);
@@ -282,6 +289,7 @@ export function createUnderlineOverlay(options: OverlayOptions): UnderlineOverla
     const next = measure();
     write(next);
     last = next;
+    options.onDraw?.(next);
     if (again) {
       again = false;
       schedule();

@@ -349,6 +349,114 @@ textarea {
 }
 
 /*
+ * The suggestion card (task 3.8). With the theme on "auto" it follows the
+ * field's own background, so a dark site gets a dark card (OVL-10).
+ */
+.nib-layer[data-theme='auto'] .suggestion[data-tone='light'] {
+  --nib-bg: #ffffff;
+  --nib-text: #1c1f24;
+  --nib-muted: #5b6370;
+  --nib-border: #d5d9e0;
+  --nib-accent: #3949ab;
+  --nib-accent-text: #ffffff;
+  --nib-focus: #6d83f2;
+}
+
+.nib-layer[data-theme='auto'] .suggestion[data-tone='dark'] {
+  --nib-bg: #1e2127;
+  --nib-text: #e8eaee;
+  --nib-muted: #a3abb8;
+  --nib-border: #3a404b;
+  --nib-accent: #8c9eff;
+  --nib-accent-text: #11131a;
+  --nib-focus: #b0bcff;
+}
+
+.suggestion {
+  position: fixed;
+  /* Above the underlines and the page's own layers (OVL-12). */
+  z-index: 1;
+  pointer-events: auto;
+  width: max-content;
+  min-width: 200px;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  background: var(--nib-bg);
+  color: var(--nib-text);
+  border: 1px solid var(--nib-border);
+  border-radius: 10px;
+  box-shadow: var(--nib-shadow);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  user-select: none;
+}
+
+.suggestion-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--nib-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Its colour is the underline's, set from TS (live/style.ts). */
+.suggestion-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.suggestion-fixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.suggestion-fixes button {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.suggestion-reason {
+  margin: 0;
+  color: var(--nib-text);
+}
+
+.suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  border-top: 1px solid var(--nib-border);
+  padding-top: 6px;
+}
+
+.suggestion-actions button {
+  border: none;
+  background: transparent;
+  color: var(--nib-muted);
+  font-weight: 500;
+  font-size: 12px;
+  padding: 2px 0;
+}
+
+.suggestion-actions button:hover {
+  color: var(--nib-text);
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .suggestion {
+    animation: nib-in 120ms ease-out;
+  }
+}
+
+/*
  * Underlines (task 3.6). The container covers nothing and takes no clicks
  * (OVL-13): the caret goes where you click, and cards open from hit tests.
  */

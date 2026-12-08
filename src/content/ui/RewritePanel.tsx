@@ -8,6 +8,7 @@ import type { RewriteMode } from '../../shared/messages';
 import type { ConnectRewrite } from '../../shared/rewrite-client';
 import type { ScopeKind } from '../scope';
 import { type RunErrorCode, useRewrite } from './useRewrite';
+import { trusted } from './events';
 
 /**
  * The Rewrite Panel (docs/PLAN.md section 3.4 and task 1.4). Everything the
@@ -96,13 +97,6 @@ function warningText(warning: RewriteWarning | { kind: 'formatting' }): string {
     case 'formatting':
       return 'Formatting will be simplified';
   }
-}
-
-/** Only real clicks and key presses: page scripts can't drive Nib's buttons. */
-function trusted(handler: () => void) {
-  return (event: Event) => {
-    if (event.isTrusted) handler();
-  };
 }
 
 export function RewritePanel({

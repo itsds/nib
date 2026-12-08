@@ -93,3 +93,39 @@ export function probe(segment: Box): { x: number; y: number } {
 export function anyVisible(rects: readonly Box[], clip: Box): boolean {
   return rects.some((rect) => intersect(rect, clip) !== null);
 }
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+export interface CardSpot {
+  left: number;
+  top: number;
+  /** Below the word, or flipped above it. */
+  side: 'below' | 'above';
+}
+
+/** Space between the word and its card. */
+export const CARD_GAP = 6;
+/** The card keeps this far from the window's edges. */
+export const CARD_MARGIN = 8;
+
+/**
+ * Where a card goes for a word (OVL-14): below it, or above it when there is
+ * more room there, and always inside the window. A card taller or wider than
+ * the window starts at its margin; the card scrolls inside.
+ */
+export function placeCard(word: Box, card: Size, viewport: Size): CardSpot {
+  const below = viewport.height - CARD_MARGIN - (word.bottom + CARD_GAP);
+  const above = word.top - CARD_GAP - CARD_MARGIN;
+  const side = below >= card.height || below >= above ? 'below' : 'above';
+  const wanted = side === 'below' ? word.bottom + CARD_GAP : word.top - CARD_GAP - card.height;
+  const clamp = (value: number, size: number, room: number) =>
+    Math.max(CARD_MARGIN, Math.min(value, room - CARD_MARGIN - size));
+  return {
+    left: clamp(word.left, card.width, viewport.width),
+    top: clamp(wanted, card.height, viewport.height),
+    side,
+  };
+}

@@ -80,6 +80,15 @@ export type Usage = z.infer<typeof usageSchema>;
 // Requests: runtime.sendMessage -> background, answered with an Envelope
 // ---------------------------------------------------------------------------
 
+/** A word or short phrase for the dictionary: one line, as you typed it. */
+export const MAX_DICTIONARY_WORD = 64;
+const dictionaryWordSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_DICTIONARY_WORD)
+  .regex(/^[^\r\n]+$/);
+
 const paragraphSchema = z.object({
   id: z.string().min(1).max(64),
   text: z.string().max(MAX_BATCH.chars),
@@ -107,6 +116,10 @@ export const requestSchema = z.discriminatedUnion('type', [
   /** Stop checks of a field, waiting or running: it was sent, cleared or removed (TIM-09, FLD-13). */
   z.object({ type: z.literal('check.cancel'), fieldKey: z.string().min(1).max(200) }),
   z.object({ type: z.literal('budget.status') }),
+  /** "Add to dictionary" on a card (USR-03). Stored in your settings, never logged. */
+  z.object({ type: z.literal('dictionary.add'), word: dictionaryWordSchema }),
+  /** "Turn off this type" on a card (USR-02). */
+  z.object({ type: z.literal('category.off'), category: z.enum(CATEGORIES) }),
   /** What a content script needs to know. Content scripts can't read chrome.storage (PLAN 3.10, rule 1). */
   z.object({ type: z.literal('content.config') }),
   z.object({ type: z.literal('options.open') }),
@@ -134,6 +147,9 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'check.request': 'any',
   'check.cancel': 'any',
   'budget.status': 'any',
+  // You pressed the card's button; the content script sends nothing else.
+  'dictionary.add': 'any',
+  'category.off': 'any',
   'content.config': 'any',
   'options.open': 'any',
   'site.toggle': 'extension-page',
@@ -202,6 +218,8 @@ export const responseSchemas = {
       live: liveConfigSchema.optional(),
     })
     .strict(),
+  'dictionary.add': z.object({ result: z.enum(['added', 'exists', 'full']) }),
+  'category.off': z.object({ off: z.literal(true) }),
   'options.open': z.object({ opened: z.literal(true) }),
   'site.toggle': z.object({ enabled: z.boolean() }),
   'pause.set': z.object({ pausedUntil: z.number().nullable() }),
@@ -238,6 +256,11 @@ export const pushSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('site.disabled'), origin: originSchema }),
   /** Settings changed: ask for `content.config` again. */
   z.object({ type: z.literal('config.changed') }),
+  /**
+   * The `next-issue` hotkey (OVL-15): the innermost focused frame opens a
+   * focused card on the next underline after the caret.
+   */
+  z.object({ type: z.literal('issue.next') }),
 ]);
 export type Push = z.infer<typeof pushSchema>;
 

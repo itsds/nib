@@ -140,4 +140,17 @@ describe('IssueCache (content side)', () => {
     cache.clear();
     expect(cache.size).toBe(0);
   });
+
+  it('USR-03: drop() removes matching issues from every answer and keeps the rest', () => {
+    const cache = new IssueCache();
+    const other = { ...ISSUE, key: 'other', category: 'grammar' as const };
+    cache.set('a', [ISSUE, other]);
+    cache.set('b', [other]);
+    cache.set('c', []);
+    cache.drop((issue) => issue.key === ISSUE.key);
+    expect(cache.get('a')).toEqual([other]);
+    expect(cache.get('b')).toEqual([other]);
+    expect(cache.get('c')).toEqual([]);
+    expect(cache.size).toBe(3);
+  });
 });

@@ -197,11 +197,30 @@ describe('open-panel command and context menu', () => {
     expect(sent).toHaveLength(2);
   });
 
-  it('onCommand: other commands only log in Phase 1', async () => {
+  it('onCommand: toggle-site only logs until Phase 4', async () => {
     const { commands, sent, log } = setup({ 0: { nib: true, focused: true } });
-    expect(await commands.onCommand('next-issue', TAB)).toBeNull();
+    expect(await commands.onCommand('toggle-site', TAB)).toBeNull();
     expect(sent).toEqual([]);
-    expect(log.entries().at(-1)?.meta).toEqual({ kind: 'next-issue' });
+    expect(log.entries().at(-1)?.meta).toEqual({ kind: 'toggle-site' });
+  });
+
+  it('OVL-15: next-issue asks the focused frame for a card and never injects', async () => {
+    const { commands, sent, injected, log } = setup({ 0: { nib: true, focused: true } });
+    expect(await commands.onCommand('next-issue', TAB)).toBe('shown');
+    expect(sent).toEqual([{ message: { type: 'issue.next' }, frameId: undefined }]);
+    expect(log.entries().at(-1)?.meta).toEqual({ kind: 'next-issue.shown' });
+    // The active tab when Chrome gives none.
+    expect(await commands.onCommand('next-issue')).toBe('shown');
+
+    // No frame answered (nothing underlined, or no focused field).
+    const idle = setup({ 0: { nib: true, focused: false } });
+    expect(await idle.commands.onCommand('next-issue', TAB)).toBe('none');
+    // No Nib in the tab, or a tab without an ID: nothing is injected.
+    const none = setup({ 0: { nib: false } });
+    expect(await none.commands.onCommand('next-issue', TAB)).toBe('none');
+    expect(await none.commands.nextIssue({})).toBe('none');
+    expect(none.injected).toEqual([]);
+    expect(injected).toEqual([]);
   });
 
   it('onCommand: a tab Chrome gives without an ID or window opens the popup', async () => {

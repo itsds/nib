@@ -59,6 +59,12 @@ export interface LiveFieldOptions {
   visibleKeys?: (units: readonly PlannedUnit[]) => ReadonlySet<string>;
   /** The issues or the status changed. */
   onUpdate?: (field: LiveField) => void;
+  /**
+   * Issues this page hides before the background knows: a dismissed
+   * suggestion, a word just added to the dictionary, a type just turned off
+   * (USR-02, USR-03). Applied to every answer and to what is shown.
+   */
+  hidden?: (issue: LiveIssue) => boolean;
   replyTimeoutMs?: number;
 }
 
@@ -90,6 +96,8 @@ export interface LiveField {
    * re-checks the paragraph after the usual pause.
    */
   accept(id: string, choice?: number): Promise<ReplaceResult>;
+  /** Apply `hidden` to the issues shown now (USR-03: at once, in every field). */
+  refilter(): void;
   /** Forget every issue and stop checking until the next edit (TIM-09). */
   clear(): void;
   destroy(): void;
@@ -132,6 +140,10 @@ export function createLiveField(options: LiveFieldOptions): LiveField {
 
   function notify(): void {
     if (!destroyed) options.onUpdate?.(field);
+  }
+
+  function shown(issue: LiveIssue): boolean {
+    return !options.hidden?.(issue);
   }
 
   function setStatus(next: LiveStatus): void {
@@ -185,6 +197,7 @@ export function createLiveField(options: LiveFieldOptions): LiveField {
       const cached = cache.get(unit.key);
       if (cached) {
         for (const issue of cached) {
+          if (!shown(issue)) continue;
           const p = place(issue, unit);
           // Never on the wrong words, even if a hash collided.
           if (snapshot.text.slice(p.start, p.end) === p.original) next.push(p);
@@ -206,7 +219,7 @@ export function createLiveField(options: LiveFieldOptions): LiveField {
     results: readonly { id: string; issues: LiveIssue[] }[],
     ticket: number,
   ): void {
-    const byKey = new Map(results.map((r) => [r.id, r.issues]));
+    const byKey = new Map(results.map((r) => [r.id, r.issues.filter(shown)]));
     for (const unit of batch) {
       const issues = byKey.get(unit.key);
       if (issues) cache.set(unit.key, issues);
@@ -397,6 +410,13 @@ export function createLiveField(options: LiveFieldOptions): LiveField {
         notify();
       }
       return result;
+    },
+    refilter() {
+      if (dead()) return;
+      const next = placed.filter(shown);
+      if (next.length === placed.length) return;
+      placed = next;
+      notify();
     },
     clear() {
       if (dead()) return;
