@@ -15,6 +15,8 @@ export type TextControl = HTMLTextAreaElement | HTMLInputElement;
 export interface Mirror {
   /** Client rects of the value's characters [start, end), one per line box. */
   measure(el: TextControl, start: number, end: number): DOMRect[];
+  /** Several spans with one layout: the copy is laid out once, then only read. */
+  measureAll(el: TextControl, spans: readonly { start: number; end: number }[]): DOMRect[][];
   destroy(): void;
 }
 
@@ -100,16 +102,24 @@ export function createMirror(container: HTMLElement): Mirror {
     box.scrollLeft = el.scrollLeft;
   }
 
+  function rects(range: Range, length: number, start: number, end: number): DOMRect[] {
+    const from = Math.min(Math.max(0, start), length);
+    const to = Math.min(Math.max(from, end), length);
+    range.setStart(text, from);
+    range.setEnd(text, to);
+    return Array.from(range.getClientRects());
+  }
+
   return {
     measure(el, start, end) {
       layOut(el);
-      const length = el.value.length;
-      const from = Math.min(Math.max(0, start), length);
-      const to = Math.min(Math.max(from, end), length);
+      return rects(doc.createRange(), el.value.length, start, end);
+    },
+    measureAll(el, spans) {
+      if (!spans.length) return [];
+      layOut(el);
       const range = doc.createRange();
-      range.setStart(text, from);
-      range.setEnd(text, to);
-      return Array.from(range.getClientRects());
+      return spans.map((span) => rects(range, el.value.length, span.start, span.end));
     },
     destroy() {
       box.remove();

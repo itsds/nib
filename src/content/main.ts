@@ -17,6 +17,7 @@ import { createFieldWatcher, fieldFor } from './fields/watcher';
 import { type Layer, createLayer } from './layer';
 import { type LiveField, createLiveField } from './live/field';
 import { closedGate } from './live/gates';
+import { type UnderlineOverlay, createUnderlineOverlay, visibleUnits } from './live/overlay';
 import { IssueCache } from './live/plan';
 import type { Gate } from './scheduler';
 import { createDebugOverlay } from '../debug/overlay';
@@ -134,6 +135,8 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     destroyed = true;
     life.abort();
     adapters.destroyAll();
+    overlay?.destroy();
+    overlay = null;
     debug?.destroy();
     clearTimeout(toastTimer);
     clearTimeout(blurTimer);
@@ -192,7 +195,12 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     mirrorHost: () => ensureLayer().mount,
     // E2E builds record every adapter for the tests; production builds drop this.
     ...(import.meta.env.MODE === 'e2e'
-      ? { onCreate: installContentTestHook({ live: (adapter) => lives.get(adapter) ?? null }) }
+      ? {
+          onCreate: installContentTestHook({
+            live: (adapter) => lives.get(adapter) ?? null,
+            overlay: () => overlay,
+          }),
+        }
       : {}),
     onRemoved: () => {
       // FLD-21: the site re-created the editor. Focus may already be in the new one.
@@ -224,6 +232,15 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   /** Answers by unit key, for this frame. Cleared when settings change (USR-06). */
   const issueCache = new IssueCache();
   const lives = new Map<Adapter, LiveField>();
+  /** Underlines of every live field in this document (task 3.6). The layer is made on the first one drawn. */
+  let overlay: UnderlineOverlay | null = null;
+  function ensureOverlay(): UnderlineOverlay {
+    overlay ??= createUnderlineOverlay({
+      root: () => ensureLayer().root,
+      host: () => layer?.host ?? null,
+    });
+    return overlay;
+  }
   let fieldCount = 0;
   /** Where checks are sent from: an address of its own, else the page that made the frame (FLD-10). */
   const site = isOrigin(location.origin)
@@ -260,9 +277,19 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       debounceMs: () => config.live?.debounceMs ?? DEFAULT_DEBOUNCE_MS,
       blocked: liveGate,
       cache: issueCache,
+      visibleKeys: (units) => visibleUnits(adapter, units),
+      onUpdate: () => overlay?.schedule(),
     });
     lives.set(adapter, live);
-    adapter.signal.addEventListener('abort', () => lives.delete(adapter), { once: true });
+    ensureOverlay().add(live);
+    adapter.signal.addEventListener(
+      'abort',
+      () => {
+        lives.delete(adapter);
+        overlay?.remove(live);
+      },
+      { once: true },
+    );
     // Text already in the field is checked too, after the usual pause.
     live.request();
     return live;

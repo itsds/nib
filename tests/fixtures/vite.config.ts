@@ -21,6 +21,7 @@ const pages = [
   'frame-editor',
   'strict-csp',
   'lab',
+  'layout-torture',
 ];
 
 export default defineConfig({

@@ -51,6 +51,7 @@ class FakeField {
         }) as unknown as TextSnapshot,
       getSelection: () => null,
       rangeRects: () => [],
+      spanRects: (spans) => spans.map(() => []),
       // Like the adapters: the span must still read `expect`; the change reaches listeners.
       replace: (start, end, text, options) => {
         if (options?.expect !== undefined && this.text.slice(start, end) !== options.expect) {
@@ -156,7 +157,12 @@ function setup(
       fn();
       return () => undefined;
     },
-    ...(options.visible ? { isVisible: (unit) => options.visible?.(unit.text) ?? true } : {}),
+    ...(options.visible
+      ? {
+          visibleKeys: (units) =>
+            new Set(units.filter((u) => options.visible?.(u.text)).map((u) => u.key)),
+        }
+      : {}),
     onUpdate: updates,
   });
   /** Type, then let the change reach the field (a microtask). */

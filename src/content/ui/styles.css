@@ -348,8 +348,31 @@ textarea {
   }
 }
 
+/*
+ * Underlines (task 3.6). The container covers nothing and takes no clicks
+ * (OVL-13): the caret goes where you click, and cards open from hit tests.
+ */
+.nib-underlines {
+  all: initial;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.nib-ul {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 1px;
+  background: #d93025;
+}
+
 @media print {
-  .nib-layer {
+  .nib-layer,
+  .nib-underlines {
     display: none;
   }
 }

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Layout torture fixture</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./fixture.css" />
+    <link rel="stylesheet" href="./layout-torture.css" />
+  </head>
+  <body>
+    <header id="header">A fixed header that covers whatever scrolls under it</header>
+    <h1>Layout torture fixture</h1>
+
+    <h2>Nested scroll containers</h2>
+    <div id="outer" class="scroll outer">
+      <div class="spacer">Outer container: scroll me.</div>
+      <div id="inner" class="scroll inner">
+        <div id="nested" contenteditable="true"></div>
+      </div>
+      <div class="spacer">More of the outer container.</div>
+    </div>
+
+    <h2>A transformed parent</h2>
+    <div class="transformed">
+      <div id="moved" contenteditable="true">
+        <p>A scaled and shifted parent holds teh words of this editor.</p>
+      </div>
+    </div>
+
+    <h2>A compose window that animates</h2>
+    <button id="slide" type="button">Slide the window</button>
+    <div id="compose" class="compose">
+      <div id="compose-body" contenteditable="true">
+        <p>This window slides down and teh underline must follow it.</p>
+      </div>
+    </div>
+
+    <h2>A menu that covers a field</h2>
+    <button id="menu-button" type="button">Toggle the menu</button>
+    <div class="menu-anchor">
+      <div id="covered" contenteditable="true">
+        <p>When the menu opens it covers teh words of this field.</p>
+      </div>
+      <div id="menu" class="menu" hidden>A site menu</div>
+    </div>
+
+    <h2>A long word that wraps</h2>
+    <div id="narrow" contenteditable="true">
+      <p>Wrapped: teh quick brown foxes jump over lazy dogs again.</p>
+    </div>
+
+    <h2>Dark theme</h2>
+    <div class="dark">
+      <div id="dark" contenteditable="true">
+        <p>Light text on a dark page with teh mistake inside it.</p>
+      </div>
+    </div>
+
+    <h2>Fullscreen</h2>
+    <div id="stage" class="stage">
+      <button id="fullscreen" type="button">Go fullscreen</button>
+      <div id="stage-editor" contenteditable="true">
+        <p>In fullscreen teh underlines must still show here.</p>
+      </div>
+    </div>
+
+    <h2>A long document</h2>
+    <div id="long" contenteditable="true"></div>
+
+    <h2>Right to left</h2>
+    <div id="rtl" dir="rtl" contenteditable="true">
+      <p>זה טקסט בעברית שאינו נבדק בזמן ההקלדה.</p>
+    </div>
+
+    <h2>A plain textarea</h2>
+    <textarea id="plain" rows="4" cols="50">
+A textarea with teh mistake on its first line.</textarea>
+
+    <div class="tall">The page goes on, so it can scroll.</div>
+    <script type="module" src="./layout-torture.ts"></script>
+  </body>
+</html>

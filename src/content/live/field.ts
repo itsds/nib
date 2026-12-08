@@ -55,8 +55,8 @@ export interface LiveFieldOptions {
   timers?: Timers;
   /** Runs `fn` before the next paint; returns a cancel. Default: requestAnimationFrame. */
   frame?: (fn: () => void) => () => void;
-  /** Units on screen are sent first (TIM-06). */
-  isVisible?: (unit: PlannedUnit) => boolean;
+  /** The units on screen, sent first (TIM-06). Asked once per check, with the units to send. */
+  visibleKeys?: (units: readonly PlannedUnit[]) => ReadonlySet<string>;
   /** The issues or the status changed. */
   onUpdate?: (field: LiveField) => void;
   replyTimeoutMs?: number;
@@ -274,7 +274,12 @@ export function createLiveField(options: LiveFieldOptions): LiveField {
       return;
     }
     const units = rebuild(asked, placed);
-    const plan = planChecks(units, (key) => cache.has(key), options.isVisible);
+    const visible = options.visibleKeys?.(units.filter((unit) => !cache.has(unit.key)));
+    const plan = planChecks(
+      units,
+      (key) => cache.has(key),
+      visible ? (unit) => visible.has(unit.key) : undefined,
+    );
     if (!plan.fresh.length) {
       setStatus({ state: 'done' });
       return;

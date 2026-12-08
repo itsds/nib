@@ -2,6 +2,8 @@ import { type AnchorQuery, anchor } from '../core/anchor';
 import { paragraphs } from '../core/segment';
 import type { Adapter, ReplaceResult } from './adapters/adapter';
 import type { LiveField, LiveStatus } from './live/field';
+import type { UnderlineOverlay } from './live/overlay';
+import { perfSamples, resetPerf } from './perf';
 
 /**
  * E2E builds only (`wxt build --mode e2e`), like src/background/test-hook.ts.
@@ -41,6 +43,20 @@ export interface LiveInfo {
 export interface ContentHookOptions {
   /** The adapter's live checking, if it has any (task 3.5). */
   live?: (adapter: Adapter) => LiveField | null;
+  /** The document's underlines (task 3.6). */
+  overlay?: () => UnderlineOverlay | null;
+}
+
+export interface UnderlineInfo {
+  /** The underline element's `data-id`. */
+  key: string;
+  /** The field's `id` attribute. */
+  field: string;
+  original: string;
+  /** The text the issue covers now. */
+  at: string;
+  category: string;
+  box: Rect;
 }
 
 /** `applied:<strategy>`, or the status. */
@@ -112,6 +128,37 @@ export function installContentTestHook(
       const issue = live.issues().filter((i) => i.original === original)[nth];
       if (!issue) return 'no-issue';
       return outcome(await live.accept(issue.id, choice));
+    },
+    /** Handler timings in milliseconds (performance tests); `reset` starts over. */
+    perf(reset = false): Record<string, number[]> {
+      const out = perfSamples();
+      if (reset) resetPerf();
+      return out;
+    },
+    /** Live fields still running in this frame, and adapters still watching (memory tests). */
+    counters() {
+      return {
+        live: history.filter((adapter) => options.live?.(adapter)).length,
+        watching: history.reduce((sum, adapter) => sum + adapter.watching(), 0),
+        adapters: history.filter((adapter) => !adapter.destroyed).length,
+        overlay: options.overlay?.()?.size() ?? 0,
+      };
+    },
+    /** What the last overlay frame drew, and how many frames it drew. */
+    underlines(): { frames: number; drawn: UnderlineInfo[] } {
+      const overlay = options.overlay?.();
+      if (!overlay) return { frames: 0, drawn: [] };
+      return {
+        frames: overlay.frames(),
+        drawn: overlay.drawn().map(({ live, issue, box, key }) => ({
+          key,
+          field: live.adapter.el.id,
+          original: issue.original,
+          at: live.adapter.getText().text.slice(issue.start, issue.end),
+          category: issue.category,
+          box: { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
+        })),
+      };
     },
     rects(index: number, start: number, end: number): Rect[] {
       return at(index)

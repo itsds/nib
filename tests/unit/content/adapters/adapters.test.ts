@@ -138,7 +138,22 @@ describe('TextareaAdapter', () => {
     expect(adapter.onLayoutChange(() => undefined)()).toBeUndefined();
     expect(adapter.getSelection()).toBeNull();
     expect(adapter.rangeRects(0, 1)).toEqual([]);
+    expect(adapter.spanRects([{ start: 0, end: 1 }])).toEqual([[]]);
     expect(await adapter.replace(0, 1, 'T')).toEqual({ status: 'gone' });
+  });
+
+  it('measures several spans together (layout itself is covered in Chrome)', () => {
+    const area = textarea('one two three');
+    const adapter = new TextareaAdapter(area, options);
+    expect(adapter.spanRects([])).toEqual([]);
+    expect(
+      adapter.spanRects([
+        { start: 0, end: 3 },
+        { start: 4, end: 7 },
+      ]),
+    ).toHaveLength(2);
+    const rich = new ContentEditableAdapter(editable('<p>one two</p>'), options);
+    expect(rich.spanRects([{ start: 0, end: 3 }])).toHaveLength(1);
   });
 
   it('layout listeners run in an animation frame after a resize or a scroll', async () => {

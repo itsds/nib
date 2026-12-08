@@ -1,0 +1,83 @@
+#header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 48px;
+  z-index: 10;
+  background: #263238;
+  color: #fff;
+  padding: 12px 24px;
+  box-sizing: border-box;
+}
+body {
+  padding-top: 48px;
+}
+.scroll {
+  overflow: auto;
+  border: 1px solid #888;
+}
+.outer {
+  height: 260px;
+}
+.inner {
+  height: 150px;
+  margin: 0 12px;
+}
+.spacer {
+  height: 120px;
+  padding: 8px;
+}
+.transformed {
+  transform: translate(30px, 10px) scale(0.8);
+  transform-origin: 0 0;
+}
+.compose {
+  border: 1px solid #888;
+  padding: 4px;
+}
+.compose.sliding {
+  animation: slide 600ms ease-out forwards;
+}
+@keyframes slide {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(90px);
+  }
+}
+.menu-anchor {
+  position: relative;
+}
+.menu {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 70%;
+  height: 100px;
+  background: #fff8e1;
+  border: 1px solid #c49000;
+  z-index: 5;
+}
+#narrow {
+  width: 140px;
+}
+.dark {
+  background: #121212;
+  color: #e8e8e8;
+  padding: 8px;
+}
+.stage {
+  background: #fafafa;
+}
+.stage:fullscreen {
+  padding: 40px;
+}
+#long {
+  height: 320px;
+  overflow: auto;
+}
+.tall {
+  height: 1400px;
+}

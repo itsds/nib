@@ -21,6 +21,8 @@ export default defineConfig({
         'src/content/layer.ts',
         'src/content/textmodel/mirror.ts',
         'src/content/test-hook.ts',
+        'src/content/perf.ts',
+        'src/content/live/overlay.ts',
         'src/content/clipboard.ts',
         'src/content/ui/useRewrite.ts',
         'src/shared/rewrite-client.ts',

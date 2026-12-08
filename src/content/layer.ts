@@ -26,6 +26,19 @@ export interface LayerOptions {
   mode?: ShadowRootMode;
 }
 
+/** Can Nib's layer go inside this element? Never inside an editor (PLAN 3.10, rule 10). */
+function canHold(el: Element): boolean {
+  if (el instanceof HTMLElement && el.isContentEditable) return false;
+  return !(
+    el instanceof HTMLIFrameElement ||
+    el instanceof HTMLVideoElement ||
+    el instanceof HTMLCanvasElement ||
+    el instanceof HTMLImageElement ||
+    el instanceof HTMLTextAreaElement ||
+    el instanceof HTMLInputElement
+  );
+}
+
 export function createLayer(options: LayerOptions): Layer {
   const doc = options.doc ?? document;
   const host = doc.createElement(NIB_HOST_TAG);
@@ -42,7 +55,17 @@ export function createLayer(options: LayerOptions): Layer {
   mount.className = 'nib-layer';
   mount.dataset.theme = 'auto';
   root.append(mount);
-  (doc.documentElement ?? doc.body).append(host);
+  const home = doc.documentElement ?? doc.body;
+  home.append(host);
+
+  // OVL-20: in fullscreen only the fullscreen element shows, so the layer
+  // moves into it, unless it is an editor itself or can't hold children.
+  const onFullscreen = () => {
+    const target = doc.fullscreenElement;
+    const parent = target && canHold(target) ? target : home;
+    if (host.parentNode !== parent) parent.append(host);
+  };
+  doc.addEventListener('fullscreenchange', onFullscreen);
 
   return {
     host,
@@ -52,6 +75,7 @@ export function createLayer(options: LayerOptions): Layer {
       mount.dataset.theme = theme;
     },
     destroy() {
+      doc.removeEventListener('fullscreenchange', onFullscreen);
       host.remove();
     },
   };
