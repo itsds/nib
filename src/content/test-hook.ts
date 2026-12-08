@@ -1,6 +1,7 @@
 import { type AnchorQuery, anchor } from '../core/anchor';
 import { paragraphs } from '../core/segment';
 import type { Adapter, ReplaceResult } from './adapters/adapter';
+import type { LiveField, LiveStatus } from './live/field';
 
 /**
  * E2E builds only (`wxt build --mode e2e`), like src/background/test-hook.ts.
@@ -31,12 +32,25 @@ export interface AdapterText {
   liveCheck: ReturnType<Adapter['liveCheck']>;
 }
 
+export interface LiveInfo {
+  status: LiveStatus;
+  /** The issues on the field's current text, each with the text it covers now. */
+  issues: { start: number; end: number; original: string; fix: string; at: string }[];
+}
+
+export interface ContentHookOptions {
+  /** The adapter's live checking, if it has any (task 3.5). */
+  live?: (adapter: Adapter) => LiveField | null;
+}
+
 /** `applied:<strategy>`, or the status. */
 function outcome(result: ReplaceResult): string {
   return result.status === 'applied' ? `applied:${result.edit.strategy}` : result.status;
 }
 
-export function installContentTestHook(): (adapter: Adapter) => void {
+export function installContentTestHook(
+  options: ContentHookOptions = {},
+): (adapter: Adapter) => void {
   const history: Adapter[] = [];
   const info = (adapter: Adapter, index: number): AdapterInfo => ({
     index,
@@ -73,6 +87,32 @@ export function installContentTestHook(): (adapter: Adapter) => void {
       };
     },
     selection: (index: number) => at(index).getSelection(),
+    /** Live checking of the field: its status and issues, synced to the text now. */
+    live(index: number): LiveInfo | null {
+      const live = options.live?.(at(index));
+      if (!live) return null;
+      live.sync();
+      const { text } = at(index).getText();
+      return {
+        status: live.status(),
+        issues: live.issues().map((issue) => ({
+          start: issue.start,
+          end: issue.end,
+          original: issue.original,
+          fix: issue.replacements[0] ?? '',
+          at: text.slice(issue.start, issue.end),
+        })),
+      };
+    },
+    /** Accept the live issue on `original` (the n-th one), as the card's Accept does. */
+    async accept(index: number, original: string, nth = 0, choice = 0): Promise<string> {
+      const live = options.live?.(at(index));
+      if (!live) return 'no-live';
+      live.sync();
+      const issue = live.issues().filter((i) => i.original === original)[nth];
+      if (!issue) return 'no-issue';
+      return outcome(await live.accept(issue.id, choice));
+    },
     rects(index: number, start: number, end: number): Rect[] {
       return at(index)
         .rangeRects(start, end)

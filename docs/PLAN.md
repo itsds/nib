@@ -175,7 +175,7 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 
 | Direction | Message | Payload (summary) |
 |---|---|---|
-| content → bg | `check.request` | `reqId`, `fieldKey`, `site`, `formality`, `paragraphs[{id, text, contextBefore?}]` → reply `{results[{id, issues[]}], paused?}`, or the envelope's error `code` |
+| content → bg | `check.request` | `reqId`, `fieldKey`, `site?`, `formality`, `paragraphs[{id, text, contextBefore?}]` → reply `{results[{id, issues[]}], paused?}`, or the envelope's error `code` |
 | content → bg | `check.cancel` | `fieldKey` → `{cancelled}`: stops that field's waiting and running checks (TIM-09, FLD-13) |
 | Port `rewrite` → bg | `start` · `cancel` | `mode`, `text`, `instruction?`, `site` |
 | bg → Port `rewrite` | `thinking` · `delta` · `done` · `error` | `text` · `fullText`, `usage`, `stopReason` · `code`, `message` |
@@ -453,7 +453,7 @@ Tasks
 - [x] 3.2 Paragraph diff and two-level cache (content map plus background LRU in `storage.session`).
 - [x] 3.3 `ClaudeEngine.check()`: structured output, batching, visible paragraphs first, concurrency and rate limits, stop-reason handling.
 - [x] 3.4 Issue pipeline: zod → anchor → mask filter → dictionary and dismissed filter → confidence → overlap resolution → caps.
-- [ ] 3.5 Local invalidation on edit; re-anchoring on response; discard by version.
+- [x] 3.5 Local invalidation on edit; re-anchoring on response; discard by version.
 - [ ] 3.6 Overlay: one layer per document in a Shadow DOM; reads batched in `requestAnimationFrame`; clipping to the field and its scroll ancestors; occlusion check with `elementFromPoint`; re-layout triggers (scroll capture, resize, ResizeObserver, MutationObserver, `document.fonts`, `transitionend`/`animationend`, zoom); only visible underlines drawn.
 - [ ] 3.7 Underline styles: red for correctness, blue for clarity and word choice, violet for tone. Dark-mode aware; `prefers-reduced-motion`; hidden when printing.
 - [ ] 3.8 Card: suggestion(s), reason, Accept / Dismiss / Add to dictionary / Turn off this type. A hover card never takes focus; the `next-issue` command opens a focused card (Enter applies, Esc returns the caret).

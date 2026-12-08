@@ -96,7 +96,11 @@ export const requestSchema = z.discriminatedUnion('type', [
     type: z.literal('check.request'),
     reqId: reqIdSchema,
     fieldKey: z.string().min(1).max(200),
-    site: originSchema,
+    /**
+     * The page's origin, for the diagnostics. Absent on Nib's own pages. The
+     * background decides by the sender's address, never by this (PRV-01).
+     */
+    site: originSchema.optional(),
     formality: z.enum(FORMALITIES),
     paragraphs: z.array(paragraphSchema).min(1).max(MAX_BATCH.paragraphs),
   }),

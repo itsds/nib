@@ -15,7 +15,12 @@ import { deepActiveElement } from './fields/detect';
 import { otherChecker, otherCheckerNotice } from './fields/other-checker';
 import { createFieldWatcher, fieldFor } from './fields/watcher';
 import { type Layer, createLayer } from './layer';
+import { type LiveField, createLiveField } from './live/field';
+import { closedGate } from './live/gates';
+import { IssueCache } from './live/plan';
+import type { Gate } from './scheduler';
 import { createDebugOverlay } from '../debug/overlay';
+import { isOrigin } from '../shared/guards';
 import { type Scope, extractScope } from './scope';
 import { installContentTestHook } from './test-hook';
 import { App, type AppState } from './ui/App';
@@ -46,6 +51,8 @@ const NOTICE_MS = 12_000;
 /** When to look for another checker again after the first focus (FLD-20). */
 const OTHER_CHECKER_RECHECK_MS = 1_500;
 const BLUR_GRACE_MS = 150;
+/** Until the background's settings arrive (PLAN 3.3, step 2). */
+const DEFAULT_DEBOUNCE_MS = 800;
 /** The Badge's tooltip for a field too long to check while you type (FLD-19). */
 const TOO_LONG_NOTE =
   'Live checking is off in this field: it has more than 50,000 characters. Rewriting a selection still works.';
@@ -161,8 +168,14 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       return;
     }
     layer?.setTheme(config.theme);
+    // USR-06: new settings (dictionary, categories, formality) apply to every answer.
+    issueCache.clear();
     if (config.siteEnabled) {
       if (attachTo(watcher.current())) lookForOtherChecker();
+      for (const live of lives.values()) {
+        if (config.live?.on) live.request();
+        else live.clear();
+      }
     } else {
       adapters.destroyAll();
       debug?.follow(null);
@@ -178,7 +191,9 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   const adapters = createAdapterRegistry({
     mirrorHost: () => ensureLayer().mount,
     // E2E builds record every adapter for the tests; production builds drop this.
-    ...(import.meta.env.MODE === 'e2e' ? { onCreate: installContentTestHook() } : {}),
+    ...(import.meta.env.MODE === 'e2e'
+      ? { onCreate: installContentTestHook({ live: (adapter) => lives.get(adapter) ?? null }) }
+      : {}),
     onRemoved: () => {
       // FLD-21: the site re-created the editor. Focus may already be in the new one.
       const next = attachTo(watcher.current() ?? fieldFor(deepActiveElement()));
@@ -198,8 +213,67 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     if (!field || destroyed || !config.siteEnabled) return null;
     const adapter = adapters.attach(field, field.liveCheck === false ? { liveCheck: false } : {});
     debug?.follow(adapter);
+    liveFor(adapter);
     return adapter;
   }
+
+  // ---------------------------------------------------------------------------
+  // Live checking (Phase 3): one LiveField per adapter, on sites with live checks on
+  // ---------------------------------------------------------------------------
+
+  /** Answers by unit key, for this frame. Cleared when settings change (USR-06). */
+  const issueCache = new IssueCache();
+  const lives = new Map<Adapter, LiveField>();
+  let fieldCount = 0;
+  /** Where checks are sent from: an address of its own, else the page that made the frame (FLD-10). */
+  const site = isOrigin(location.origin)
+    ? location.origin
+    : [...(location.ancestorOrigins ?? [])].find(isOrigin);
+
+  function liveGate(): Gate | null {
+    const live = config.live;
+    return closedGate({
+      config: {
+        on: live?.on === true,
+        paused: config.paused,
+        pausedUntil: live?.pausedUntil ?? null,
+        keyState: config.keyState,
+      },
+      visible: document.visibilityState === 'visible',
+      online: navigator.onLine,
+      budgetStopUntil: 0,
+      now: Date.now(),
+    });
+  }
+
+  /** The adapter's LiveField, made the first time you use the field. Nothing on sites without live checks (PRV-01). */
+  function liveFor(adapter: Adapter): LiveField | null {
+    const existing = lives.get(adapter);
+    if (existing && !existing.destroyed) return existing;
+    if (!config.live?.on || adapter.destroyed) return null;
+    fieldCount += 1;
+    const live = createLiveField({
+      adapter,
+      fieldKey: `f${fieldCount}`,
+      site: site ?? null,
+      formality: () => config.live?.formality ?? 'neutral',
+      debounceMs: () => config.live?.debounceMs ?? DEFAULT_DEBOUNCE_MS,
+      blocked: liveGate,
+      cache: issueCache,
+    });
+    lives.set(adapter, live);
+    adapter.signal.addEventListener('abort', () => lives.delete(adapter), { once: true });
+    // Text already in the field is checked too, after the usual pause.
+    live.request();
+    return live;
+  }
+
+  /** A gate may have opened: the tab is visible again, you are back online (TIM-10, NET-05). */
+  const resumeLive = () => {
+    for (const live of lives.values()) live.resume();
+  };
+  document.addEventListener('visibilitychange', resumeLive, { signal });
+  window.addEventListener('online', resumeLive, { signal });
 
   // ---------------------------------------------------------------------------
   // Badge (task 1.5)
@@ -214,7 +288,10 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       lookForOtherChecker();
       scheduleBadge();
     },
-    onBlur: () => {
+    onBlur: (left) => {
+      // Leaving a field checks its pending edits now.
+      const adapter = adapters.get(left.el);
+      if (adapter) lives.get(adapter)?.flush();
       clearTimeout(blurTimer);
       blurTimer = setTimeout(() => {
         if (!watcher.current()) set({ badge: null });
