@@ -2,7 +2,7 @@
 
 > **Working name:** Nib (the tip of a pen). Rename with one find-and-replace if your repo uses another name.
 > **What it is:** a personal, Grammarly-style writing assistant for the browser, powered by the Claude API.
-> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 in review · next step: Phase 2
+> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 done (`v0.1.0`) · next step: Phase 2
 > **Plan date:** 2026-12-07
 
 ## 0. How to read these documents
