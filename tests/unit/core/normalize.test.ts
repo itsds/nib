@@ -1,12 +1,8 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { IndexMap, IndexMapBuilder, composeMaps } from '../../../src/core/indexmap';
-import {
-  foldForCompare,
-  folded,
-  graphemeSegments,
-  normalizeText,
-} from '../../../src/core/normalize';
+import { foldForCompare, folded, normalizeText } from '../../../src/core/normalize';
+import { graphemeSegments } from '../../../src/core/segment';
 
 /** Characters that exercise every rule, mixed with plain text. */
 const TRICKY = [

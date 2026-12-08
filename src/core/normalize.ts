@@ -1,4 +1,5 @@
 import { type IndexMap, IndexMapBuilder, type OffsetMap, composeMaps } from './indexmap';
+import { graphemeSegments } from './segment';
 
 /**
  * From the text Nib reads in an editor (DOM text) to the text the model sees
@@ -72,14 +73,6 @@ function cleanChars(text: string): IndexMap {
     builder.replace(1, replacement);
   }
   return builder.keep(run).build();
-}
-
-let graphemes: Intl.Segmenter | null = null;
-
-/** Grapheme clusters (user-perceived characters) of `text`. */
-export function graphemeSegments(text: string): Iterable<Intl.SegmentData> {
-  graphemes ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-  return graphemes.segment(text);
 }
 
 /** Step 2: NFC, one grapheme cluster at a time, so offsets map to cluster edges. */
