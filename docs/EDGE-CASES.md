@@ -145,6 +145,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | RWR-14 | Hotkey with no field focused and no selection | Open in Scratchpad mode | 1 | E |
 | RWR-15 | Page navigates or the field disappears while the panel is open | Close the panel; abort the request | 1 | E |
 | RWR-16 | Several rewrites in a row | Each is a separate undo step; "Back to original" while the panel is open | 1 | E |
+| RWR-17 | The panel opens with nothing it can run: text too long (RWR-10) or empty | Focus still moves into the panel (to Close), so Esc and Tab work from the keyboard; it is never left in the editor | 5 | E |
 
 ## LLM — Model behaviour and quality
 

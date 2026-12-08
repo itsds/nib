@@ -124,6 +124,7 @@ export function RewritePanel({
   const { state, start, cancel } = useRewrite(connect);
   const rootRef = useRef<HTMLDivElement>(null);
   const firstRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const scratchRef = useRef<HTMLTextAreaElement>(null);
 
   const isScratch = source.kind === 'scratchpad';
@@ -133,8 +134,13 @@ export function RewritePanel({
 
   // Focus moves into the panel as soon as it opens, before the next key press
   // (keyboard use, OVL-15 style). A layout effect runs before paint.
+  // With nothing to run (too long or empty, RWR-17) it goes to Close, so Esc
+  // and Tab still work: focus is never left behind in the editor.
   useLayoutEffect(() => {
-    (isScratch ? scratchRef.current : firstRef.current)?.focus();
+    const first = firstRef.current;
+    if (isScratch) scratchRef.current?.focus();
+    else if (first && !first.disabled) first.focus();
+    else closeRef.current?.focus();
   }, [isScratch]);
 
   const review = useMemo(
@@ -282,6 +288,7 @@ export function RewritePanel({
           {SCOPE_LABELS[source.kind]}
         </span>
         <button
+          ref={closeRef}
           type="button"
           class="icon"
           aria-label="Close"
