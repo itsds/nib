@@ -322,3 +322,28 @@ td.num {
   list-style: none;
   font-size: 0.9rem;
 }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.list li .site-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.list li .site-controls label.check {
+  margin: 0;
+}
+
+.suggestions button {
+  padding: 4px 10px;
+  font-weight: 500;
+}

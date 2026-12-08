@@ -89,6 +89,24 @@ export async function grantOrigin(
   expect(granted, `access to ${origin}`).toBe(true);
 }
 
+/**
+ * Allow `pattern` in chrome://extensions ("Site access → On specific sites"),
+ * so the prompt Chrome shows when Nib's page asks for it doesn't block a test.
+ */
+export async function preapprove(
+  context: BrowserContext,
+  extensionId: string,
+  pattern: string,
+): Promise<void> {
+  const page = await context.newPage();
+  await page.goto('chrome://extensions');
+  await page.evaluate(([id, p]) => chrome.developerPrivate.addHostPermission(id, p), [
+    extensionId,
+    pattern,
+  ] as const);
+  await page.close();
+}
+
 /** Revoke it, as removing the site in chrome://extensions does (EXT-04). */
 export async function revokeOrigin(
   context: BrowserContext,

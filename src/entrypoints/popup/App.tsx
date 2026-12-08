@@ -7,7 +7,12 @@ import { DebugToggle } from '../../debug/DebugToggle';
 import { pauseEnd, pauseLabel, pauseState } from '../../core/pause';
 import { type KeyState, type ResponseOf, sendRequest } from '../../shared/messages';
 import { connectRewrite } from '../../shared/rewrite-client';
-import { type Settings, createSettingsStore } from '../../shared/settings';
+import {
+  FORMALITIES,
+  type Formality,
+  type Settings,
+  createSettingsStore,
+} from '../../shared/settings';
 import { PRACTICE_PAGE, describeSite, originPattern } from '../../shared/sites';
 import { tabAddress } from '../../shared/tab-address';
 
@@ -36,6 +41,48 @@ async function currentTabUrl(tabId: number | null): Promise<string | undefined> 
 
 function openOptions(): void {
   void sendRequest({ type: 'options.open' }).finally(() => window.close());
+}
+
+const FORMALITY_LABEL: Record<Formality, string> = {
+  casual: 'Casual',
+  neutral: 'Neutral',
+  formal: 'Formal',
+};
+
+/** Live checking and formality for the site you're on (task 4.2). */
+function SiteControls({
+  site,
+  onChange,
+}: {
+  site: Settings['sites'][string] | undefined;
+  onChange: (next: Settings['sites'][string]) => void;
+}) {
+  if (!site) return null;
+  return (
+    <div class="site-controls" data-testid="nib-popup-site-controls">
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={site.live}
+          onChange={(e) => onChange({ ...site, live: e.currentTarget.checked })}
+        />
+        Check as I type
+      </label>
+      <label class="inline">
+        Formality{' '}
+        <select
+          value={site.formality}
+          onChange={(e) => onChange({ ...site, formality: e.currentTarget.value as Formality })}
+        >
+          {FORMALITIES.map((f) => (
+            <option key={f} value={f}>
+              {FORMALITY_LABEL[f]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
 }
 
 export function App({ tabId }: { tabId: number | null }) {
@@ -151,6 +198,18 @@ export function App({ tabId }: { tabId: number | null }) {
             <p>
               Nib is <strong>on</strong> for {site.host}.
             </p>
+            <SiteControls
+              site={settings.sites[site.origin]}
+              onChange={(next) =>
+                void store
+                  .update((current) =>
+                    Object.hasOwn(current.sites, site.origin)
+                      ? { ...current, sites: { ...current.sites, [site.origin]: next } }
+                      : current,
+                  )
+                  .catch(() => setProblem('Something went wrong. Try again.'))
+              }
+            />
             <button
               type="button"
               class="secondary"

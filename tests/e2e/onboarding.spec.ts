@@ -1,6 +1,7 @@
-import type { BrowserContext, Worker } from '@playwright/test';
+import type { Worker } from '@playwright/test';
 import { expect, installedOptionsPage, test } from './fixtures';
 import { clickTest, typeKey } from './helpers';
+import { preapprove } from './sites';
 
 /**
  * First-run setup (docs/PLAN.md task 4.1): key → test → choose sites →
@@ -9,17 +10,6 @@ import { clickTest, typeKey } from './helpers';
  */
 
 const VALID_KEY = 'sk-ant-api03-e2e-valid-key-000000';
-
-/** Allow a site in chrome://extensions first, so Chrome's prompt doesn't block the test. */
-async function preapprove(context: BrowserContext, extensionId: string, pattern: string) {
-  const page = await context.newPage();
-  await page.goto('chrome://extensions');
-  await page.evaluate(([id, p]) => chrome.developerPrivate.addHostPermission(id, p), [
-    extensionId,
-    pattern,
-  ] as const);
-  await page.close();
-}
 
 async function storedSettings(serviceWorker: Worker): Promise<Record<string, unknown>> {
   return serviceWorker.evaluate(

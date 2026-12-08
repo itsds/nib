@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  parseSiteInput,
+  siteLabel,
   describeSite,
   PRESET_SITES,
   defaultFormality,
@@ -111,5 +113,35 @@ describe('describeSite (popup)', () => {
     expect(describeSite(`${root}practice.html`, settings, root)).toEqual({ kind: 'practice' });
     expect(describeSite(`${root}options.html`, settings, root)).toEqual({ kind: 'restricted' });
     expect(describeSite(`${root}practice.html`, settings)).toEqual({ kind: 'restricted' });
+  });
+});
+
+describe('parseSiteInput (Options → Sites, task 4.2)', () => {
+  it('turns what you type into an origin', () => {
+    expect(parseSiteInput('notion.so')).toBe('https://notion.so');
+    expect(parseSiteInput(' https://www.notion.so/some/page?x=1 ')).toBe('https://www.notion.so');
+    expect(parseSiteInput('http://localhost:3000/app')).toBe('http://localhost:3000');
+    expect(parseSiteInput('localhost')).toBe('https://localhost');
+    expect(parseSiteInput('HTTPS://Mail.Google.com')).toBe('https://mail.google.com');
+  });
+
+  it("refuses what isn't a site Nib can run on", () => {
+    expect(parseSiteInput('')).toBeNull();
+    expect(parseSiteInput('not a site')).toBeNull();
+    expect(parseSiteInput('intranet')).toBeNull();
+    expect(parseSiteInput('chrome://extensions')).toBeNull();
+    expect(parseSiteInput('ftp://example.com')).toBeNull();
+    expect(parseSiteInput('file:///home/me/notes.txt')).toBeNull();
+    expect(parseSiteInput('chromewebstore.google.com')).toBeNull();
+    expect(parseSiteInput('https://')).toBeNull();
+  });
+});
+
+describe('siteLabel', () => {
+  it("uses a preset's name, with the host when a preset has several", () => {
+    expect(siteLabel('https://mail.google.com')).toBe('Gmail');
+    expect(siteLabel('https://outlook.live.com')).toBe('Outlook (web) — outlook.live.com');
+    expect(siteLabel('https://www.notion.so')).toBe('www.notion.so');
+    expect(siteLabel('http://localhost:3000')).toBe('localhost:3000');
   });
 });

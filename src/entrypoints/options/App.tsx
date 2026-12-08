@@ -3,6 +3,7 @@ import { browser } from 'wxt/browser';
 import { KeySection } from './KeySection';
 import { ModelsSection } from './ModelsSection';
 import { ShortcutSection } from './ShortcutSection';
+import { SitesSection } from './SitesSection';
 import { Welcome } from './Welcome';
 import { useSettings } from './useSettings';
 
@@ -52,6 +53,7 @@ export function App() {
             </section>
           )}
           <KeySection />
+          <SitesSection handle={handle} />
           <ModelsSection />
           <ShortcutSection />
         </>

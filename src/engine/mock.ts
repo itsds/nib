@@ -72,16 +72,29 @@ export const mockScenarioSchema = z.object({
 export type MockScenario = z.infer<typeof mockScenarioSchema>;
 export type MockScenarioInput = z.input<typeof mockScenarioSchema>;
 export type MockMethod = 'testKey' | 'check' | 'check.abort' | 'rewrite' | 'rewrite.abort';
-export interface MockCall {
+/**
+ * What a check was sent with, as switches and counts: how many units, the
+ * settings that shape the answer, how many dictionary words and how long the
+ * style profile is. Never any text (USR-06 tests read these).
+ */
+export interface MockCheckMeta {
+  paragraphs: number;
+  model?: string;
+  effort?: string;
+  dialect?: string;
+  formality?: string;
+  dictionaryWords?: number;
+  styleChars?: number;
+}
+
+export interface MockCall extends Partial<MockCheckMeta> {
   method: MockMethod;
   at: number;
-  /** Checks only: how many units were sent. Never their text. */
-  paragraphs?: number;
 }
 
 export interface ScenarioSource {
   load(): Promise<MockScenario>;
-  record(method: MockMethod, meta?: { paragraphs: number }): Promise<void>;
+  record(method: MockMethod, meta?: MockCheckMeta): Promise<void>;
 }
 
 function parseScenario(value: unknown): MockScenario {
@@ -164,8 +177,17 @@ export class MockEngine implements Engine {
       : { ok: false, code: 'BAD_KEY', field: null };
   }
 
-  async check({ model, paragraphs, signal }: CheckRequest): Promise<CheckResult> {
-    await this.#source.record('check', { paragraphs: paragraphs.length });
+  async check(request: CheckRequest): Promise<CheckResult> {
+    const { model, paragraphs, signal } = request;
+    await this.#source.record('check', {
+      paragraphs: paragraphs.length,
+      model,
+      effort: request.effort,
+      dialect: request.dialect,
+      formality: request.formality,
+      dictionaryWords: request.dictionary.length,
+      styleChars: request.styleProfile.length,
+    });
     const scenario = await this.#source.load();
     const plan = scenario.check;
     try {

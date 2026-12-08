@@ -491,7 +491,8 @@ Your hands-on check: write a real email, a claude.ai prompt and a LinkedIn post 
 Tasks
 - [x] 4.1 First-run onboarding: key → test → choose sites → budget → open the practice page.
   - Chrome opens `options.html#welcome` on install. Every step can be skipped; until setup is done, the options page offers it again. Settings version 2 adds `onboarded`.
-- [ ] 4.2 Sites manager: list, add the current site (permission prompt), remove, formality per site, live on or off per site.
+- [x] 4.2 Sites manager: list, add the current site (permission prompt), remove, formality per site, live on or off per site.
+  - Options → Sites lists your sites with their live switch and formality, adds one by its address or from the presets (one Chrome prompt) and removes one (Nib gives the access back). The popup adds the site you're on and has its live switch and formality.
 - [ ] 4.3 Dictionary manager: add, remove, search, import and export; "Add to dictionary" from the Card and the context menu; applied instantly to open tabs.
 - [ ] 4.4 Style profile editor (max 1,500 characters, with examples); dialect; category toggles; confidence threshold; models and effort; debounce.
 - [ ] 4.5 Budget: daily and monthly caps, a warning at 80%, hard stop (live checks pause; a rewrite asks for confirmation or is blocked).

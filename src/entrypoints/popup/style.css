@@ -150,3 +150,24 @@ button:focus-visible {
 .scratchpad {
   display: block;
 }
+
+.site-controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 6px 0 10px;
+}
+
+label.check,
+label.inline {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+select {
+  font: inherit;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
