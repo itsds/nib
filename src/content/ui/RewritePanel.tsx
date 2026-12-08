@@ -9,6 +9,7 @@ import type { ConnectRewrite } from '../../shared/rewrite-client';
 import type { ScopeKind } from '../scope';
 import { type RunErrorCode, useRewrite } from './useRewrite';
 import { trusted } from './events';
+import { IssueList, type PanelIssues } from './IssueList';
 
 /**
  * The Rewrite Panel (docs/PLAN.md section 3.4 and task 1.4). Everything the
@@ -46,6 +47,8 @@ export interface RewritePanelProps {
   connect: ConnectRewrite;
   variant: 'page' | 'popup';
   style?: CSSProperties;
+  /** The field's live suggestions and Fix all (task 3.9), where it is checked live. */
+  issues?: PanelIssues;
 }
 
 export const MODE_LABELS: Record<RewriteMode, string> = {
@@ -105,6 +108,7 @@ export function RewritePanel({
   connect,
   variant,
   style,
+  issues,
 }: RewritePanelProps) {
   const [source, setSource] = useState(initial);
   const [scratch, setScratch] = useState('');
@@ -287,6 +291,8 @@ export function RewritePanel({
           ×
         </button>
       </header>
+
+      {issues && <IssueList {...issues} />}
 
       {isScratch && (
         <label class="scratch">

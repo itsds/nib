@@ -50,7 +50,9 @@ cd ~/Apps/nib && npm ci && npm run build
 | On any other website | No live checking (privacy) | Select text or click into the box → `Ctrl+Shift+Space`. Or popup → **Enable on this site** |
 | In Google Docs or a desktop app | Nib can't read these editors | Copy the text → Nib popup → **Scratchpad** → rewrite → **Copy** → paste back |
 
-**Fix all:** click the Nib badge (the bottom-right corner of the box) → **Fix all**. This applies only clear spelling and grammar fixes, never style.
+**The Badge** (the small round button at the box's corner) shows how the box is doing: the number of suggestions, in the colour of the most important one; a pulsing ring while Nib checks; **✓** when it found nothing; **‖** paused; **○** offline; **$** today's budget is used up; **!** a problem, with the reason in its tooltip.
+
+**Fix all:** click the Badge → the panel lists the box's suggestions → **Fix all**. This applies only clear spelling, grammar and punctuation fixes, never style, from the last to the first. Any whose text changed meanwhile are skipped, and a note says how many went in, for example "Applied 5 of 6". Click a suggestion in the list to open its card.
 
 ## 5. Keyboard shortcuts
 
@@ -95,8 +97,9 @@ Options → **Export settings** saves sites, dictionary, style profile and budge
 | Symptom | Fix |
 |---|---|
 | No underlines anywhere | Popup: is the site enabled and not paused? Badge "!" means a key problem; open Options → Test |
-| Badge shows "budget" | You hit your cap. Raise it in Options → Budget, or wait for tomorrow |
-| Badge shows "offline" | Check your internet, VPN or firewall (it must reach api.anthropic.com) |
+| Badge shows **$** ("budget") | You hit your daily cap. Live checks wait until midnight. Raise the cap in Options → Budget, or wait for tomorrow |
+| Badge shows **○** ("offline") | Your computer is offline; checks resume by themselves when it's back. If you are online, check your VPN or firewall (it must reach api.anthropic.com) |
+| Badge shows **‖** | Nib is paused. Popup → **Resume** |
 | Underlines slightly off after a site update | Reload the tab. If it persists, file a bug with diagnostics |
 | Nothing works after moving the folder | Load unpacked again from the new location |
 | Hotkey does nothing | Another app or extension owns it. Rebind at `chrome://extensions/shortcuts` |

@@ -8,7 +8,7 @@ import { connectRewrite } from '../shared/rewrite-client';
 import type { Adapter } from './adapters/adapter';
 import { createAdapterRegistry } from './adapters/registry';
 import { type ApplySession, createApplySession } from './apply-session';
-import { type Cards, type HideHandle, createCards } from './cards';
+import { CARD_MESSAGES, type Cards, type HideHandle, createCards } from './cards';
 import { BADGE_SIZE } from './ui/Badge';
 import { chooseBadgeSpot, fieldHitTest, panelPlacement } from './badge-position';
 import { copyText } from './clipboard';
@@ -18,8 +18,15 @@ import { otherChecker, otherCheckerNotice } from './fields/other-checker';
 import { createFieldWatcher, fieldFor } from './fields/watcher';
 import { type Layer, createLayer } from './layer';
 import { type LiveField, createLiveField } from './live/field';
+import { type BadgeState, badgeState, nextMidnight } from './live/badge-state';
+import { fixAll, fixAllMessage, fixAllTargets } from './live/fix-all';
 import { closedGate } from './live/gates';
-import { type UnderlineOverlay, createUnderlineOverlay, visibleUnits } from './live/overlay';
+import {
+  type UnderlineOverlay,
+  createUnderlineOverlay,
+  kindOf,
+  visibleUnits,
+} from './live/overlay';
 import { IssueCache } from './live/plan';
 import type { Gate } from './scheduler';
 import { createDebugOverlay } from '../debug/overlay';
@@ -27,6 +34,7 @@ import { isOrigin } from '../shared/guards';
 import { type Scope, extractScope } from './scope';
 import { installContentTestHook } from './test-hook';
 import { App, type AppState } from './ui/App';
+import type { PanelIssues } from './ui/IssueList';
 import type { PanelActions, PanelSource } from './ui/RewritePanel';
 import css from './ui/styles.css?inline';
 
@@ -93,6 +101,8 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     restore: () => void;
     observer: MutationObserver | null;
     applier: ApplySession | null;
+    /** The field's live checking: its suggestions are listed in the panel (task 3.9). */
+    live: LiveField | null;
   } | null = null;
   let panelKey = 0;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -179,6 +189,8 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     // once, from the background's cache (USR-03).
     hides = hides.filter((entry) => !entry.confirmed);
     issueCache.clear();
+    // A new budget may allow checks again; the background says if not (NET-07).
+    budgetStopUntil = 0;
     if (config.siteEnabled) {
       if (attachTo(watcher.current())) lookForOtherChecker();
       for (const live of lives.values()) {
@@ -275,6 +287,9 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     ? location.origin
     : [...(location.ancestorOrigins ?? [])].find(isOrigin);
 
+  /** NET-07: the background said today's budget is used up; nothing is sent until then. */
+  let budgetStopUntil = 0;
+
   function liveGate(): Gate | null {
     const live = config.live;
     return closedGate({
@@ -286,7 +301,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       },
       visible: document.visibilityState === 'visible',
       online: navigator.onLine,
-      budgetStopUntil: 0,
+      budgetStopUntil,
       now: Date.now(),
     });
   }
@@ -306,7 +321,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       blocked: liveGate,
       cache: issueCache,
       visibleKeys: (units) => visibleUnits(adapter, units),
-      onUpdate: () => overlay?.schedule(),
+      onUpdate: onLiveUpdate,
       hidden: isHidden,
     });
     lives.set(adapter, live);
@@ -324,12 +339,89 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     return live;
   }
 
+  /** A field's issues or status changed: underlines, the Badge and the panel follow. */
+  function onLiveUpdate(live: LiveField): void {
+    overlay?.schedule();
+    const status = live.status();
+    if (status.state === 'error' && status.code === 'BUDGET_EXCEEDED') {
+      budgetStopUntil = nextMidnight(Date.now());
+    }
+    // The Badge moves only when its state changes: no layout work while you type.
+    if (
+      state.badge &&
+      watcher.current()?.el === live.adapter.el &&
+      JSON.stringify(badgeStateFor(live.adapter.el)) !== JSON.stringify(state.badge.state)
+    ) {
+      scheduleBadge();
+    }
+    if (session?.live === live) refreshPanelIssues();
+  }
+
   /** A gate may have opened: the tab is visible again, you are back online (TIM-10, NET-05). */
   const resumeLive = () => {
     for (const live of lives.values()) live.resume();
+    scheduleBadge();
   };
   document.addEventListener('visibilitychange', resumeLive, { signal });
   window.addEventListener('online', resumeLive, { signal });
+  window.addEventListener('offline', () => scheduleBadge(), { signal });
+
+  function liveOf(el: Element): LiveField | null {
+    const adapter = adapters.get(el);
+    const live = adapter ? lives.get(adapter) : undefined;
+    return live && !live.destroyed ? live : null;
+  }
+
+  /** What the Badge says for a field (task 3.9). */
+  function badgeStateFor(el: Element): BadgeState {
+    const adapter = adapters.get(el);
+    const live = liveOf(el);
+    return badgeState({
+      live: config.live?.on === true && adapter?.liveCheck().on === true,
+      status: live?.status() ?? null,
+      issues: live?.issues() ?? [],
+      gate: liveGate(),
+      keyState: config.keyState,
+    });
+  }
+
+  /** The suggestions listed in the panel, with Fix all (task 3.9). */
+  function panelIssues(live: LiveField): PanelIssues {
+    live.sync();
+    const issues = live.issues();
+    const targets = fixAllTargets(issues);
+    return {
+      state: badgeStateFor(live.adapter.el),
+      issues: issues.map((issue) => ({
+        id: issue.id,
+        original: issue.original,
+        fix: issue.replacements[0] ?? '',
+        explanation: issue.explanation,
+        category: issue.category,
+        kind: kindOf(issue.category),
+      })),
+      fixable: targets.length,
+      fixAll: () => void runFixAll(live, targets),
+      open: (id) => {
+        closePanel(true);
+        if (!cards.show(live, id)) toast(CARD_MESSAGES.stale, true);
+      },
+    };
+  }
+
+  function refreshPanelIssues(): void {
+    const panel = state.panel;
+    if (!panel || !session?.live) return;
+    set({ panel: { ...panel, issues: panelIssues(session.live) } });
+  }
+
+  /** TIM-08: from the last to the first, each verified; "Applied 5 of 6". */
+  async function runFixAll(live: LiveField, targets: Parameters<typeof fixAll>[1]): Promise<void> {
+    closePanel(true);
+    const result = await fixAll(live, targets);
+    toast(fixAllMessage(result), result.applied === result.total);
+    diag('fix-all', { count: result.applied, ok: result.applied === result.total });
+  }
 
   // ---------------------------------------------------------------------------
   // Cards (task 3.8)
@@ -409,7 +501,8 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   }
 
   function badgeAllowed(): boolean {
-    return config.siteEnabled && config.showBadge && !config.paused && !state.panel;
+    // Paused, the Badge stays and says so (task 3.9).
+    return config.siteEnabled && config.showBadge && !state.panel;
   }
 
   /** Reads layout in one animation frame, then writes once (CLAUDE.md performance rule). */
@@ -431,13 +524,15 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       );
       const live = adapters.get(field.el)?.liveCheck();
       const note = live?.on === false && live.reason === 'too-long' ? TOO_LONG_NOTE : undefined;
+      const badge = badgeStateFor(field.el);
       const next = spot
-        ? { x: Math.round(spot.x), y: Math.round(spot.y), ...(note ? { note } : {}) }
+        ? { x: Math.round(spot.x), y: Math.round(spot.y), state: badge, ...(note ? { note } : {}) }
         : null;
       if (
         next?.x !== state.badge?.x ||
         next?.y !== state.badge?.y ||
-        next?.note !== state.badge?.note
+        next?.note !== state.badge?.note ||
+        JSON.stringify(next?.state) !== JSON.stringify(state.badge?.state)
       ) {
         set({ badge: next });
       }
@@ -545,11 +640,13 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       toast,
       diag,
     });
+    const live = field ? liveOf(field.el) : null;
     session = {
       scope,
       restore: restorerFor(field?.el ?? null),
       observer: watchField(field),
       applier,
+      live,
     };
     panelKey += 1;
     set({
@@ -560,6 +657,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         actions: actionsFor(applier),
         connect: connectRewrite,
         variant: 'page',
+        ...(live ? { issues: panelIssues(live) } : {}),
         style: {
           left: `${place.left}px`,
           ...(place.top !== undefined ? { top: `${place.top}px` } : {}),

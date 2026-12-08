@@ -62,6 +62,8 @@ export interface HideHandle {
 export interface Cards {
   /** The `next-issue` command. False when this field has nothing to show. */
   next(): boolean;
+  /** Open a focused card on one issue (the panel's list). False when it is gone. */
+  show(live: LiveField, id: string): boolean;
   /** Called by the overlay after each frame. */
   drawn(drawn: readonly Drawn[]): void;
   close(): void;
@@ -372,25 +374,39 @@ export function createCards(options: CardsOptions): Cards {
     }
     const after =
       open?.live === live ? open.issue.start + 1 : (live.adapter.getSelection()?.end ?? 0);
-    const target = issues.find((issue) => issue.start >= after) ?? first;
+    focusOn(live, issues.find((issue) => issue.start >= after) ?? first);
+    return true;
+  }
+
+  /** A focused card on `target`, scrolled into view first if needed. */
+  function focusOn(live: LiveField, target: PlacedIssue): void {
     const drawn = options
       .overlay()
       ?.drawn()
       .find((d) => d.live === live && d.issue.id === target.id);
     if (drawn) {
       openCard(drawn, true);
-      return true;
+      return;
     }
     // Off screen: scroll to it, then open its card when it is drawn.
     if (open) close(false);
     pending = { live, id: target.id, frames: 0 };
     reveal(live.adapter, target.start, target.end, win);
     options.overlay()?.schedule();
+  }
+
+  function show(live: LiveField, id: string): boolean {
+    if (live.destroyed) return false;
+    live.sync();
+    const target = live.issues().find((issue) => issue.id === id);
+    if (!target) return false;
+    focusOn(live, target);
     return true;
   }
 
   return {
     next,
+    show,
     drawn: onDrawn,
     close: () => close(false),
     current: () => (open ? { id: idOf(open.live, open.issue), focused: open.focused } : null),
