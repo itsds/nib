@@ -65,6 +65,63 @@ export function separatorFor(field: HTMLElement): string {
   return field instanceof HTMLInputElement ? ' ' : '\n\n';
 }
 
+export interface ApplyOptions {
+  /**
+   * Strategies for an edit inside one line, best first: the editor's quirk
+   * (task 2.11). Without it the default chain is used.
+   */
+  strategies?: readonly Strategy[];
+  /**
+   * A stricter read-back: the adapter's model text, compared exactly,
+   * spaces included (APL-06, APL-07). An edit lands only when `read()`
+   * gives `expected`, and the field is back only when it gives what it gave
+   * before the edit (APL-10).
+   */
+  exact?: { read: () => string; expected: string };
+}
+
+type EditableStrategy = Exclude<Strategy, 'setter'>;
+
+const LINE_CHAIN: readonly EditableStrategy[] = ['insert-text', 'beforeinput', 'paste'];
+/** Rich editors build paragraphs right from a paste (APL-08). */
+const PARAGRAPH_CHAIN: readonly EditableStrategy[] = ['paste', 'insert-text', 'beforeinput'];
+/** Typed, these can open a site's autocomplete (mentions, emoji, tags); pasted or replaced, they don't (APL-11). */
+const AUTOCOMPLETE_TRIGGER = /[@:#]/;
+
+/** The element a range boundary is in. */
+function boundaryElement(node: Node): Element | null {
+  return node instanceof Element ? node : node.parentElement;
+}
+
+/**
+ * True when a range starts and ends in different elements: across bold, a
+ * link or a paragraph end (APL-04).
+ */
+export function crossesFormatting(range: Range): boolean {
+  if (range.collapsed) return false;
+  return boundaryElement(range.startContainer) !== boundaryElement(range.endContainer);
+}
+
+/**
+ * The order to try contenteditable strategies in, for this text over this
+ * range. Several paragraphs go in as a paste (APL-08). One line follows the
+ * editor's own order. Typing goes last when the text could open a site's
+ * autocomplete (APL-11) or the range still crosses formatting after the
+ * minimal edit (APL-04): a paste or a replacement event isn't typing, and
+ * editors merge either into one run.
+ */
+export function chainFor(text: string, range: Range, options: ApplyOptions = {}): Strategy[] {
+  if (text.trim().includes('\n')) return [...PARAGRAPH_CHAIN];
+  const chain = (options.strategies ?? LINE_CHAIN).filter(
+    (strategy): strategy is EditableStrategy => strategy !== 'setter',
+  );
+  if (AUTOCOMPLETE_TRIGGER.test(text) || crossesFormatting(range)) {
+    const typed = chain.filter((strategy) => strategy === 'insert-text');
+    return [...chain.filter((strategy) => strategy !== 'insert-text'), ...typed];
+  }
+  return chain;
+}
+
 // ---------------------------------------------------------------------------
 // Anchors: where a span is, as counts of visible characters before and after it
 // ---------------------------------------------------------------------------
@@ -157,6 +214,39 @@ function settle(): Promise<void> {
   });
 }
 
+/**
+ * Run an edit, then wait until the editor has caught up and stopped changing
+ * the field. Some editors act on an event late, in a timer, without
+ * cancelling it (TinyMCE handles a paste that way), so whether an attempt
+ * did anything is read from the field afterwards, never from the event.
+ * Watching starts before the edit, so a change made at once counts.
+ */
+async function editAndSettle(host: HTMLElement, edit: () => void): Promise<void> {
+  let changed = false;
+  const observer = new MutationObserver(() => {
+    changed = true;
+  });
+  observer.observe(host, { subtree: true, childList: true, characterData: true });
+  try {
+    edit();
+    let active = false;
+    let quiet = 0;
+    // An editor that changed something gets two quiet frames to finish; at most about half a second.
+    for (let i = 0; i < 30; i += 1) {
+      await settle();
+      if (changed) {
+        changed = false;
+        active = true;
+        quiet = 0;
+      } else if ((quiet += 1) >= (active ? 2 : 1)) {
+        break;
+      }
+    }
+  } finally {
+    observer.disconnect();
+  }
+}
+
 function setNativeValue(el: TextControl, value: string): void {
   // The prototype's setter, so React's value tracker sees a change and fires onChange.
   const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
@@ -181,8 +271,8 @@ function execute(doc: Document, command: 'insertText' | 'undo', value?: string):
   }
 }
 
-/** A synthetic paste of plain text. True when the editor handled it (cancelled the event). */
-function pasteText(target: HTMLElement, text: string): boolean {
+/** A synthetic paste of plain text. The browser does nothing with it; an editor may. */
+function pasteText(target: HTMLElement, text: string): void {
   const data = new DataTransfer();
   data.setData('text/plain', text);
   const event = new ClipboardEvent('paste', {
@@ -191,15 +281,15 @@ function pasteText(target: HTMLElement, text: string): boolean {
     cancelable: true,
     composed: true,
   });
-  return !target.dispatchEvent(event);
+  target.dispatchEvent(event);
 }
 
 /**
  * A synthetic `beforeinput` of type `insertReplacementText`, as spell-check
  * replacements send. Editors that model their own document (Lexical, Slate,
- * Draft) handle it and cancel it; the browser itself does nothing with it.
+ * Draft) handle it; the browser itself does nothing with it.
  */
-function replaceText(target: HTMLElement, range: Range, text: string): boolean {
+function replaceText(target: HTMLElement, range: Range, text: string): void {
   const data = new DataTransfer();
   data.setData('text/plain', text);
   const init: InputEventInit = {
@@ -211,7 +301,7 @@ function replaceText(target: HTMLElement, range: Range, text: string): boolean {
     composed: true,
   };
   if (typeof StaticRange === 'function') init.targetRanges = [new StaticRange(range)];
-  return !target.dispatchEvent(new InputEvent('beforeinput', init));
+  target.dispatchEvent(new InputEvent('beforeinput', init));
 }
 
 /**
@@ -231,22 +321,43 @@ async function undoStep(field: HTMLElement): Promise<void> {
 }
 
 /**
- * Put the field back to `target` after an edit that read back wrong. True
- * when it is exactly that again (APL-10).
+ * Put the field back after an edit that read back wrong: `back` says when it
+ * is exactly as it was, and `value` is what a text control held (APL-10).
  */
-async function restore(field: HTMLElement, target: string, strategy: Strategy): Promise<boolean> {
-  if (currentText(field) === target) return true;
+async function restore(
+  field: HTMLElement,
+  back: () => boolean,
+  strategy: Strategy,
+  value: string,
+): Promise<boolean> {
+  if (back()) return true;
   if (strategy !== 'setter') {
     await undoStep(field);
-    if (currentText(field) === target) return true;
+    if (back()) return true;
   }
   // A text control's value is ours to set back.
   if (isTextControl(field)) {
-    setNativeValue(field, target);
+    setNativeValue(field, value);
     await settle();
-    return field.value === target;
+    return back();
   }
   return false;
+}
+
+/**
+ * "The field is exactly as it was" and "the edit landed exactly", in the
+ * field's compare form, and in the caller's exact form when it gives one.
+ */
+function fieldChecks(field: HTMLElement, options: ApplyOptions) {
+  const before = currentText(field);
+  const { exact } = options;
+  const exactBefore = exact?.read();
+  return {
+    before,
+    back: () => currentText(field) === before && (!exact || exact.read() === exactBefore),
+    landed: (expected: string) =>
+      currentText(field) === expected && (!exact || exact.read() === exact.expected),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -259,8 +370,9 @@ async function applyToTextControl(
   end: number,
   raw: string,
   how: ApplyHow,
+  options: ApplyOptions,
 ): Promise<ApplyResult> {
-  const before = el.value;
+  const { before, back, landed } = fieldChecks(el, options);
   const body = prepareText(el, raw);
   const text = how === 'insert' ? `${separatorFor(el)}${body}` : body;
   const from = how === 'insert' ? end : start;
@@ -278,7 +390,7 @@ async function applyToTextControl(
       setNativeValue(el, expected);
     }
     await settle();
-    if (el.value === expected) {
+    if (landed(expected)) {
       el.setSelectionRange(caret, caret);
       return {
         status: 'applied',
@@ -286,9 +398,9 @@ async function applyToTextControl(
         rollbacks,
       };
     }
-    if (el.value === before) continue;
+    if (back()) continue;
     rollbacks += 1;
-    if (!(await restore(el, before, strategy))) return { status: 'failed', rollbacks };
+    if (!(await restore(el, back, strategy, before))) return { status: 'failed', rollbacks };
   }
   return { status: 'unsupported', rollbacks };
 }
@@ -297,27 +409,32 @@ async function applyToTextControl(
 // Contenteditable (APL-03, APL-08)
 // ---------------------------------------------------------------------------
 
+function collapsedAfter(range: Range): Range {
+  const after = range.cloneRange();
+  after.collapse(false);
+  return after;
+}
+
 async function applyToEditable(
   host: HTMLElement,
   locate: () => Range | null,
   raw: string,
   how: ApplyHow,
+  options: ApplyOptions,
 ): Promise<ApplyResult> {
   const body = prepareText(host, raw);
   const text = how === 'insert' ? `${separatorFor(host)}${body}` : body;
-  // Rich editors build paragraphs right from a paste; one line goes in as typing (APL-08).
-  const chain: Strategy[] = body.trim().includes('\n')
-    ? ['paste', 'insert-text', 'beforeinput']
-    : ['insert-text', 'beforeinput', 'paste'];
-  const before = currentText(host);
+  const first = locate();
+  if (!first) return { status: 'unsupported', rollbacks: 0 };
+  const chain = chainFor(body, how === 'insert' ? collapsedAfter(first) : first, options);
+  const { before, back, landed } = fieldChecks(host, options);
   let rollbacks = 0;
 
   for (const strategy of chain) {
     // Found afresh each time: an undone attempt may have rebuilt the editor's DOM.
     const found = locate();
     if (!found) break;
-    const range = found.cloneRange();
-    if (how === 'insert') range.collapse(false);
+    const range = how === 'insert' ? collapsedAfter(found) : found.cloneRange();
     const { prefix, suffix } = textAround(host, range);
     const expected = compact(prefix + text + suffix);
 
@@ -325,21 +442,18 @@ async function applyToEditable(
     selectRange(range);
     // Editors like ProseMirror read the selection on `selectionchange`.
     await settle();
-    const handled =
-      strategy === 'paste'
-        ? pasteText(host, text)
-        : strategy === 'beforeinput'
-          ? replaceText(host, range, text)
-          : execute(host.ownerDocument, 'insertText', text);
-    if (!handled) continue;
-    await settle();
-    const after = currentText(host);
-    if (after === expected) {
+    await editAndSettle(host, () => {
+      if (strategy === 'paste') pasteText(host, text);
+      else if (strategy === 'beforeinput') replaceText(host, range, text);
+      else execute(host.ownerDocument, 'insertText', text);
+    });
+    if (landed(expected)) {
+      const after = currentText(host);
       return { status: 'applied', edit: { field: host, strategy, text, before, after }, rollbacks };
     }
-    if (after === before) continue;
+    if (back()) continue;
     rollbacks += 1;
-    if (!(await restore(host, before, strategy))) return { status: 'failed', rollbacks };
+    if (!(await restore(host, back, strategy, before))) return { status: 'failed', rollbacks };
   }
   return { status: 'unsupported', rollbacks };
 }
@@ -350,19 +464,20 @@ async function applyToEditable(
 
 /**
  * Replace the target with `text`, or insert `text` below it. `locate` finds
- * a contenteditable target again before each attempt; it returns null when
- * it can't.
+ * a contenteditable target again before each attempt (APL-13); it returns
+ * null when it can't.
  */
 export async function applyRewrite(
   target: ApplyTarget,
   text: string,
   how: ApplyHow,
   locate: () => Range | null = () => (target.kind === 'range' ? target.range : null),
+  options: ApplyOptions = {},
 ): Promise<ApplyResult> {
   if (target.kind === 'text') {
-    return applyToTextControl(target.el, target.start, target.end, text, how);
+    return applyToTextControl(target.el, target.start, target.end, text, how, options);
   }
-  return applyToEditable(target.host, locate, text, how);
+  return applyToEditable(target.host, locate, text, how, options);
 }
 
 /**
@@ -388,7 +503,9 @@ export async function undoEdits(
     }
     const after = currentText(field);
     if (after !== edit.before && after !== original) {
-      return isTextControl(field) ? restore(field, edit.before, 'setter') : false;
+      return isTextControl(field)
+        ? restore(field, () => field.value === edit.before, 'setter', edit.before)
+        : false;
     }
   }
   return currentText(field) === original;

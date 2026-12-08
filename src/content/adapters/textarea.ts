@@ -1,5 +1,5 @@
 import { normalizeText } from '../../core/normalize';
-import { type ApplyResult, applyRewrite } from '../apply';
+import { type ApplyOptions, type ApplyResult, applyRewrite } from '../apply';
 import { type Mirror, type TextControl, createMirror } from '../textmodel/mirror';
 import { type AdapterOptions, BaseAdapter, type Span, type TextSnapshot } from './adapter';
 
@@ -50,11 +50,14 @@ export class TextareaAdapter extends BaseAdapter {
     domStart: number,
     domEnd: number,
     text: string,
+    options: ApplyOptions,
   ): Promise<ApplyResult> {
     return applyRewrite(
       { kind: 'text', el: this.control, start: domStart, end: domEnd },
       text,
       'replace',
+      undefined,
+      options,
     );
   }
 

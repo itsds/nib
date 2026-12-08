@@ -1,5 +1,6 @@
+import { type AnchorQuery, anchor } from '../core/anchor';
 import { paragraphs } from '../core/segment';
-import type { Adapter } from './adapters/adapter';
+import type { Adapter, ReplaceResult } from './adapters/adapter';
 
 /**
  * E2E builds only (`wxt build --mode e2e`), like src/background/test-hook.ts.
@@ -28,6 +29,11 @@ export interface AdapterText {
   text: string;
   paragraphs: string[];
   liveCheck: ReturnType<Adapter['liveCheck']>;
+}
+
+/** `applied:<strategy>`, or the status. */
+function outcome(result: ReplaceResult): string {
+  return result.status === 'applied' ? `applied:${result.edit.strategy}` : result.status;
 }
 
 export function installContentTestHook(): (adapter: Adapter) => void {
@@ -79,7 +85,21 @@ export function installContentTestHook(): (adapter: Adapter) => void {
         text,
         expect === undefined ? {} : { expect },
       );
-      return result.status === 'applied' ? `applied:${result.edit.strategy}` : result.status;
+      return outcome(result);
+    },
+    /**
+     * A suggestion's whole round trip (task 2.11): read the field, anchor
+     * `original` with its context, then replace it through the adapter,
+     * which makes the minimal edit and verifies it.
+     */
+    async fix(index: number, query: AnchorQuery, replacement: string): Promise<string> {
+      const adapter = at(index);
+      const { text } = adapter.getText();
+      const found = anchor(text, query);
+      if (!found.ok) return `anchor:${found.reason}`;
+      const { start, end } = found.match;
+      const expect = text.slice(start, end);
+      return outcome(await adapter.replace(start, end, replacement, { expect }));
     },
   };
   Object.assign(globalThis, { nibTestContent: api });

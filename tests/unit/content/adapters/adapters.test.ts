@@ -5,7 +5,14 @@ import { ContentEditableAdapter } from '../../../../src/content/adapters/content
 import { TextareaAdapter } from '../../../../src/content/adapters/textarea';
 import { OBJECT_CHAR } from '../../../../src/core/normalize';
 import { MAX_FIELD_CHARS_LIVE } from '../../../../src/shared/constants';
-import { editable, nativeEditable, nativeTextarea, textarea } from '../../../helpers/fake-editing';
+import {
+  calls,
+  editable,
+  editing,
+  nativeEditable,
+  nativeTextarea,
+  textarea,
+} from '../../../helpers/fake-editing';
 
 /**
  * Adapters with a fake editing engine (happy-dom has no layout and no
@@ -250,5 +257,139 @@ describe('ContentEditableAdapter', () => {
     host.append('more');
     await tick();
     expect(changes).toEqual([]);
+  });
+});
+
+describe('Applier v2 through an adapter (task 2.11)', () => {
+  /** Records what each insertText puts in. */
+  function typed(): string[] {
+    const values: string[] = [];
+    const real = editing.command;
+    editing.command = (name, value) => {
+      if (name === 'insertText' && value !== undefined) values.push(value);
+      return real(name, value);
+    };
+    return values;
+  }
+
+  it('APL-04, APL-07: only the characters that change are edited; the rest stays as typed', async () => {
+    const el = textarea('I ate a apple today. She said hi.');
+    nativeTextarea(el);
+    const values = typed();
+    const adapter = new TextareaAdapter(el, options);
+    const result = await adapter.replace(0, 20, 'I ate an apple today.');
+    expect(result.status).toBe('applied');
+    expect(values).toEqual(['n']);
+    expect(el.value).toBe('I ate an apple today. She said hi.');
+    // Punctuation and capital fixes keep the spaces around them exactly.
+    await adapter.replace(22, 34, 'She said hi!');
+    await adapter.replace(20, 25, '. she');
+    expect(values).toEqual(['n', '!', 's']);
+    expect(el.value).toBe('I ate an apple today. she said hi!');
+  });
+
+  it('APL-04: a fix inside bold keeps the bold, across a contenteditable', async () => {
+    const host = editable('<p>I ate <b>a apple</b> today</p>');
+    nativeEditable(host);
+    const values = typed();
+    const adapter = new ContentEditableAdapter(host, options);
+    expect((await adapter.replace(0, 19, 'I ate an apple today')).status).toBe('applied');
+    expect(values).toEqual(['n']);
+    expect(host.querySelector('b')?.textContent).toBe('an apple');
+    // A span outside the text is stale.
+    expect(await adapter.replace(0, 21, 'x')).toEqual({ status: 'stale' });
+    expect(await adapter.replace(3, 2, 'x')).toEqual({ status: 'stale' });
+  });
+
+  it('APL-06: deleting a repeated word takes one space with it, never leaving two', async () => {
+    const el = textarea('and the the cat');
+    nativeTextarea(el);
+    const adapter = new TextareaAdapter(el, options);
+    expect((await adapter.replace(4, 11, 'the', { expect: 'the the' })).status).toBe('applied');
+    expect(el.value).toBe('and the cat');
+    const host = editable('<p>and <i>the the</i> cat</p>');
+    nativeEditable(host);
+    const rich = new ContentEditableAdapter(host, options);
+    expect((await rich.replace(4, 11, 'the')).status).toBe('applied');
+    expect(rich.getText().text).toBe('and the cat');
+  });
+
+  it('APL-06: with tidySpaces off, the span is replaced as asked', async () => {
+    const el = textarea('and the the cat');
+    nativeTextarea(el);
+    const adapter = new TextareaAdapter(el, options);
+    await adapter.replace(4, 11, '', { tidySpaces: false });
+    expect(el.value).toBe('and  cat');
+  });
+
+  it('APL-05: an edit that would change or remove a mention chip is refused; nothing changes', async () => {
+    const host = editable('<p>ping <span contenteditable="false">@sam</span> about teh plan</p>');
+    nativeEditable(host);
+    const adapter = new ContentEditableAdapter(host, options);
+    const text = adapter.getText().text;
+    expect(text).toBe(`ping ${OBJECT_CHAR} about teh plan`);
+    expect(await adapter.replace(0, 12, 'ping about')).toEqual({ status: 'island' });
+    expect(calls).toEqual([]);
+    expect(host.querySelector('span')?.textContent).toBe('@sam');
+    // A fix next to it is fine, and the chip stays.
+    const at = text.indexOf('teh');
+    expect((await adapter.replace(at, at + 3, 'the')).status).toBe('applied');
+    expect(adapter.getText().text).toBe(`ping ${OBJECT_CHAR} about the plan`);
+    expect(host.querySelector('span')?.textContent).toBe('@sam');
+  });
+
+  it('a replacement that says what the span already says changes nothing', async () => {
+    const el = textarea('fine');
+    const adapter = new TextareaAdapter(el, options);
+    expect(await adapter.replace(0, 4, 'fine')).toEqual({ status: 'unchanged' });
+    expect(calls).toEqual([]);
+  });
+
+  it("the editor's quirk decides the strategy order", async () => {
+    const host = editable('<p>teh cat</p>');
+    nativeEditable(host);
+    host.addEventListener('beforeinput', (event) => {
+      if (event.inputType !== 'insertReplacementText') return;
+      event.preventDefault();
+      // happy-dom has no getTargetRanges(); the Applier selected the same range.
+      const range = document.getSelection()?.getRangeAt(0);
+      range?.deleteContents();
+      range?.insertNode(document.createTextNode(event.dataTransfer?.getData('text/plain') ?? ''));
+    });
+    const quirk = {
+      name: 'slate-like',
+      matches: () => true,
+      strategies: ['beforeinput', 'paste', 'insert-text'] as const,
+    };
+    const adapter = new ContentEditableAdapter(host, { ...options, quirk });
+    const result = await adapter.replace(0, 3, 'the');
+    expect(result.status === 'applied' && result.edit.strategy).toBe('beforeinput');
+    expect(calls).toEqual([]);
+    expect(host.textContent).toBe('the cat');
+  });
+
+  it('APL-10: an edit that only changes spaces, and reads back wrong, is undone too', async () => {
+    // Deleting the no-break space leaves a trailing space the browser collapses:
+    // the text can't come out as expected, and the whitespace-blind check can't see it.
+    const host = editable('<p>a \u00a0</p>');
+    nativeEditable(host);
+    const adapter = new ContentEditableAdapter(host, options);
+    expect(adapter.getText().text).toBe('a  ');
+    const result = await adapter.replace(2, 3, '');
+    expect(result).toEqual({ status: 'unsupported', rollbacks: 1 });
+    expect(host.textContent).toBe('a \u00a0');
+  });
+
+  it('APL-10: an edit that reads back with a stray space in the model text is undone', async () => {
+    const el = textarea('teh cat');
+    // A field that adds a space to whatever is typed, and also to what the setter puts in.
+    nativeTextarea(el, (text) => `${text} `);
+    el.addEventListener('input', () => {
+      if (el.value === 'the cat') el.value = 'the  cat';
+    });
+    const adapter = new TextareaAdapter(el, options);
+    const result = await adapter.replace(0, 3, 'the');
+    expect(result.status === 'applied').toBe(false);
+    expect(el.value).toBe('teh cat');
   });
 });

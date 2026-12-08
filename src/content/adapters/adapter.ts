@@ -1,6 +1,7 @@
 import type { OffsetMap } from '../../core/indexmap';
+import { applyEdit, minimalEdit } from '../../core/minimal-edit';
 import { MAX_FIELD_CHARS_LIVE } from '../../shared/constants';
-import { type ApplyResult } from '../apply';
+import type { ApplyOptions, ApplyResult } from '../apply';
 import { deepActiveElement } from '../fields/detect';
 import { type FieldKind, type IneligibleReason, eligibility } from '../fields/eligibility';
 import type { Quirk } from './quirks';
@@ -47,16 +48,22 @@ export interface Change {
 
 export type ReplaceResult =
   | ApplyResult
-  /** The text at the span is no longer what the caller expected. Nothing changed. */
+  /** The text at the span is no longer what the caller expected, or the span is outside it. Nothing changed. */
   | { status: 'stale' }
   /** The field became read-only, disabled or hidden (APL-12). Nothing changed. */
   | { status: 'blocked'; reason: IneligibleReason }
   /** The field left the page or the adapter was destroyed (FLD-13). */
-  | { status: 'gone' };
+  | { status: 'gone' }
+  /** The replacement says what the span already says. Nothing changed. */
+  | { status: 'unchanged' }
+  /** The edit would change or remove an opaque island, a mention chip (APL-05). Nothing changed. */
+  | { status: 'island' };
 
 export interface ReplaceOptions {
   /** The model text the span must still hold. */
   expect?: string;
+  /** Take one adjacent space with a deleted word (APL-06). Default true. */
+  tidySpaces?: boolean;
 }
 
 export interface Adapter {
@@ -71,7 +78,11 @@ export interface Adapter {
   getSelection(): Span | null;
   /** Client rects of a span, one or more per line. Reads layout. */
   rangeRects(start: number, end: number): DOMRect[];
-  /** Replace a span with `text` through the Applier, verified by reading it back. */
+  /**
+   * Replace a span with `text` through the Applier. Only the smallest part
+   * that changes is edited (APL-04, APL-07), and the field's model text must
+   * read back exactly as expected (APL-10).
+   */
   replace(
     start: number,
     end: number,
@@ -165,6 +176,7 @@ export abstract class BaseAdapter implements Adapter {
     domStart: number,
     domEnd: number,
     text: string,
+    options: ApplyOptions,
   ): Promise<ApplyResult>;
   /** Observers the subclass holds. */
   protected abstract ownWatching(): number;
@@ -208,11 +220,24 @@ export abstract class BaseAdapter implements Adapter {
       return { status: 'blocked', reason: verdict.reason };
     }
     const snapshot = this.getText();
-    if (options.expect !== undefined && snapshot.text.slice(start, end) !== options.expect) {
+    const outside = start < 0 || end < start || end > snapshot.text.length;
+    if (
+      outside ||
+      (options.expect !== undefined && snapshot.text.slice(start, end) !== options.expect)
+    ) {
       return { status: 'stale' };
     }
-    const dom = valueOffsets(snapshot.map, start, end);
-    return this.applyAt(snapshot, dom.start, dom.end, text);
+    // Only what really changes is edited: formatting and spaces around it stay.
+    const minimal = minimalEdit(snapshot.text, start, end, text, {
+      tidySpaces: options.tidySpaces ?? true,
+    });
+    if (!minimal.ok) return { status: minimal.reason };
+    const { edit } = minimal;
+    const expected = applyEdit(snapshot.text, edit);
+    const dom = valueOffsets(snapshot.map, edit.start, edit.end);
+    const apply: ApplyOptions = { exact: { read: () => this.getText().text, expected } };
+    if (this.quirk?.strategies) apply.strategies = this.quirk.strategies;
+    return this.applyAt(snapshot, dom.start, dom.end, edit.text, apply);
   }
 
   liveCheck(): LiveCheck {

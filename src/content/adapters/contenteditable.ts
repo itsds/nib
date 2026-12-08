@@ -1,5 +1,5 @@
 import { normalizeText } from '../../core/normalize';
-import { type ApplyResult, applyRewrite } from '../apply';
+import { type ApplyOptions, type ApplyResult, applyRewrite } from '../apply';
 import { type Extraction, extract } from '../textmodel/extract';
 import { domRange, offsetsFor } from '../textmodel/ranges';
 import { type AdapterOptions, BaseAdapter, type Span, type TextSnapshot } from './adapter';
@@ -83,6 +83,7 @@ export class ContentEditableAdapter extends BaseAdapter {
     domStart: number,
     domEnd: number,
     text: string,
+    options: ApplyOptions,
   ): Promise<ApplyResult> {
     // Found afresh before every attempt (APL-13): an undone attempt may have
     // rebuilt the DOM. If the text itself moved, there's nothing safe to edit.
@@ -92,7 +93,7 @@ export class ContentEditableAdapter extends BaseAdapter {
     };
     const range = locate();
     if (!range) return Promise.resolve({ status: 'unsupported', rollbacks: 0 });
-    return applyRewrite({ kind: 'range', host: this.el, range }, text, 'replace', locate);
+    return applyRewrite({ kind: 'range', host: this.el, range }, text, 'replace', locate, options);
   }
 
   protected ownWatching(): number {

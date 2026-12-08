@@ -426,7 +426,7 @@ Tasks
 - [x] 2.8 Adapter interface: `getText()`, `getSelection()`, `rangeRects()`, `replace()`, `onChange()`, `onLayoutChange()`, `destroy()`. Implement TextareaAdapter and ContentEditableAdapter.
 - [x] 2.9 Quirks modules: Gmail, Outlook, ProseMirror, Lexical, Quill, Draft.js, Slate, TinyMCE (iframe), CKEditor 5.
 - [x] 2.10 Frames and Shadow DOM: `allFrames`, `matchOriginAsFallback`, `composedPath`; graceful skip for closed shadow roots.
-- [ ] 2.11 Applier v2: a strategy chain per adapter with verification on every fixture, plus property tests for "no text loss".
+- [x] 2.11 Applier v2: a strategy chain per adapter with verification on every fixture, plus property tests for "no text loss".
 - [ ] 2.12 Developer debug overlay (dev builds only): highlights the extracted paragraphs and shows the model text next to the field.
 - [ ] 2.13 Detect a second checker (Grammarly) and show a one-time notice.
 

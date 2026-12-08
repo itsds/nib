@@ -113,14 +113,14 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | APL-01 | Text changed since the suggestion was made | Re-anchor; if not found, change nothing and show "Text changed — rechecking" | 1/3 | E |
 | APL-02 | Textarea or input | `execCommand('insertText')` (undo-friendly). Fallback: native value setter plus an `input` event (React-controlled fields). Verify by reading back | 1 | E |
 | APL-03 | Generic contenteditable | Select the range, then `insertText`. Then `beforeinput` with `insertReplacementText`. Then synthetic paste. Last: clipboard plus a "Press Ctrl+V" toast. Verify after each | 1/2 | E |
-| APL-04 | Range crosses formatting (bold, link) | Shrink it to the minimal edit; if it still crosses, use paste; never lose formatting outside the edit | 2 | E |
+| APL-04 | Range crosses formatting (bold, link) | Shrink it to the minimal edit; if it still crosses, use paste (or the editor's replacement event) before typing; never lose formatting outside the edit | 2 | E |
 | APL-05 | Range crosses an opaque island (mention, chip) | Don't offer the suggestion | 2 | U |
 | APL-06 | Deletion (e.g. "the the") | Also remove one adjacent space; never leave double spaces | 2 | U+E |
 | APL-07 | Sentence-start capitals, punctuation spacing | Keep the surrounding whitespace exactly | 2 | U |
 | APL-08 | Multi-paragraph replacement (rewrite) | Paste strategy in rich editors, so paragraphs come out right; `\n` in textareas | 1 | E |
 | APL-09 | After applying | Caret after the change; editor keeps focus; the site's own state (draft save, send button) updates because native events fired | 1 | E+M |
 | APL-10 | Verification fails (read-back isn't what was expected) | Roll back with undo if the text changed; show an error toast; record a diagnostics event; never leave partial text | 1 | E |
-| APL-11 | Replacement contains `@`, `:` or `#`, which can open site autocompletes | Apply with paste; verify no popup is left open | 2 | E+M |
+| APL-11 | Replacement contains `@`, `:` or `#`, which can open site autocompletes | Apply with paste (or the editor's replacement event), never typed while another way works; verify no popup is left open | 2 | E+M |
 | APL-12 | Field became read-only before you clicked Accept | Abort with a message | 2 | E |
 | APL-13 | Editors that rebuild their DOM on every change (Draft.js, Slate) | Resolve ranges right before applying; never cache ranges across ticks | 2 | E |
 
