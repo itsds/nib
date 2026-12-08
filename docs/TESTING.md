@@ -15,6 +15,7 @@
 | `npm run check` | `tsc --noEmit`, ESLint, Prettier check, Vitest unit tests | Before every commit (CI runs it too) |
 | `npm run test` | Vitest in watch mode | While developing |
 | `npm run test:e2e` | Build with `MockEngine`, then Playwright against the fixtures | Before every PR (CI runs it too) |
+| `npm run build:debug` | A developer build with the debug overlay (`wxt build --mode debug`) into `.output/chrome-mv3-debug`; `verify:build` proves the production build has none of it | When checking what Nib reads on a real site |
 | `npm run eval` | Real API calls on the eval dataset; prints metrics and cost | When a prompt, model or effort changes; at the exit of Phase 3 and later phases |
 
 ## 3. Unit tests (Vitest + fast-check)
@@ -26,6 +27,7 @@
 | `core/minimal-edit.ts` | Property: applying the minimal edit equals applying the full replacement |
 | `core/mask.ts` | URLs (with parentheses and trailing punctuation), emails, code fences, inline code, mentions, hashtags, placeholders, paths |
 | `core/segment.ts` | Stable paragraph IDs across edits elsewhere; sentence splitting; grapheme safety |
+| `content/apply.ts` + adapters | Strategy chain per quirk, exact read-back, rollback; property ("no text loss"): for any text, formatting, span and replacement, an edit lands exactly or leaves the field as it was, never partial; an editor that mangles every edit is always put back as you see it |
 | `core/issues.ts` | Validation, dictionary filter, dismissed filter, overlap resolution, caps |
 | `core/facts.ts` | Numbers, dates, money, links, emails and mentions missing or changed |
 | `core/cost.ts` | Token → dollar math, daily and monthly roll-over in local time, cap states |
@@ -53,7 +55,7 @@
 | `tinymce-iframe.html` | Editor inside an iframe |
 | `ckeditor5.html` | CKEditor 5 |
 | `shadow-dom.html` | Editor inside an open shadow root, plus one in a closed root (must be skipped) |
-| `iframe-srcdoc.html` | `about:blank` / `srcdoc` iframe editor |
+| `frames.html` | `about:blank` / `srcdoc` iframe editors, and a frame from another origin |
 | `strict-csp.html` | Strict CSP plus `require-trusted-types-for 'script'` |
 | `gmail-like.html` | Compose window with quote, signature, Smart-Compose-style ghost text, open/close animation, several windows |
 | `layout-torture.html` | Nested scroll containers, CSS transforms, zoom, fixed header covering the field, fullscreen, dark theme, RTL |
@@ -61,7 +63,7 @@
 
 **Core scenarios by phase**
 - Phase 1: hotkey → panel → stream → Replace → Ctrl+Z; Cancel aborts; Scratchpad; `activeTab` on a site that isn't enabled; Badge opens the panel; error states (no key, 401, offline, budget); the popup (opened as a tab with `?tabId=`, which only E2E builds read) and the practice page; Nib's life in Chrome: the idle service worker stopped through `chrome://serviceworker-internals` (EXT-01), Nib reloaded from `chrome://extensions` in developer mode (EXT-02), the browser restarted on the same profile (EXT-03) and site access removed (EXT-04).
-- Phase 2: extract → anchor → apply round trip on every fixture; quote and signature exclusion; mentions are opaque; strict CSP.
+- Phase 2: extract → anchor → apply round trip on every fixture; quote and signature exclusion; mentions are opaque; frames and shadow roots; strict CSP; the debug overlay's boxes sit on the text Nib reads; another checker on the page gets a one-time notice.
 - Phase 3: underlines appear after the pause; accept/undo; fuzz (random typing plus late responses: never a wrong underline); IME composition; send clears; Fix all with stale items; layout accuracy (below); hover card doesn't steal Enter.
 - Phase 4: onboarding; site add/remove with a permission prompt; dictionary updates open tabs live; budget hard stop; import validation.
 
@@ -111,6 +113,8 @@ Each run writes a report to `tests/eval/reports/<date>-<prompt-version>.md`. A P
 ## 6. Manual checklist for real sites
 
 Run on every Tier 1 site: at the end of Phases 1 (rewrite part), 3 (live part) and 5 (everything). Copy the results table into the PR.
+
+At the end of Phase 2, the check is what Nib reads: load the `npm run build:debug` build, turn on **Debug overlay** in the popup, and confirm on each Tier 1 site that the highlighted paragraphs and the panel's text are exactly what you typed, with quotes, signatures and grey suggestions left out.
 
 **General checks (every site)**
 

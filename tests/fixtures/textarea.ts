@@ -15,3 +15,24 @@ if (shout instanceof HTMLTextAreaElement) {
     if (upper !== shout.value) shout.value = upper;
   });
 }
+
+// FLD-21: like a React component whose key changes on every keystroke, this
+// field is replaced by a brand-new element (same id, value and caret) each
+// time you type, and the new one takes focus.
+function remountOnInput(field: HTMLTextAreaElement): void {
+  field.addEventListener('input', () => {
+    const fresh = field.cloneNode(false) as HTMLTextAreaElement;
+    fresh.value = field.value;
+    const caret = field.selectionEnd;
+    field.replaceWith(fresh);
+    fresh.focus();
+    fresh.setSelectionRange(caret, caret);
+    remountOnInput(fresh);
+  });
+}
+const remount = document.getElementById('remount');
+if (remount instanceof HTMLTextAreaElement) remountOnInput(remount);
+
+// FLD-19: more than 50,000 characters.
+const long = document.getElementById('long');
+if (long instanceof HTMLTextAreaElement) long.value = 'A long draft. '.repeat(4_000);

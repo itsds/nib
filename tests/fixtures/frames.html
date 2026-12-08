@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Frames fixture</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./fixture.css" />
+    <style>
+      iframe {
+        display: block;
+        width: 600px;
+        height: 140px;
+        border: 1px dashed #888;
+        margin: 8px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Editors in frames</h1>
+    <h2>srcdoc frame (FLD-10)</h2>
+    <iframe
+      id="srcdoc"
+      title="srcdoc editor"
+      srcdoc="<!doctype html><html><body><div id='frame-editor' contenteditable='true' style='min-height:80px;border:1px solid #888;padding:8px'>i has a apple in a srcdoc frame.</div></body></html>"
+    ></iframe>
+    <h2>about:blank frame built by script (FLD-10)</h2>
+    <iframe id="blank" title="blank editor"></iframe>
+    <h2>Frame from another site (FLD-11)</h2>
+    <iframe
+      id="cross"
+      title="cross-origin editor"
+      src="https://other.nib.test/frame-editor.html"
+    ></iframe>
+    <script type="module" src="./frames.ts"></script>
+  </body>
+</html>

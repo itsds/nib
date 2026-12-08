@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Shadow DOM fixture</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./fixture.css" />
+  </head>
+  <body>
+    <h1>Shadow DOM</h1>
+    <h2>Open shadow root</h2>
+    <div id="open-host"></div>
+    <h2>Closed shadow root (Nib can't see inside, so it must skip it)</h2>
+    <div id="closed-host"></div>
+    <h2>An editable inside another editable</h2>
+    <div id="outer" contenteditable="true">
+      <p>The outer editor has a error.</p>
+      <div id="inner" contenteditable="true">The inner editor has one too.</div>
+    </div>
+    <script type="module" src="./shadow-dom.ts"></script>
+  </body>
+</html>

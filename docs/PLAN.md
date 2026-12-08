@@ -2,7 +2,7 @@
 
 > **Working name:** Nib (the tip of a pen). Rename with one find-and-replace if your repo uses another name.
 > **What it is:** a personal, Grammarly-style writing assistant for the browser, powered by the Claude API.
-> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 done (`v0.1.0`) · next step: Phase 2
+> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 done (`v0.1.0`) · Phase 2 done · next step: Phase 3
 > **Plan date:** 2026-12-07
 
 ## 0. How to read these documents
@@ -416,29 +416,29 @@ Your hands-on check: in Gmail (a new email and a reply) and on claude.ai, use th
 **Goal:** the accurate DOM ↔ text foundation that underlines depend on, proven on every editor type.
 
 Tasks
-- [ ] 2.1 `textmodel/extract.ts`: walk the DOM into text plus an offset map. Blocks and `<br>` become `\n`; `contenteditable=false` islands become U+FFFC; hidden text, ghost text, placeholders, quotes and signatures are skipped (through quirks).
-- [ ] 2.2 `core/normalize.ts` and `core/indexmap.ts`: nbsp, zero-width characters, NFC, curly quotes and dashes, with exact mapping between model text and DOM text.
-- [ ] 2.3 `textmodel/ranges.ts`: offsets ↔ DOM `Range` in both directions; textarea offsets; `textmodel/mirror.ts` for textarea and input measurement.
-- [ ] 2.4 `core/segment.ts`: paragraphs with stable IDs; sentence splitting with `Intl.Segmenter`; grapheme-safe boundaries.
-- [ ] 2.5 `core/mask.ts`: URLs, emails, inline and fenced code, markdown link targets, @mentions, #hashtags, `{placeholders}`, file paths, XML-like tags.
-- [ ] 2.6 `core/anchor.ts`: exact match, then normalised match, then disambiguation by context, otherwise fail safe (drop).
-- [ ] 2.7 `core/minimal-edit.ts`: trim the common prefix and suffix so the smallest span changes.
-- [ ] 2.8 Adapter interface: `getText()`, `getSelection()`, `rangeRects()`, `replace()`, `onChange()`, `onLayoutChange()`, `destroy()`. Implement TextareaAdapter and ContentEditableAdapter.
-- [ ] 2.9 Quirks modules: Gmail, Outlook, ProseMirror, Lexical, Quill, Draft.js, Slate, TinyMCE (iframe), CKEditor 5.
-- [ ] 2.10 Frames and Shadow DOM: `allFrames`, `matchOriginAsFallback`, `composedPath`; graceful skip for closed shadow roots.
-- [ ] 2.11 Applier v2: a strategy chain per adapter with verification on every fixture, plus property tests for "no text loss".
-- [ ] 2.12 Developer debug overlay (dev builds only): highlights the extracted paragraphs and shows the model text next to the field.
-- [ ] 2.13 Detect a second checker (Grammarly) and show a one-time notice.
+- [x] 2.1 `textmodel/extract.ts`: walk the DOM into text plus an offset map. Blocks and `<br>` become `\n`; `contenteditable=false` islands become U+FFFC; hidden text, ghost text, placeholders, quotes and signatures are skipped (through quirks).
+- [x] 2.2 `core/normalize.ts` and `core/indexmap.ts`: nbsp, zero-width characters, NFC, curly quotes and dashes, with exact mapping between model text and DOM text.
+- [x] 2.3 `textmodel/ranges.ts`: offsets ↔ DOM `Range` in both directions; textarea offsets; `textmodel/mirror.ts` for textarea and input measurement.
+- [x] 2.4 `core/segment.ts`: paragraphs with stable IDs; sentence splitting with `Intl.Segmenter`; grapheme-safe boundaries.
+- [x] 2.5 `core/mask.ts`: URLs, emails, inline and fenced code, markdown link targets, @mentions, #hashtags, `{placeholders}`, file paths, XML-like tags.
+- [x] 2.6 `core/anchor.ts`: exact match, then normalised match, then disambiguation by context, otherwise fail safe (drop).
+- [x] 2.7 `core/minimal-edit.ts`: trim the common prefix and suffix so the smallest span changes.
+- [x] 2.8 Adapter interface: `getText()`, `getSelection()`, `rangeRects()`, `replace()`, `onChange()`, `onLayoutChange()`, `destroy()`. Implement TextareaAdapter and ContentEditableAdapter.
+- [x] 2.9 Quirks modules: Gmail, Outlook, ProseMirror, Lexical, Quill, Draft.js, Slate, TinyMCE (iframe), CKEditor 5.
+- [x] 2.10 Frames and Shadow DOM: `allFrames`, `matchOriginAsFallback`, `composedPath`; graceful skip for closed shadow roots.
+- [x] 2.11 Applier v2: a strategy chain per adapter with verification on every fixture, plus property tests for "no text loss".
+- [x] 2.12 Developer debug overlay (dev builds only): highlights the extracted paragraphs and shows the model text next to the field.
+- [x] 2.13 Detect a second checker (Grammarly) and show a one-time notice.
 
-Edge cases: all `TXT-*`, `FLD-09`–`16`, `FLD-19`–`21`, `APL-04`–`07`, `APL-11`–`13`, `PRV-07`.
+Edge cases: all `TXT-*`, `FLD-09`–`16`, `FLD-19`–`22`, `APL-04`–`07`, `APL-11`–`13`, `PRV-07`.
 
 Tests
 - Unit and property tests (fast-check): the index map round-trips for any string; anchoring never returns a span that doesn't equal `original` after normalisation; minimal edit plus apply equals the intended full replacement.
 - E2E: every fixture editor, round trip extract → anchor → apply, including emoji, nbsp, repeated phrases, mentions and RTL text.
 
 Exit criteria
-- [ ] `src/core` has at least 90% line and branch coverage.
-- [ ] Every fixture E2E is green, including the strict-CSP/Trusted-Types fixture.
+- [x] `src/core` has at least 90% line and branch coverage.
+- [x] Every fixture E2E is green, including the strict-CSP/Trusted-Types fixture.
 - [ ] With the debug overlay on, extracted text matches the visible text on every Tier 1 site (quotes and signatures excluded where expected).
 
 Your hands-on check: turn on debug mode and open each Tier 1 site. Confirm that the highlighted text is exactly what you typed.

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Strict CSP and Trusted Types fixture</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./fixture.css" />
+  </head>
+  <body>
+    <h1>Strict CSP and Trusted Types (PRV-07)</h1>
+    <p>
+      Served with a Content Security Policy that allows only this site's own scripts and styles, and
+      requires Trusted Types for every HTML sink, like Gmail and GitHub.
+    </p>
+    <label for="csp-ta">Textarea</label>
+    <textarea id="csp-ta" rows="3" cols="60">i has a apple.</textarea>
+    <p>Rich editor</p>
+    <div id="csp-editor" contenteditable="true">
+      <p>Their going to the <b>park</b> today.</p>
+    </div>
+    <script type="module" src="./strict-csp.ts"></script>
+  </body>
+</html>

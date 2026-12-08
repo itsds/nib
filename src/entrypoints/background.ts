@@ -13,6 +13,7 @@ import { type ScriptingApi, createSiteRegistry } from '../background/sites';
 import { createTestHook } from '../background/test-hook';
 import { log } from '../shared/log';
 import { createSettingsStore } from '../shared/settings';
+import { onDebugOverlayChange, readDebugOverlay } from '../debug/flag';
 import { withAddresses } from '../shared/tab-address';
 
 export default defineBackground(() => {
@@ -53,7 +54,13 @@ export default defineBackground(() => {
         .map((context) => ({ id: context.tabId, url: context.documentUrl }));
       return [...tabs, ...own];
     };
-    Object.assign(globalThis, { nibTest: createTestHook(commands, allTabs) });
+    Object.assign(globalThis, {
+      nibTest: createTestHook(
+        commands,
+        allTabs,
+        browser.scripting as unknown as Parameters<typeof createTestHook>[2],
+      ),
+    });
   }
 
   const engine = createEngine();
@@ -73,6 +80,8 @@ export default defineBackground(() => {
       sites,
       budget,
       openOptions: () => browser.runtime.openOptionsPage(),
+      // Developer builds only (task 2.12): production builds drop the overlay.
+      ...(import.meta.env.MODE !== 'production' ? { debugOverlay: readDebugOverlay } : {}),
     }),
   });
 
@@ -130,6 +139,11 @@ export default defineBackground(() => {
   settings.subscribe(() => {
     void sites.broadcast({ type: 'config.changed' });
   });
+  if (import.meta.env.MODE !== 'production') {
+    onDebugOverlayChange(() => {
+      void sites.broadcast({ type: 'config.changed' });
+    });
+  }
 
   // The hotkey and the context menu open the panel on any page (D-08).
   browser.commands.onCommand.addListener((command, tab) => {

@@ -13,11 +13,33 @@ export interface NibTestHook {
   command(name: string, urlPrefix: string): Promise<OpenResult | null>;
   /** Click "Rewrite with Nib" in `frameId` (0 = top frame) of that tab. */
   menu(urlPrefix: string, frameId?: number): Promise<OpenResult>;
+  /**
+   * Call `op` on the content script's E2E hook (src/content/test-hook.ts) in
+   * every frame of that tab that runs Nib. One entry per frame that answered.
+   */
+  content(urlPrefix: string, op: string, ...args: unknown[]): Promise<FrameResult[]>;
+}
+
+/** One frame's answer: a value, or the error the hook threw there. */
+export interface FrameResult {
+  frameId: number;
+  result?: unknown;
+  error?: string;
+}
+
+/** The part of chrome.scripting the hook uses. */
+export interface HookScripting {
+  executeScript(injection: {
+    target: { tabId: number; allFrames: boolean };
+    func: (op: string, args: unknown[]) => unknown;
+    args: [string, unknown[]];
+  }): Promise<{ frameId: number; result?: unknown }[]>;
 }
 
 export function createTestHook(
   commands: Commands,
   queryTabs: () => Promise<CommandTab[]>,
+  scripting: HookScripting,
 ): NibTestHook {
   async function find(urlPrefix: string): Promise<CommandTab> {
     const tabs = await queryTabs();
@@ -34,5 +56,35 @@ export function createTestHook(
     command: async (name, urlPrefix) => commands.onCommand(name, await find(urlPrefix)),
     menu: async (urlPrefix, frameId = 0) =>
       commands.openPanel(await find(urlPrefix), 'menu', frameId),
+    async content(urlPrefix, op, ...args) {
+      const tab = await find(urlPrefix);
+      if (tab.id === undefined) throw new Error('nibTest: the tab has no id');
+      const results = await scripting.executeScript({
+        target: { tabId: tab.id, allFrames: true },
+        // Runs in Nib's isolated world in each frame, next to the content script.
+        func: async (name, values) => {
+          const hook = (
+            globalThis as { nibTestContent?: Record<string, (...a: unknown[]) => unknown> }
+          ).nibTestContent;
+          const fn = hook?.[name];
+          if (!fn) return null;
+          try {
+            return { value: await fn(...values) };
+          } catch (error) {
+            return { error: String(error) };
+          }
+        },
+        args: [op, args],
+      });
+      return results.flatMap((r) => {
+        const answer = r.result as { value?: unknown; error?: string } | null | undefined;
+        if (!answer) return [];
+        return [
+          answer.error === undefined
+            ? { frameId: r.frameId, result: answer.value }
+            : { frameId: r.frameId, error: answer.error },
+        ];
+      });
+    },
   };
 }

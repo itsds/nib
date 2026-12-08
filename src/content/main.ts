@@ -4,14 +4,20 @@ import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { log } from '../shared/log';
 import { type ResponseOf, pushSchema, sendRequest } from '../shared/messages';
 import { connectRewrite } from '../shared/rewrite-client';
+import type { Adapter } from './adapters/adapter';
+import { createAdapterRegistry } from './adapters/registry';
 import { type ApplySession, createApplySession } from './apply-session';
 import { BADGE_SIZE } from './ui/Badge';
 import { chooseBadgeSpot, fieldHitTest, panelPlacement } from './badge-position';
 import { copyText } from './clipboard';
 import type { Field } from './fields/eligibility';
-import { createFieldWatcher } from './fields/watcher';
+import { deepActiveElement } from './fields/detect';
+import { otherChecker, otherCheckerNotice } from './fields/other-checker';
+import { createFieldWatcher, fieldFor } from './fields/watcher';
 import { type Layer, createLayer } from './layer';
+import { createDebugOverlay } from '../debug/overlay';
 import { type Scope, extractScope } from './scope';
+import { installContentTestHook } from './test-hook';
 import { App, type AppState } from './ui/App';
 import type { PanelActions, PanelSource } from './ui/RewritePanel';
 import css from './ui/styles.css?inline';
@@ -35,7 +41,14 @@ export interface NibContent {
 }
 
 const TOAST_MS = 5_000;
+/** The one-time notice stays longer: it is a few sentences (FLD-20). */
+const NOTICE_MS = 12_000;
+/** When to look for another checker again after the first focus (FLD-20). */
+const OTHER_CHECKER_RECHECK_MS = 1_500;
 const BLUR_GRACE_MS = 150;
+/** The Badge's tooltip for a field too long to check while you type (FLD-19). */
+const TOO_LONG_NOTE =
+  'Live checking is off in this field: it has more than 50,000 characters. Rewriting a selection still works.';
 
 /**
  * The innermost focused frame: it has focus and its active element isn't a
@@ -60,6 +73,8 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     paused: false,
     theme: 'auto',
     keyState: 'unknown',
+    // Until the background says otherwise, no notice.
+    checkerNoticeShown: true,
   };
   let layer: Layer | null = null;
   let state: AppState = { badge: null, panel: null, toast: null };
@@ -72,6 +87,9 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   let panelKey = 0;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let blurTimer: ReturnType<typeof setTimeout> | undefined;
+  let checkerTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The other-checker notice was shown, or its second look is done, in this page. */
+  let checkerLooked = false;
   let badgeFrame = 0;
   let destroyed = false;
 
@@ -95,11 +113,11 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     paint();
   }
 
-  /** "Press Ctrl+V" and Applier errors (task 1.8). */
-  function toast(text: string, ok: boolean): void {
+  /** "Press Ctrl+V", Applier errors (task 1.8) and the one-time notice (FLD-20). */
+  function toast(text: string, ok: boolean, ms = TOAST_MS): void {
     clearTimeout(toastTimer);
     set({ toast: { id: Date.now(), text, ok } });
-    toastTimer = setTimeout(() => set({ toast: null }), TOAST_MS);
+    toastTimer = setTimeout(() => set({ toast: null }), ms);
   }
 
   /** Stop everything: the context was invalidated (EXT-02) or the site was turned off (USR-04). */
@@ -108,8 +126,11 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     closePanel(false);
     destroyed = true;
     life.abort();
+    adapters.destroyAll();
+    debug?.destroy();
     clearTimeout(toastTimer);
     clearTimeout(blurTimer);
+    clearTimeout(checkerTimer);
     cancelAnimationFrame(badgeFrame);
     if (layer) {
       render(null, layer.mount);
@@ -140,7 +161,44 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       return;
     }
     layer?.setTheme(config.theme);
+    if (config.siteEnabled) {
+      if (attachTo(watcher.current())) lookForOtherChecker();
+    } else {
+      adapters.destroyAll();
+      debug?.follow(null);
+    }
+    debug?.setEnabled(config.siteEnabled && config.debugOverlay === true);
     scheduleBadge();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Adapters (task 2.8): one per field you use, on enabled sites only
+  // ---------------------------------------------------------------------------
+
+  const adapters = createAdapterRegistry({
+    mirrorHost: () => ensureLayer().mount,
+    // E2E builds record every adapter for the tests; production builds drop this.
+    ...(import.meta.env.MODE === 'e2e' ? { onCreate: installContentTestHook() } : {}),
+    onRemoved: () => {
+      // FLD-21: the site re-created the editor. Focus may already be in the new one.
+      const next = attachTo(watcher.current() ?? fieldFor(deepActiveElement()));
+      if (!next) debug?.follow(null);
+      scheduleBadge();
+    },
+  });
+
+  // Developer builds only (task 2.12): production builds drop the overlay.
+  const debug =
+    import.meta.env.MODE !== 'production'
+      ? createDebugOverlay({ root: () => ensureLayer().root })
+      : null;
+
+  /** Nothing is read on sites you haven't enabled (PLAN 3.10, rule 4). */
+  function attachTo(field: Field | null): Adapter | null {
+    if (!field || destroyed || !config.siteEnabled) return null;
+    const adapter = adapters.attach(field, field.liveCheck === false ? { liveCheck: false } : {});
+    debug?.follow(adapter);
+    return adapter;
   }
 
   // ---------------------------------------------------------------------------
@@ -149,9 +207,11 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
 
   const watcher = createFieldWatcher({
     signal,
-    onFocus: () => {
+    onFocus: (field) => {
       if (invalid()) return;
       clearTimeout(blurTimer);
+      attachTo(field);
+      lookForOtherChecker();
       scheduleBadge();
     },
     onBlur: () => {
@@ -161,6 +221,33 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       }, BLUR_GRACE_MS);
     },
   });
+
+  // ---------------------------------------------------------------------------
+  // Another checker on the page (FLD-20, task 2.13)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Once, ever: if Grammarly or another checker also works on this page, say
+   * so. DOM only (fields/other-checker.ts). Checkers often mark the page a
+   * moment after you focus a field, so Nib looks once more a little later.
+   */
+  function lookForOtherChecker(): void {
+    if (checkerLooked || checkerTimer || config.checkerNoticeShown || !config.siteEnabled) return;
+    if (noticeOtherChecker()) return;
+    checkerTimer = setTimeout(() => {
+      checkerLooked = true;
+      noticeOtherChecker();
+    }, OTHER_CHECKER_RECHECK_MS);
+  }
+
+  function noticeOtherChecker(): boolean {
+    const found = destroyed || config.checkerNoticeShown ? null : otherChecker();
+    if (!found) return false;
+    checkerLooked = true;
+    toast(otherCheckerNotice(found), true, NOTICE_MS);
+    void sendRequest({ type: 'notice.shown', notice: 'other-checker' }).catch(() => undefined);
+    return true;
+  }
 
   function badgeAllowed(): boolean {
     return config.siteEnabled && config.showBadge && !config.paused && !state.panel;
@@ -183,8 +270,18 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         { width: window.innerWidth, height: window.innerHeight },
         fieldHitTest(document, field.el, layer?.host ?? null),
       );
-      const next = spot ? { x: Math.round(spot.x), y: Math.round(spot.y) } : null;
-      if (next?.x !== state.badge?.x || next?.y !== state.badge?.y) set({ badge: next });
+      const live = adapters.get(field.el)?.liveCheck();
+      const note = live?.on === false && live.reason === 'too-long' ? TOO_LONG_NOTE : undefined;
+      const next = spot
+        ? { x: Math.round(spot.x), y: Math.round(spot.y), ...(note ? { note } : {}) }
+        : null;
+      if (
+        next?.x !== state.badge?.x ||
+        next?.y !== state.badge?.y ||
+        next?.note !== state.badge?.note
+      ) {
+        set({ badge: next });
+      }
     });
   }
 

@@ -4,7 +4,9 @@ import {
   type AppliedEdit,
   anchorOf,
   applyRewrite,
+  chainFor,
   compact,
+  crossesFormatting,
   currentText,
   findSpan,
   prepareText,
@@ -270,6 +272,149 @@ describe('APL-03: contenteditable', () => {
     );
     expect(result.status).toBe('applied');
     expect(compact(host.textContent ?? '')).toBe('minetheirs');
+  });
+});
+
+describe('Applier v2: the strategy chain (task 2.11)', () => {
+  function inside(host: HTMLElement, selector: string, start: number, end: number): Range {
+    const node = host.querySelector(selector)?.firstChild as Text;
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, end);
+    return range;
+  }
+
+  it('APL-04: a range that starts and ends in different elements crosses formatting', () => {
+    const host = editable('<p>I ate <b>a apple</b> today</p>');
+    const bold = host.querySelector('b')?.firstChild as Text;
+    const across = document.createRange();
+    across.setStart(bold, 2);
+    across.setEnd(host.querySelector('p')?.lastChild as Text, 3);
+    expect(crossesFormatting(across)).toBe(true);
+    expect(crossesFormatting(inside(host, 'b', 0, 1))).toBe(false);
+    across.collapse(true);
+    expect(crossesFormatting(across)).toBe(false);
+  });
+
+  it("APL-04, APL-11: one line follows the editor's order, typing last across formatting or for @ : #", () => {
+    const host = editable('<p>I ate <b>a apple</b> today</p>');
+    const plain = inside(host, 'b', 0, 1);
+    expect(chainFor('an', plain)).toEqual(['insert-text', 'beforeinput', 'paste']);
+    const quill = { strategies: ['insert-text', 'paste', 'beforeinput'] as const };
+    expect(chainFor('an', plain, quill)).toEqual(['insert-text', 'paste', 'beforeinput']);
+    for (const text of ['@sam', 'at 5:00', '#launch']) {
+      expect(chainFor(text, plain, quill)).toEqual(['paste', 'beforeinput', 'insert-text']);
+    }
+    // Slate takes a replacement event best: it stays first.
+    const slate = { strategies: ['beforeinput', 'paste', 'insert-text'] as const };
+    expect(chainFor('@sam', plain, slate)).toEqual(['beforeinput', 'paste', 'insert-text']);
+    const across = document.createRange();
+    across.setStart(host.querySelector('b')?.firstChild as Text, 2);
+    across.setEnd(host.querySelector('p')?.lastChild as Text, 3);
+    expect(chainFor('pear to', across)).toEqual(['beforeinput', 'paste', 'insert-text']);
+    // The setter is for text controls only.
+    expect(chainFor('an', plain, { strategies: ['setter', 'insert-text'] })).toEqual([
+      'insert-text',
+    ]);
+  });
+
+  it("APL-08: several paragraphs always go in as a paste first, whatever the editor's order", () => {
+    const host = editable('<p>x</p>');
+    expect(
+      chainFor('One.\n\nTwo.', inside(host, 'p', 0, 1), { strategies: ['beforeinput'] }),
+    ).toEqual(['paste', 'insert-text', 'beforeinput']);
+  });
+
+  it('APL-11: text with @ goes in as a paste when the editor takes one, not typed', async () => {
+    const host = editable('<p>ping sam</p>');
+    nativeEditable(host);
+    host.addEventListener('paste', (event) => {
+      event.preventDefault();
+      const selection = document.getSelection();
+      const range = selection?.getRangeAt(0);
+      range?.deleteContents();
+      range?.insertNode(document.createTextNode(event.clipboardData?.getData('text/plain') ?? ''));
+    });
+    const result = await applyRewrite(
+      { kind: 'range', host, range: inside(host, 'p', 5, 8) },
+      '@sam',
+      'replace',
+    );
+    expect(result.status === 'applied' && result.edit.strategy).toBe('paste');
+    expect(host.textContent).toBe('ping @sam');
+    expect(calls).toEqual([]);
+  });
+
+  it('APL-11: an editor that takes neither a replacement nor a paste still gets the text typed', async () => {
+    const host = editable('<p>ping sam</p>');
+    nativeEditable(host);
+    const result = await applyRewrite(
+      { kind: 'range', host, range: inside(host, 'p', 5, 8) },
+      '@sam',
+      'replace',
+    );
+    expect(result.status === 'applied' && result.edit.strategy).toBe('insert-text');
+    expect(host.textContent).toBe('ping @sam');
+  });
+
+  it('an editor that handles a paste late, without cancelling it, is waited for: nothing goes in twice', async () => {
+    const host = editable('<p>at 5 pm</p>');
+    nativeEditable(host);
+    host.addEventListener('paste', (event) => {
+      const text = event.clipboardData?.getData('text/plain') ?? '';
+      const range = document.getSelection()?.getRangeAt(0).cloneRange();
+      // Like TinyMCE: a paste bin at once, the real insertion in a timer.
+      const bin = document.createElement('div');
+      bin.textContent = '%BIN%';
+      host.append(bin);
+      setTimeout(() => {
+        bin.remove();
+        range?.insertNode(document.createTextNode(text));
+      }, 0);
+    });
+    const result = await applyRewrite(
+      { kind: 'range', host, range: inside(host, 'p', 4, 4) },
+      ':00',
+      'replace',
+    );
+    expect(result.status === 'applied' && result.edit.strategy).toBe('paste');
+    expect(host.textContent).toBe('at 5:00 pm');
+    expect(calls).toEqual([]);
+  });
+
+  it('APL-10: a stricter read-back that fails undoes the edit and tries the next strategy', async () => {
+    const el = textarea('teh cat');
+    nativeTextarea(el);
+    // A reader that disagrees the first time it is asked after the edit.
+    let reads = 0;
+    const read = () => {
+      reads += 1;
+      return reads === 2 ? 'mangled' : el.value;
+    };
+    const result = await applyRewrite(
+      { kind: 'text', el, start: 0, end: 3 },
+      'the',
+      'replace',
+      undefined,
+      { exact: { read, expected: 'the cat' } },
+    );
+    expect(result).toMatchObject({ status: 'applied', rollbacks: 1, edit: { strategy: 'setter' } });
+    expect(el.value).toBe('the cat');
+  });
+
+  it('APL-10: a contenteditable edit that only differs in spaces fails the stricter read-back', async () => {
+    const host = editable('<p>teh cat</p>');
+    // An editor that adds a space: the compact comparison can't see it.
+    nativeEditable(host, (text) => `${text} `);
+    const result = await applyRewrite(
+      { kind: 'range', host, range: inside(host, 'p', 0, 3) },
+      'the',
+      'replace',
+      undefined,
+      { exact: { read: () => host.textContent ?? '', expected: 'the cat' } },
+    );
+    expect(result).toEqual({ status: 'unsupported', rollbacks: 1 });
+    expect(host.textContent).toBe('teh cat');
   });
 });
 

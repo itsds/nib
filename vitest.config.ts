@@ -19,6 +19,8 @@ export default defineConfig({
         'src/**/*.tsx',
         'src/content/main.ts',
         'src/content/layer.ts',
+        'src/content/textmodel/mirror.ts',
+        'src/content/test-hook.ts',
         'src/content/clipboard.ts',
         'src/content/ui/useRewrite.ts',
         'src/shared/rewrite-client.ts',
@@ -29,7 +31,8 @@ export default defineConfig({
         branches: 85,
         functions: 90,
         statements: 90,
-        // Phase 2 adds `'src/core/**': { lines: 90, branches: 90 }` once src/core has code.
+        // PLAN Phase 2 exit criterion: src/core has at least 90% line and branch coverage.
+        'src/core/**': { lines: 90, branches: 90 },
       },
     },
   },

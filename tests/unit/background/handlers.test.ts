@@ -227,7 +227,7 @@ describe('key handlers', () => {
 describe('content and popup handlers', () => {
   const NOW = 1_800_000_000_000;
 
-  function withSites(sites: Partial<SiteRegistry> = {}) {
+  function withSites(sites: Partial<SiteRegistry> = {}, extra: Partial<HandlerDeps> = {}) {
     const mem = memoryStorage();
     const settings = createSettingsStore(mem.area, mem.changes);
     const secrets = createSecretStore(mem.area);
@@ -248,6 +248,7 @@ describe('content and popup handlers', () => {
         return Promise.resolve();
       },
       now: () => NOW,
+      ...extra,
     });
     return { handlers, settings, secrets, enable, disable, opened };
   }
@@ -289,7 +290,24 @@ describe('content and popup handlers', () => {
       paused: false,
       theme: 'auto',
       keyState: 'missing',
+      checkerNoticeShown: false,
     });
+  });
+
+  it('FLD-20: notice.shown records the one-time notice, and content.config reports it', async () => {
+    const { handlers, settings } = withSites();
+    expect(
+      await handlers['notice.shown']?.(
+        { type: 'notice.shown', notice: 'other-checker' },
+        fromPage('https://mail.test/'),
+      ),
+    ).toEqual({ recorded: true });
+    expect((await settings.get()).ui.checkerNoticeShown).toBe(true);
+    const config = await handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://mail.test/'),
+    );
+    expect(config?.checkerNoticeShown).toBe(true);
   });
 
   it('content.config reports an enabled site, pause and key state, and never the key (PRV-03)', async () => {
@@ -306,6 +324,51 @@ describe('content and popup handlers', () => {
     );
     expect(config).toMatchObject({ siteEnabled: true, paused: true, keyState: 'unknown' });
     expect(JSON.stringify(config)).not.toContain('GOODKEY');
+  });
+
+  it('developer builds pass the debug overlay switch on; production builds never send it', async () => {
+    const { handlers } = withSites({}, { debugOverlay: () => Promise.resolve(true) });
+    const config = await handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://news.test/article'),
+    );
+    expect(config?.debugOverlay).toBe(true);
+    const plain = await withSites().handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://news.test/article'),
+    );
+    expect(plain && 'debugOverlay' in plain).toBe(false);
+  });
+
+  it('FLD-10: an about:blank or srcdoc frame counts as the site that made it', async () => {
+    const { handlers, settings } = withSites();
+    await settings.update((s) => ({
+      ...s,
+      sites: { 'https://mail.test': { live: true, formality: 'neutral' } },
+    }));
+    const frame = (url: string, origin: string) => ({
+      ...fromPage(url),
+      sender: { ...fromPage(url).sender, origin },
+    });
+    for (const url of ['about:blank', 'about:srcdoc']) {
+      const config = await handlers['content.config']?.(
+        { type: 'content.config' },
+        frame(url, 'https://mail.test'),
+      );
+      expect(config?.siteEnabled, url).toBe(true);
+    }
+    // A frame's own address wins over the origin it reports.
+    const elsewhere = await handlers['content.config']?.(
+      { type: 'content.config' },
+      frame('https://ads.test/frame', 'https://mail.test'),
+    );
+    expect(elsewhere?.siteEnabled).toBe(false);
+    // An opaque origin (a data: frame) is no site.
+    const opaque = await handlers['content.config']?.(
+      { type: 'content.config' },
+      frame('data:text/html,x', 'null'),
+    );
+    expect(opaque?.siteEnabled).toBe(false);
   });
 
   it("Nib's own pages (the practice page) count as enabled", async () => {

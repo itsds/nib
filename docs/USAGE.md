@@ -101,12 +101,15 @@ Options → **Export settings** saves sites, dictionary, style profile and budge
 | Nothing works after moving the folder | Load unpacked again from the new location |
 | Hotkey does nothing | Another app or extension owns it. Rebind at `chrome://extensions/shortcuts` |
 | "Extension context invalidated" after an update | Reload the tab |
+| A note says Grammarly (or LanguageTool) is also checking the page | Two checkers mark the same mistakes twice. Turn one of them off for that site: Nib's popup → **Disable on this site**, or the other checker's own site setting. The note appears only once; Nib keeps working either way |
+| The Badge's tooltip says live checking is off in this field | The field holds more than 50,000 characters. Select the part you want and press `Ctrl+Shift+Space` to rewrite it |
 | Found a bug | Options → Diagnostics → **Copy** and use the bug template in `docs/TESTING.md` |
 
 ## 11. Privacy
 
 - Nib reads text only on sites you enabled, or when you call it yourself (hotkey, context menu, Scratchpad).
 - It never reads password, payment or one-time-code fields.
+- To tell whether Grammarly or LanguageTool also runs on a page, Nib only looks for the markers they add to the page. It reads none of their data.
 - What's sent to Anthropic: only the paragraphs being checked or rewritten, plus your dictionary and style profile.
 - Nothing you type is saved to disk by Nib. Diagnostics contain timings and error codes only.
 - Your API key is stored in this Chrome profile's extension storage. On a shared computer, set a Console spend limit, and revoke the key in the Console if you lose control of the computer.
