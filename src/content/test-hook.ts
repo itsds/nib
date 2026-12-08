@@ -1,0 +1,85 @@
+import { paragraphs } from '../core/segment';
+import type { Adapter } from './adapters/adapter';
+
+/**
+ * E2E builds only (`wxt build --mode e2e`), like src/background/test-hook.ts.
+ * Puts a small API on the content script's own global (its isolated world,
+ * never the page's), which the background's `nibTest.content()` reaches with
+ * `scripting.executeScript`. Production builds remove it:
+ * scripts/verify-build.mjs checks that no `nibTest` string ships.
+ */
+
+type Rect = { left: number; top: number; right: number; bottom: number };
+
+export interface AdapterInfo {
+  /** Its index in `history()`: every adapter this frame has made. */
+  index: number;
+  kind: Adapter['kind'];
+  /** The field's `id` attribute, for finding it in a test. */
+  id: string;
+  destroyed: boolean;
+  watching: number;
+}
+
+export interface AdapterText {
+  version: number;
+  dom: string;
+  text: string;
+  paragraphs: string[];
+  liveCheck: ReturnType<Adapter['liveCheck']>;
+}
+
+export function installContentTestHook(): (adapter: Adapter) => void {
+  const history: Adapter[] = [];
+  const info = (adapter: Adapter, index: number): AdapterInfo => ({
+    index,
+    kind: adapter.kind,
+    id: adapter.el.id,
+    destroyed: adapter.destroyed,
+    watching: adapter.watching(),
+  });
+  const at = (index: number): Adapter => {
+    const adapter = history[index];
+    if (!adapter) throw new Error(`nibTestContent: no adapter ${index}`);
+    return adapter;
+  };
+  const api = {
+    history: () => history.map(info),
+    /** The newest live adapter for the field with this `id`. */
+    find(id: string): AdapterInfo | null {
+      for (let i = history.length - 1; i >= 0; i -= 1) {
+        const adapter = history[i] as Adapter;
+        if (adapter.el.id === id && !adapter.destroyed) return info(adapter, i);
+      }
+      return null;
+    },
+    text(index: number): AdapterText {
+      const adapter = at(index);
+      const snapshot = adapter.getText();
+      return {
+        version: snapshot.version,
+        dom: snapshot.dom,
+        text: snapshot.text,
+        paragraphs: paragraphs(snapshot.text, snapshot.blockBreaks).map((p) => p.text),
+        liveCheck: adapter.liveCheck(),
+      };
+    },
+    selection: (index: number) => at(index).getSelection(),
+    rects(index: number, start: number, end: number): Rect[] {
+      return at(index)
+        .rangeRects(start, end)
+        .map(({ left, top, right, bottom }) => ({ left, top, right, bottom }));
+    },
+    async replace(index: number, start: number, end: number, text: string, expect?: string) {
+      const result = await at(index).replace(
+        start,
+        end,
+        text,
+        expect === undefined ? {} : { expect },
+      );
+      return result.status === 'applied' ? `applied:${result.edit.strategy}` : result.status;
+    },
+  };
+  Object.assign(globalThis, { nibTestContent: api });
+  return (adapter) => history.push(adapter);
+}

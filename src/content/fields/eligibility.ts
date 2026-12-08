@@ -11,6 +11,8 @@ export type FieldKind = 'textarea' | 'input' | 'contenteditable';
 export interface Field {
   el: HTMLElement;
   kind: FieldKind;
+  /** False for search boxes, which are never checked live (FLD-02). */
+  liveCheck?: boolean;
 }
 
 export type IneligibleReason =

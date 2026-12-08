@@ -4,14 +4,17 @@ import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { log } from '../shared/log';
 import { type ResponseOf, pushSchema, sendRequest } from '../shared/messages';
 import { connectRewrite } from '../shared/rewrite-client';
+import { createAdapterRegistry } from './adapters/registry';
 import { type ApplySession, createApplySession } from './apply-session';
 import { BADGE_SIZE } from './ui/Badge';
 import { chooseBadgeSpot, fieldHitTest, panelPlacement } from './badge-position';
 import { copyText } from './clipboard';
 import type { Field } from './fields/eligibility';
-import { createFieldWatcher } from './fields/watcher';
+import { deepActiveElement } from './fields/detect';
+import { createFieldWatcher, fieldFor } from './fields/watcher';
 import { type Layer, createLayer } from './layer';
 import { type Scope, extractScope } from './scope';
+import { installContentTestHook } from './test-hook';
 import { App, type AppState } from './ui/App';
 import type { PanelActions, PanelSource } from './ui/RewritePanel';
 import css from './ui/styles.css?inline';
@@ -36,6 +39,9 @@ export interface NibContent {
 
 const TOAST_MS = 5_000;
 const BLUR_GRACE_MS = 150;
+/** The Badge's tooltip for a field too long to check while you type (FLD-19). */
+const TOO_LONG_NOTE =
+  'Live checking is off in this field: it has more than 50,000 characters. Rewriting a selection still works.';
 
 /**
  * The innermost focused frame: it has focus and its active element isn't a
@@ -108,6 +114,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     closePanel(false);
     destroyed = true;
     life.abort();
+    adapters.destroyAll();
     clearTimeout(toastTimer);
     clearTimeout(blurTimer);
     cancelAnimationFrame(badgeFrame);
@@ -140,7 +147,30 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       return;
     }
     layer?.setTheme(config.theme);
+    if (config.siteEnabled) attachTo(watcher.current());
+    else adapters.destroyAll();
     scheduleBadge();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Adapters (task 2.8): one per field you use, on enabled sites only
+  // ---------------------------------------------------------------------------
+
+  const adapters = createAdapterRegistry({
+    mirrorHost: () => ensureLayer().mount,
+    // E2E builds record every adapter for the tests; production builds drop this.
+    ...(import.meta.env.MODE === 'e2e' ? { onCreate: installContentTestHook() } : {}),
+    onRemoved: () => {
+      // FLD-21: the site re-created the editor. Focus may already be in the new one.
+      attachTo(watcher.current() ?? fieldFor(deepActiveElement()));
+      scheduleBadge();
+    },
+  });
+
+  /** Nothing is read on sites you haven't enabled (PLAN 3.10, rule 4). */
+  function attachTo(field: Field | null): void {
+    if (!field || destroyed || !config.siteEnabled) return;
+    adapters.attach(field, field.liveCheck === false ? { liveCheck: false } : {});
   }
 
   // ---------------------------------------------------------------------------
@@ -149,9 +179,10 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
 
   const watcher = createFieldWatcher({
     signal,
-    onFocus: () => {
+    onFocus: (field) => {
       if (invalid()) return;
       clearTimeout(blurTimer);
+      attachTo(field);
       scheduleBadge();
     },
     onBlur: () => {
@@ -183,8 +214,18 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         { width: window.innerWidth, height: window.innerHeight },
         fieldHitTest(document, field.el, layer?.host ?? null),
       );
-      const next = spot ? { x: Math.round(spot.x), y: Math.round(spot.y) } : null;
-      if (next?.x !== state.badge?.x || next?.y !== state.badge?.y) set({ badge: next });
+      const live = adapters.get(field.el)?.liveCheck();
+      const note = live?.on === false && live.reason === 'too-long' ? TOO_LONG_NOTE : undefined;
+      const next = spot
+        ? { x: Math.round(spot.x), y: Math.round(spot.y), ...(note ? { note } : {}) }
+        : null;
+      if (
+        next?.x !== state.badge?.x ||
+        next?.y !== state.badge?.y ||
+        next?.note !== state.badge?.note
+      ) {
+        set({ badge: next });
+      }
     });
   }
 

@@ -29,7 +29,7 @@ export function fieldFor(target: EventTarget | null, probe: LayoutProbe = domPro
   const host = editingHost(target);
   if (!host) return null;
   const verdict = eligibility(host, probe);
-  return verdict.ok ? { el: host, kind: verdict.kind } : null;
+  return verdict.ok ? { el: host, kind: verdict.kind, liveCheck: verdict.liveCheck } : null;
 }
 
 export function createFieldWatcher(options: WatcherOptions): FieldWatcher {
@@ -70,11 +70,12 @@ export function createFieldWatcher(options: WatcherOptions): FieldWatcher {
   function alive(field: Field | null): Field | null {
     if (!field?.el.isConnected) return null;
     const verdict = eligibility(field.el, probe);
-    return verdict.ok ? { el: field.el, kind: verdict.kind } : null;
+    return verdict.ok ? { el: field.el, kind: verdict.kind, liveCheck: verdict.liveCheck } : null;
   }
 
   return {
-    current: () => current,
+    // A field that left the page is no longer current (no focusout fires for it).
+    current: () => (current?.el.isConnected ? current : null),
     last: () => (last?.el.isConnected ? last : null),
     resolve() {
       // Nib may be injected after you focused the field (activeTab), so look at focus too.

@@ -237,12 +237,39 @@ describe('context menu item', () => {
 describe('E2E test hook', () => {
   it('finds the tab by URL prefix and runs the command or the menu', async () => {
     const { commands, sent } = setup({ 0: { nib: true, focused: true } });
-    const hook = createTestHook(commands, () =>
-      Promise.resolve([{ id: 1, url: 'https://a.test/' }, { id: 2 }, TAB]),
+    const hook = createTestHook(
+      commands,
+      () => Promise.resolve([{ id: 1, url: 'https://a.test/' }, { id: 2 }, TAB]),
+      { executeScript: () => Promise.resolve([]) },
     );
     expect(await hook.command('open-panel', 'https://news.test/')).toBe('opened');
     expect(await hook.menu('https://news.test/')).toBe('opened');
     expect(sent.at(-1)).toMatchObject({ frameId: 0, message: { source: 'menu' } });
     await expect(hook.menu('https://none.test/')).rejects.toThrow('no tab');
+  });
+
+  it("calls the content script's hook in every frame and keeps the frames that answered", async () => {
+    const { commands } = setup({ 0: { nib: true, focused: true } });
+    const injected: unknown[] = [];
+    const hook = createTestHook(
+      commands,
+      () => Promise.resolve([TAB, { url: 'https://x.test/' }]),
+      {
+        async executeScript(injection) {
+          injected.push(injection.target, injection.args);
+          // The injected function itself, run against a fake isolated world.
+          Object.assign(globalThis, { nibTestContent: { echo: (v: unknown) => v } });
+          const here = await injection.func(...injection.args);
+          Reflect.deleteProperty(globalThis, 'nibTestContent');
+          const missing = await injection.func(...injection.args);
+          return [{ frameId: 0, result: here }, { frameId: 3, result: missing }, { frameId: 4 }];
+        },
+      },
+    );
+    expect(await hook.content('https://news.test/', 'echo', 42)).toEqual([
+      { frameId: 0, result: 42 },
+    ]);
+    expect(injected).toEqual([{ tabId: TAB.id, allFrames: true }, ['echo', [42]]]);
+    await expect(hook.content('https://x.test/', 'echo')).rejects.toThrow('no id');
   });
 });

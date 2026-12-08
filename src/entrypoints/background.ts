@@ -53,7 +53,13 @@ export default defineBackground(() => {
         .map((context) => ({ id: context.tabId, url: context.documentUrl }));
       return [...tabs, ...own];
     };
-    Object.assign(globalThis, { nibTest: createTestHook(commands, allTabs) });
+    Object.assign(globalThis, {
+      nibTest: createTestHook(
+        commands,
+        allTabs,
+        browser.scripting as unknown as Parameters<typeof createTestHook>[2],
+      ),
+    });
   }
 
   const engine = createEngine();

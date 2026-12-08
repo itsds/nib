@@ -190,3 +190,43 @@ export async function polish(page: Page, serviceWorker: Worker): Promise<void> {
   await page.getByRole('button', { name: 'Polish' }).click();
   await expect(page.getByTestId('nib-panel')).toHaveAttribute('data-phase', 'done');
 }
+
+export interface FrameResult<T> {
+  frameId: number;
+  result: T;
+}
+
+/**
+ * Call `op` on the content script's E2E hook (src/content/test-hook.ts) in
+ * every frame of `page` that runs Nib.
+ */
+export async function contentHook<T>(
+  serviceWorker: Worker,
+  page: Page,
+  op: string,
+  ...args: unknown[]
+): Promise<FrameResult<T>[]> {
+  const results = await serviceWorker.evaluate(
+    ([url, name, values]) =>
+      (
+        globalThis as unknown as {
+          nibTest: { content(u: string, o: string, ...a: unknown[]): Promise<unknown[]> };
+        }
+      ).nibTest.content(url, name, ...values),
+    [page.url(), op, args] as const,
+  );
+  return results as FrameResult<T>[];
+}
+
+/** `contentHook` in the top frame only. */
+export async function topHook<T>(
+  serviceWorker: Worker,
+  page: Page,
+  op: string,
+  ...args: unknown[]
+): Promise<T> {
+  const results = await contentHook<T>(serviceWorker, page, op, ...args);
+  const top = results.find((r) => r.frameId === 0);
+  if (!top) throw new Error(`no answer from the top frame for ${op}`);
+  return top.result;
+}

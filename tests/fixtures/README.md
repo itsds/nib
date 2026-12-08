@@ -10,7 +10,7 @@ Phase 1 has:
 
 | Fixture | Simulates |
 |---|---|
-| `textarea.html` | A textarea, plus a text input, search, password, email, one-time-code, read-only and opted-out fields (eligibility), a field that rewrites what you type (APL-10), a tiny field, and a sentence outside any field |
+| `textarea.html` | A textarea, plus a text input, search, password, email, one-time-code, read-only and opted-out fields (eligibility), a field that rewrites what you type (APL-10), a tiny field, a field re-created on every keystroke like a React remount (FLD-21), a field over 50,000 characters (FLD-19), and a sentence outside any field |
 | `react-textarea.html` | React-controlled textareas, one of which ignores scripted typing (native setter fallback, APL-02) |
 | `contenteditable.html` | Plain, multi-paragraph and rich editors, `plaintext-only`, `role="textbox"`, and a Gmail-style compose box with a signature and a quoted reply (SITE-GM-01) |
 | `prosemirror.html` | A claude.ai-style ProseMirror editor where Enter sends and clears (SITE-CL-01) |
