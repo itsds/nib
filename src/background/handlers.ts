@@ -126,6 +126,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
                 pausedUntil: current.pausedUntil,
                 debounceMs: current.ui.debounceMs,
                 hoverDelayMs: current.ui.hoverDelayMs,
+                hideSpellcheck: current.ui.hideNativeSpellcheck,
               },
             }
           : {}),

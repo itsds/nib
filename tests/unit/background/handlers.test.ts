@@ -400,6 +400,7 @@ describe('content and popup handlers', () => {
       pausedUntil: NOW + 1000,
       debounceMs: 800,
       hoverDelayMs: 250,
+      hideSpellcheck: false,
     });
     const mail = await handlers['content.config']?.(
       { type: 'content.config' },

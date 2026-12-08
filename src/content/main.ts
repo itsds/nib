@@ -7,6 +7,7 @@ import { type LiveIssue, type ResponseOf, pushSchema, sendRequest } from '../sha
 import { connectRewrite } from '../shared/rewrite-client';
 import type { Adapter } from './adapters/adapter';
 import { createAdapterRegistry } from './adapters/registry';
+import { hideSpellcheck } from './apply';
 import { type ApplySession, createApplySession } from './apply-session';
 import { CARD_MESSAGES, type Cards, type HideHandle, createCards } from './cards';
 import { BADGE_SIZE } from './ui/Badge';
@@ -202,9 +203,10 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     budgetStopUntil = 0;
     if (config.siteEnabled) {
       if (attachTo(watcher.current())) lookForOtherChecker();
-      for (const live of lives.values()) {
+      for (const [adapter, live] of lives) {
         if (config.live?.on) live.request(0);
         else live.clear();
+        syncSpellcheck(adapter);
       }
     } else {
       adapters.destroyAll();
@@ -249,6 +251,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     const adapter = adapters.attach(field, field.liveCheck === false ? { liveCheck: false } : {});
     debug?.follow(adapter);
     liveFor(adapter);
+    syncSpellcheck(adapter);
     return adapter;
   }
 
@@ -341,12 +344,43 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       () => {
         lives.delete(adapter);
         overlay?.remove(live);
+        showSpellcheck(adapter);
       },
       { once: true },
     );
     // Text already in the field is checked too, after the usual pause.
     live.request();
     return live;
+  }
+
+  /**
+   * Task 4.9: with "Hide browser spellcheck" on, the browser's own red
+   * underlines are off in a field while Nib checks it as you type: the
+   * site's live switch is on, Nib isn't paused and the field is one Nib
+   * checks live. Looked at when you focus a field and when settings change;
+   * the field gets its own value back the moment Nib stops (a pause, the
+   * site or the option turned off, the field gone, Nib updated).
+   */
+  const spellchecks = new Map<Adapter, () => void>();
+  function hidesSpellcheck(adapter: Adapter): boolean {
+    const live = config.live;
+    if (!config.siteEnabled || !live?.on || !live.hideSpellcheck || config.paused) return false;
+    if (live.pausedUntil !== null && live.pausedUntil > Date.now()) return false;
+    return lives.has(adapter) && !adapter.destroyed && adapter.liveCheck().on;
+  }
+  function syncSpellcheck(adapter: Adapter): void {
+    if (!hidesSpellcheck(adapter)) {
+      showSpellcheck(adapter);
+      return;
+    }
+    if (spellchecks.has(adapter)) return;
+    // The only change Nib makes to an editor outside an edit, through the Applier.
+    const restore = hideSpellcheck(adapter.el);
+    if (restore) spellchecks.set(adapter, restore);
+  }
+  function showSpellcheck(adapter: Adapter): void {
+    spellchecks.get(adapter)?.();
+    spellchecks.delete(adapter);
   }
 
   /**
@@ -530,6 +564,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         live.destroy();
         lives.delete(adapter);
         overlay?.remove(live);
+        showSpellcheck(adapter);
       }
       scheduleBadge();
     });

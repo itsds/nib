@@ -195,6 +195,8 @@ export const liveConfigSchema = z
     pausedUntil: z.number().nullable(),
     debounceMs: z.number().int().positive(),
     hoverDelayMs: z.number().int().nonnegative(),
+    /** Hide the browser's own spelling underlines in the fields Nib checks (task 4.9). */
+    hideSpellcheck: z.boolean(),
   })
   .strict();
 export type LiveConfigMessage = z.infer<typeof liveConfigSchema>;

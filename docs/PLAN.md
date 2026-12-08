@@ -510,7 +510,8 @@ Tasks
   - Options → Diagnostics, newest first, with Copy diagnostics, Refresh and Clear. The report adds Nib's and Chrome's versions, the key's state and the settings as switches, counts and lengths (no dictionary words, no style text, no site addresses). The buffer lives in `storage.session`, so it survives a service worker restart and is gone when the browser closes.
 - [x] 4.8 Export and import settings as JSON (key excluded unless ticked), with schema validation on import.
   - Options → Back up and move settings. The file (`nib-settings`, file version 1, `src/shared/settings-file.ts`) holds the settings with their `schemaVersion`; a pause is not carried over. Import shows what the file holds first, asks Chrome once for its sites, then replaces your settings. It is checked strictly (`migrateStrict`): unknown fields, wrong values, a newer Nib or a file that isn't Nib's are refused with up to five reasons, and nothing changes; an older file is migrated (EXT-12).
-- [ ] 4.9 "Hide browser spellcheck while Nib is active" option (off by default).
+- [x] 4.9 "Hide browser spellcheck while Nib is active" option (off by default).
+  - Options → Live checking. A field Nib checks as you type gets `spellcheck="false"` through the Applier (`hideSpellcheck` in `content/apply.ts`, read back), and exactly its own value back when Nib stops: a pause, the site or its live switch off, the option off, the field gone. A site's own `spellcheck="false"`, or a value it sets meanwhile, stays (FLD-17).
 - [ ] 4.10 Link to `chrome://extensions/shortcuts` to rebind hotkeys.
 
 Edge cases: `EXT-04`–`06`, `EXT-11`, `EXT-12`, `NET-07`, `NET-10`, `PRV-08`, `PRV-09`, `USR-02`–`06`.

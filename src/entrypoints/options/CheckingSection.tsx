@@ -141,6 +141,22 @@ export function CheckingSection({ handle }: { handle: SettingsHandle }) {
         />
         Show the Nib badge in text boxes
       </label>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={settings.ui.hideNativeSpellcheck}
+          onChange={(e) => {
+            const on = e.currentTarget.checked;
+            save(
+              (current) => ({ ...current, ui: { ...current.ui, hideNativeSpellcheck: on } }),
+              on
+                ? "Chrome's spelling underlines are hidden where Nib checks as you type."
+                : "Chrome's spelling underlines are back.",
+            );
+          }}
+        />
+        Hide Chrome's own spelling underlines while Nib checks a text box
+      </label>
       <p class="result" role="status" aria-live="polite" data-testid="checking-result">
         {status}
       </p>
