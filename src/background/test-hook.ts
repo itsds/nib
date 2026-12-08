@@ -20,8 +20,14 @@ export function createTestHook(
   queryTabs: () => Promise<CommandTab[]>,
 ): NibTestHook {
   async function find(urlPrefix: string): Promise<CommandTab> {
-    const tab = (await queryTabs()).find((t) => t.url?.startsWith(urlPrefix));
-    if (!tab) throw new Error('nibTest: no tab with that URL');
+    const tabs = await queryTabs();
+    const tab = tabs.find((t) => t.url?.startsWith(urlPrefix));
+    if (!tab) {
+      const hidden = tabs.filter((t) => !t.url).length;
+      throw new Error(
+        `nibTest: no tab with that URL (${tabs.length} tabs, ${hidden} without an address)`,
+      );
+    }
     return tab;
   }
   return {

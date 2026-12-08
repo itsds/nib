@@ -24,7 +24,11 @@ test.beforeEach(async ({ context }) => {
 async function tabIdOf(serviceWorker: Worker, page: Page): Promise<number> {
   return serviceWorker.evaluate(async (url) => {
     const tabs = await chrome.tabs.query({});
-    return tabs.find((tab) => tab.url === url)?.id ?? -1;
+    const id = tabs.find((tab) => tab.url === url)?.id;
+    if (id !== undefined) return id;
+    // Chrome may leave out the address of Nib's own pages (the practice page).
+    const [own] = await chrome.runtime.getContexts({ contextTypes: ['TAB'], documentUrls: [url] });
+    return own?.tabId ?? -1;
   }, page.url());
 }
 

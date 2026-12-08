@@ -13,6 +13,7 @@ import { type ScriptingApi, createSiteRegistry } from '../background/sites';
 import { createTestHook } from '../background/test-hook';
 import { log } from '../shared/log';
 import { createSettingsStore } from '../shared/settings';
+import { withAddresses } from '../shared/tab-address';
 
 export default defineBackground(() => {
   // Content scripts can't read chrome.storage.local, where the API key lives.
@@ -42,7 +43,17 @@ export default defineBackground(() => {
     log,
   });
   if (import.meta.env.MODE === 'e2e') {
-    Object.assign(globalThis, { nibTest: createTestHook(commands, () => browser.tabs.query({})) });
+    // Chrome can leave Nib's own pages (the practice page) out of what tabs.query
+    // says, so the hook also lists them from runtime.getContexts.
+    const allTabs = async () => {
+      const tabs = await withAddresses(await browser.tabs.query({}));
+      const known = new Set(tabs.map((tab) => tab.id));
+      const own = (await browser.runtime.getContexts({ contextTypes: ['TAB'] }))
+        .filter((context) => context.frameId === 0 && !known.has(context.tabId))
+        .map((context) => ({ id: context.tabId, url: context.documentUrl }));
+      return [...tabs, ...own];
+    };
+    Object.assign(globalThis, { nibTest: createTestHook(commands, allTabs) });
   }
 
   const engine = createEngine();
