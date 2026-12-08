@@ -206,7 +206,10 @@ export const responseSchemas = {
   'budget.status': z.object({
     spentTodayUsd: z.number().nonnegative(),
     capUsd: z.number().nonnegative(),
+    spentMonthUsd: z.number().nonnegative(),
+    monthlyCapUsd: z.number().nonnegative(),
     state: z.enum(['ok', 'warn', 'stop']),
+    limit: z.enum(['day', 'month']),
   }),
   'content.config': z
     .object({

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { copyText } from '../../content/clipboard';
 import { RewritePanel } from '../../content/ui/RewritePanel';
-import { formatUsd } from '../../core/cost';
+import { type BudgetState, budgetState, formatUsd } from '../../core/cost';
 import { DebugToggle } from '../../debug/DebugToggle';
 import { pauseEnd, pauseLabel, pauseState } from '../../core/pause';
 import { type KeyState, type ResponseOf, sendRequest } from '../../shared/messages';
@@ -23,6 +23,12 @@ import { tabAddress } from '../../shared/tab-address';
  */
 
 type BudgetStatus = ResponseOf<'budget.status'>;
+
+/** NET-07: the warning from 80% of a cap (task 4.5). */
+function capNote(state: BudgetState, cap: 'daily' | 'monthly'): string {
+  if (state === 'warn') return ` — over 80% of your ${cap} cap`;
+  return state === 'stop' ? ` — ${cap} cap reached` : '';
+}
 
 const SHORTCUTS_URL = 'chrome://extensions/shortcuts';
 
@@ -269,10 +275,13 @@ export function App({ tabId }: { tabId: number | null }) {
 
       {budget && (
         <section class="card" data-testid="nib-popup-spend" data-state={budget.state}>
-          <p>
+          <p data-testid="nib-popup-spend-day">
             Today: {formatUsd(budget.spentTodayUsd)} of {formatUsd(budget.capUsd)}
-            {budget.state === 'warn' && ' — over 80% of your daily cap'}
-            {budget.state === 'stop' && ' — daily cap reached'}
+            {capNote(budgetState(budget.spentTodayUsd, budget.capUsd), 'daily')}
+          </p>
+          <p data-testid="nib-popup-spend-month">
+            This month: {formatUsd(budget.spentMonthUsd)} of {formatUsd(budget.monthlyCapUsd)}
+            {capNote(budgetState(budget.spentMonthUsd, budget.monthlyCapUsd), 'monthly')}
           </p>
         </section>
       )}

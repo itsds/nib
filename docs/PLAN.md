@@ -179,7 +179,7 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 | content → bg | `check.cancel` | `fieldKey` → `{cancelled}`: stops that field's waiting and running checks (TIM-09, FLD-13) |
 | Port `rewrite` → bg | `start` · `cancel` | `mode`, `text`, `instruction?`, `site` |
 | bg → Port `rewrite` | `thinking` · `delta` · `done` · `error` | `text` · `fullText`, `usage`, `stopReason` · `code`, `message` |
-| content → bg | `budget.status` | → `{spentTodayUsd, capUsd, state}` |
+| content → bg | `budget.status` | → `{spentTodayUsd, capUsd, spentMonthUsd, monthlyCapUsd, state, limit}`: `state` is the worse of the two caps, `limit` says which (task 4.5) |
 | content → bg | `dismiss.add` | `key` (the dismiss key: `i` and a base-36 hash, never text) → `{result: added · exists}`: a card's "Dismiss", kept 30 days in `nib.dismissed` and applied by the check pipeline in every tab (Phase 3, USR-02) |
 | content → bg | `dictionary.add` · `category.off` | `word` (one line, ≤ 64 chars) → `{result: added · exists · full}` · `category` → `{off}`: a card's "Add to dictionary" and "Turn off this type" (Phase 3, USR-02, USR-03). Pages hear of it through `config.changed` |
 | bg → content | `issue.next` | the `next-issue` hotkey: the innermost focused frame opens a focused card (Phase 3, OVL-15) |
@@ -498,7 +498,8 @@ Tasks
   - Options → Dictionary; a word list is a text file with one entry per line (import adds to what you have). The context menu item "Add “…” to Nib’s dictionary" shows for selected text on any site (you acted, PRV-01) and answers with a toast where Nib runs.
 - [x] 4.4 Style profile editor (max 1,500 characters, with examples); dialect; category toggles; confidence threshold; models and effort; debounce.
   - Options → Your writing (English variety, style profile with examples), Live checking (types, "Also likely mistakes", pause length, the badge) and Models (effort for checks and rewrites). The check cache key now holds the effort too, so a change to anything that shapes the model's answer is asked again at the next check, and filters (types, confidence, dictionary) apply at once from the cache (USR-06).
-- [ ] 4.5 Budget: daily and monthly caps, a warning at 80%, hard stop (live checks pause; a rewrite asks for confirmation or is blocked).
+- [x] 4.5 Budget: daily and monthly caps, a warning at 80%, hard stop (live checks pause; a rewrite asks for confirmation or is blocked).
+  - Options → Budget shows today's and this month's spend against the caps and edits them. Both roll over by your local calendar (NET-10). From 80% of either cap the toolbar icon shows an amber "$", red once a cap is reached; the popup shows both lines.
 - [ ] 4.6 Usage dashboard: per day and per model tokens, estimated cost, requests, accepted and dismissed counts (no text).
 - [ ] 4.7 Diagnostics page: the last 200 events (metadata only), with a "Copy diagnostics" button for bug reports.
 - [ ] 4.8 Export and import settings as JSON (key excluded unless ticked), with schema validation on import.

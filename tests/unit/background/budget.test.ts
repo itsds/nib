@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createBudget, estimateRewrite } from '../../../src/background/budget';
+import {
+  type BudgetStatus,
+  createBudget,
+  estimateRewrite,
+  statusOf,
+} from '../../../src/background/budget';
 import { STORAGE_KEYS, USAGE_DAYS_KEPT } from '../../../src/shared/constants';
 import { createSettingsStore } from '../../../src/shared/settings';
 import { memoryStorage } from '../../helpers/memory-storage';
@@ -9,7 +14,7 @@ const OPUS = 'claude-opus-5-5';
 const FOUR_DOLLARS = { model: OPUS, inTokens: 1_000_000, outTokens: 0 };
 
 function setup(
-  budget: { dailyUsd?: number; hardStop?: boolean } = {},
+  budget: { dailyUsd?: number; monthlyUsd?: number; hardStop?: boolean } = {},
   start = new Date(2026, 11, 7, 12).getTime(),
 ) {
   const mem = memoryStorage();
@@ -86,13 +91,119 @@ describe('NET-07: the daily cap', () => {
   });
 
   it("reports today's spend: ok, warn from 80%, stop at the cap", async () => {
-    const { store, ready } = setup({ dailyUsd: 10 });
+    const { store, ready } = setup({ dailyUsd: 10, monthlyUsd: 100 });
     await ready;
-    expect(await store.status()).toEqual({ spentTodayUsd: 0, capUsd: 10, state: 'ok' });
+    expect(await store.status()).toEqual({
+      spentTodayUsd: 0,
+      capUsd: 10,
+      spentMonthUsd: 0,
+      monthlyCapUsd: 100,
+      state: 'ok',
+      limit: 'day',
+    });
     await store.record([FOUR_DOLLARS, FOUR_DOLLARS]);
-    expect(await store.status()).toEqual({ spentTodayUsd: 8, capUsd: 10, state: 'warn' });
+    expect(await store.status()).toMatchObject({ spentTodayUsd: 8, state: 'warn', limit: 'day' });
     await store.record([FOUR_DOLLARS]);
     expect((await store.status()).state).toBe('stop');
+  });
+});
+
+describe('NET-07: the monthly cap (task 4.5)', () => {
+  const DAY = 24 * 60 * 60_000;
+
+  it("adds up this month's days and stops at the monthly cap even under the daily one", async () => {
+    const { store, ready, advance } = setup(
+      { dailyUsd: 6, monthlyUsd: 10, hardStop: true },
+      new Date(2026, 11, 1, 9).getTime(),
+    );
+    await ready;
+    await store.record([FOUR_DOLLARS]);
+    advance(DAY);
+    await store.record([FOUR_DOLLARS]);
+    expect(await store.status()).toEqual({
+      spentTodayUsd: 4,
+      capUsd: 6,
+      spentMonthUsd: 8,
+      monthlyCapUsd: 10,
+      state: 'warn',
+      limit: 'month',
+    });
+    advance(DAY);
+    await store.record([FOUR_DOLLARS]);
+    expect(await store.status()).toMatchObject({
+      spentTodayUsd: 4,
+      spentMonthUsd: 12,
+      state: 'stop',
+      limit: 'month',
+    });
+    // Today is under the daily cap, but the month is used up.
+    expect(await store.allow({ model: OPUS, text: 'hello', confirmed: true })).toEqual({
+      ok: false,
+      canOverride: false,
+    });
+  });
+
+  it('a rewrite that would cross the monthly cap asks first when the hard stop is off', async () => {
+    const { store, ready } = setup({ dailyUsd: 100, monthlyUsd: 4.001, hardStop: false });
+    await ready;
+    await store.record([FOUR_DOLLARS]);
+    expect(await store.allow({ model: OPUS, text: 'word '.repeat(200), confirmed: false })).toEqual(
+      { ok: false, canOverride: true },
+    );
+    expect(await store.allow({ model: OPUS, text: 'hello', confirmed: true })).toEqual({
+      ok: true,
+    });
+  });
+
+  it('NET-10: a new month starts at local midnight on the first', async () => {
+    const { store, ready, advance } = setup(
+      { dailyUsd: 100, monthlyUsd: 10 },
+      new Date(2026, 10, 30, 23, 58).getTime(),
+    );
+    await ready;
+    await store.record([FOUR_DOLLARS, FOUR_DOLLARS, FOUR_DOLLARS]);
+    expect(await store.status()).toMatchObject({ spentMonthUsd: 12, state: 'stop' });
+    advance(3 * 60_000);
+    expect(await store.status()).toMatchObject({
+      spentTodayUsd: 0,
+      spentMonthUsd: 0,
+      state: 'ok',
+    });
+    // Last month's days are still kept for the dashboard.
+    expect(Object.keys(await store.days())).toEqual(['2026-11-30']);
+  });
+
+  it('tells the toolbar each status it works out, and after each recorded request', async () => {
+    const seen: BudgetStatus[] = [];
+    const mem = memoryStorage();
+    const settings = createSettingsStore(mem.area, mem.changes);
+    await settings.update((s) => ({ ...s, budget: { ...s.budget, dailyUsd: 5 } }));
+    const store = createBudget({
+      settings,
+      area: mem.area,
+      now: () => new Date(2026, 11, 7, 12).getTime(),
+      onStatus: (status) => seen.push(status),
+    });
+    await store.record([FOUR_DOLLARS]);
+    await expect.poll(() => seen.at(-1)?.state).toBe('warn');
+    await store.status();
+    expect(seen.at(-1)).toMatchObject({ spentTodayUsd: 4, state: 'warn', limit: 'day' });
+  });
+});
+
+describe('statusOf', () => {
+  it('reports the worse of the two caps; the day wins a tie', () => {
+    const caps = { dailyUsd: 1, monthlyUsd: 10 };
+    expect(statusOf(0.1, 1, caps)).toMatchObject({ state: 'ok', limit: 'day' });
+    expect(statusOf(0.9, 1, caps)).toMatchObject({ state: 'warn', limit: 'day' });
+    expect(statusOf(0.1, 9, caps)).toMatchObject({ state: 'warn', limit: 'month' });
+    expect(statusOf(0.9, 10, caps)).toMatchObject({ state: 'stop', limit: 'month' });
+    expect(statusOf(1, 10, caps)).toMatchObject({ state: 'stop', limit: 'day' });
+    // A cap of 0 means no spending.
+    expect(statusOf(0, 0, { dailyUsd: 1, monthlyUsd: 0 })).toMatchObject({
+      state: 'stop',
+      limit: 'month',
+    });
   });
 });
 

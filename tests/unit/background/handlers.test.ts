@@ -272,7 +272,14 @@ describe('content and popup handlers', () => {
       log: createLogger(),
       isOnline: () => true,
     };
-    const status = { spentTodayUsd: 0.85, capUsd: 1, state: 'warn' as const };
+    const status = {
+      spentTodayUsd: 0.85,
+      capUsd: 1,
+      spentMonthUsd: 2,
+      monthlyCapUsd: 10,
+      state: 'warn' as const,
+      limit: 'day' as const,
+    };
     const handlers = createHandlers({ ...base, budget: { status: () => Promise.resolve(status) } });
     expect(
       await handlers['budget.status']?.({ type: 'budget.status' }, fromPage('https://a.test/')),

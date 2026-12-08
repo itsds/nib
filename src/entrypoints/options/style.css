@@ -9,6 +9,7 @@
   --accent-text: #ffffff;
   --ok: #1b7f3b;
   --problem: #b3261e;
+  --warn: #8a5300;
   --focus: #6d83f2;
   --radius: 10px;
   font-family:
@@ -32,6 +33,7 @@
     --accent-text: #11131a;
     --ok: #6fd391;
     --problem: #ff8a80;
+    --warn: #ffcc80;
     --focus: #b0bcff;
   }
 }
@@ -346,4 +348,30 @@ td.num {
 .suggestions button {
   padding: 4px 10px;
   font-weight: 500;
+}
+
+.spends {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.spend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.spend meter {
+  width: 160px;
+  height: 10px;
+}
+
+.spend .warn {
+  color: var(--warn);
+}
+
+.spend .problem {
+  color: var(--problem);
 }

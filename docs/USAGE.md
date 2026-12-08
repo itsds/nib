@@ -50,7 +50,7 @@ cd ~/Apps/nib && npm ci && npm run build
 | On any other website | No live checking (privacy) | Select text or click into the box → `Ctrl+Shift+Space`. Or popup → **Enable on this site** |
 | In Google Docs or a desktop app | Nib can't read these editors | Copy the text → Nib popup → **Scratchpad** → rewrite → **Copy** → paste back |
 
-**The Badge** (the small round button at the box's corner) shows how the box is doing: the number of suggestions, in the colour of the most important one; a pulsing ring while Nib checks; **✓** when it found nothing; **‖** paused; **○** offline; **$** today's budget is used up; **!** a problem, with the reason in its tooltip.
+**The Badge** (the small round button at the box's corner) shows how the box is doing: the number of suggestions, in the colour of the most important one; a pulsing ring while Nib checks; **✓** when it found nothing; **‖** paused; **○** offline; **$** a budget cap is used up; **!** a problem, with the reason in its tooltip.
 
 **The card** opens when you hover an underline (or press `Alt+Shift+N`). It shows the fix and why, with **Dismiss**, **Add to dictionary** (spelling) and **Turn off** that type. **Dismiss** hides that suggestion in that sentence for 30 days, in every tab; the same mistake elsewhere is still marked. Nib remembers a fingerprint of the suggestion, never your text.
 
@@ -99,7 +99,7 @@ Options → **Export settings** saves sites, dictionary, style profile and budge
 | Symptom | Fix |
 |---|---|
 | No underlines anywhere | Popup: is the site enabled and not paused? Badge "!" means a key problem; open Options → Test |
-| Badge shows **$** ("budget") | You hit your daily cap. Live checks wait until midnight. Raise the cap in Options → Budget, or wait for tomorrow |
+| Badge shows **$** ("budget") | You hit your daily or monthly cap. Live checks wait until midnight, or until the 1st for the monthly cap (your local time). Raise the cap in Options → Budget, or wait. From 80% of a cap the toolbar icon shows an amber **$**; at the cap it turns red |
 | Badge shows **○** ("offline") | Your computer is offline; checks resume by themselves when it's back. If you are online, check your VPN or firewall (it must reach api.anthropic.com) |
 | Badge shows **‖** | Nib is paused. Popup → **Resume** |
 | Underlines slightly off after a site update | Reload the tab. If it persists, file a bug with diagnostics |

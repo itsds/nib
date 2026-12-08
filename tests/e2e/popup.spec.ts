@@ -124,7 +124,12 @@ test("NET-07: today's spend and the warning at 80% of the cap", async ({
   const popup = await openPopup(context, extensionId, await tabIdOf(serviceWorker, page));
   const spend = popup.getByTestId('nib-popup-spend');
   await expect(spend).toHaveAttribute('data-state', 'warn');
-  await expect(spend).toHaveText('Today: $0.85 of $1.00 — over 80% of your daily cap');
+  await expect(spend.getByTestId('nib-popup-spend-day')).toHaveText(
+    'Today: $0.85 of $1.00 — over 80% of your daily cap',
+  );
+  await expect(spend.getByTestId('nib-popup-spend-month')).toHaveText(
+    'This month: $0.85 of $10.00',
+  );
 });
 
 test('NET-01: without a key the popup asks you to add one; with a key it says nothing', async ({

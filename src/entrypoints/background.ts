@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
-import { showKeyState } from '../background/badge';
+import { createToolbar } from '../background/badge';
 import { DICTIONARY_MENU_ID, MENU_ID, createCommands, createMenus } from '../background/commands';
 import { createDictionaryMenu } from '../background/dictionary-menu';
 import { createEngine } from '../background/engine-factory';
@@ -41,8 +41,10 @@ export default defineBackground(() => {
   });
   // The toolbar shows the key's state, and open pages hear of it: live checks
   // start once a key works and stop when it is rejected (NET-01, NET-02).
-  const onKeyStateChange = async (state: Parameters<typeof showKeyState>[1]) => {
-    await showKeyState(browser.action, state);
+  // From 80% of a budget cap it shows "$" (task 4.5).
+  const toolbar = createToolbar(browser.action);
+  const onKeyStateChange = async (state: Parameters<typeof toolbar.setKey>[0]) => {
+    await toolbar.setKey(state);
     await sites.broadcast({ type: 'config.changed' });
   };
 
@@ -76,7 +78,7 @@ export default defineBackground(() => {
   }
 
   const engine = createEngine();
-  const budget = createBudget({ settings });
+  const budget = createBudget({ settings, onStatus: (status) => void toolbar.setBudget(status) });
   // Live checks (Phase 3): one queue for every tab, and the answers cache in storage.session.
   const checkQueue = createCheckQueue();
   const router = createRouter({
@@ -118,6 +120,7 @@ export default defineBackground(() => {
     if (changed) log.info('settings.migrated');
     log.info('startup');
     await onKeyStateChange(await currentKeyState(secrets, keyStatus));
+    await budget.status().catch(() => undefined);
     // Registrations survive restarts; this repairs any drift (EXT-03, EXT-04).
     await sites.sync();
   }
@@ -173,6 +176,8 @@ export default defineBackground(() => {
   // Open pages fetch `content.config` again when settings change.
   settings.subscribe(() => {
     void sites.broadcast({ type: 'config.changed' });
+    // New caps may lift or raise the toolbar's budget warning.
+    void budget.status().catch(() => undefined);
   });
   if (import.meta.env.MODE !== 'production') {
     onDebugOverlayChange(() => {
