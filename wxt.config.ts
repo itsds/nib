@@ -22,7 +22,7 @@ export default defineConfig({
         description: 'Open or close the rewrite panel',
       },
       'next-issue': {
-        suggested_key: { default: 'Alt+Shift+N' },
+        suggested_key: { default: 'Alt+Shift+J' },
         description: 'Jump to the next underline',
       },
       'toggle-site': {

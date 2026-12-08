@@ -54,6 +54,7 @@ export default defineBackground(() => {
     scripting: browser.scripting as unknown as Parameters<typeof createCommands>[0]['scripting'],
     openPopup: (windowId) => browser.action.openPopup(windowId === undefined ? {} : { windowId }),
     extensionOrigin: browser.runtime.getURL('/'),
+    settings,
     log,
   });
   const dictionaryMenu = createDictionaryMenu({ settings, tabs: browser.tabs, log });

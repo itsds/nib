@@ -1,24 +1,91 @@
+import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
+import { COMMAND_NAMES } from '../../shared/log';
 import { PRACTICE_PAGE } from '../../shared/sites';
 
 const SHORTCUTS_URL = 'chrome://extensions/shortcuts';
 
+/** What each hotkey does, in the words of this page. */
+const ACTIONS: Readonly<Record<(typeof COMMAND_NAMES)[number], string>> = {
+  'open-panel': 'Open or close the rewrite panel',
+  'next-issue': 'Jump to the next underline and open its card',
+  'toggle-site': 'Turn checking as you type on or off for the site you are on',
+};
+
+interface Shortcut {
+  name: (typeof COMMAND_NAMES)[number];
+  keys: string;
+}
+
+function isCommandName(name: string | undefined): name is Shortcut['name'] {
+  return (COMMAND_NAMES as readonly (string | undefined)[]).includes(name);
+}
+
 /**
- * EXT-10: a site or the OS may already use Nib's hotkey. Chrome lets you
- * change it on its own shortcuts page, which only an extension can open.
+ * Keyboard shortcuts (docs/PLAN.md task 4.10, EXT-10): Nib's hotkeys as
+ * Chrome has them now, read with `chrome.commands.getAll` and again when you
+ * come back from Chrome's shortcuts page, which only an extension can open.
+ * A site or the OS may already use a key; "Turn checking as you type on or
+ * off" has no key until you choose one.
  */
 export function ShortcutSection() {
+  const [shortcuts, setShortcuts] = useState<Shortcut[] | null>(null);
+
+  useEffect(() => {
+    const load = () => {
+      browser.commands
+        .getAll()
+        .then((commands) => {
+          const known = commands.filter((c) => isCommandName(c.name));
+          setShortcuts(
+            COMMAND_NAMES.filter((name) => known.some((c) => c.name === name)).map((name) => ({
+              name,
+              keys: known.find((c) => c.name === name)?.shortcut ?? '',
+            })),
+          );
+        })
+        .catch(() => setShortcuts([]));
+    };
+    load();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', load);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', load);
+    };
+  }, []);
+
   return (
-    <section class="card" aria-labelledby="shortcut-title">
-      <h2 id="shortcut-title">Keyboard shortcut</h2>
+    <section class="card" id="shortcuts" aria-labelledby="shortcut-title">
+      <h2 id="shortcut-title">Keyboard shortcuts</h2>
+      {shortcuts && shortcuts.length > 0 && (
+        <table data-testid="shortcuts">
+          <thead>
+            <tr>
+              <th scope="col">Action</th>
+              <th scope="col">Shortcut</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shortcuts.map(({ name, keys }) => (
+              <tr key={name} data-command={name}>
+                <th scope="row">{ACTIONS[name]}</th>
+                <td>{keys ? <kbd>{keys}</kbd> : <span class="muted">Not set</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <p>
-        Open Nib with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> (on a Mac, <kbd>Cmd</kbd>+
-        <kbd>Shift</kbd>+<kbd>Space</kbd>). If a site or your computer already uses it, choose
-        another one in Chrome.
+        If a site or your computer already uses one of these, or you want a key for one that has
+        none, choose it on Chrome's shortcuts page. This list updates when you come back.
       </p>
       <div class="row">
         <button type="button" onClick={() => void browser.tabs.create({ url: SHORTCUTS_URL })}>
-          Change the shortcut
+          Change the shortcuts
         </button>
         <button
           type="button"

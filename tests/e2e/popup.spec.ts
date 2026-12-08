@@ -184,8 +184,15 @@ test("EXT-10: Options and the popup link to Chrome's shortcuts page to change th
   openOptions,
 }) => {
   const options = await openOptions();
+  // Task 4.10: each hotkey as Chrome has it now; toggle-site has none until you choose one.
+  const rows = options.getByTestId('shortcuts').locator('tbody tr');
+  await expect(rows).toHaveText([
+    /Open or close the rewrite panel\s*Ctrl\+Shift\+Space/,
+    /Jump to the next underline and open its card\s*Alt\+Shift\+J/,
+    /Turn checking as you type on or off for the site you are on\s*Not set/,
+  ]);
   const opened = context.waitForEvent('page');
-  await options.getByRole('button', { name: 'Change the shortcut' }).click();
+  await options.getByRole('button', { name: 'Change the shortcuts' }).click();
   const shortcuts = await opened;
   await expect.poll(() => shortcuts.url()).toBe('chrome://extensions/shortcuts');
 

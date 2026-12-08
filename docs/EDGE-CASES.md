@@ -194,6 +194,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | EXT-10 | Hotkey conflicts with a site or the OS | Rebind at `chrome://extensions/shortcuts`; options page links there | 1/4 | M |
 | EXT-11 | Storage quota | Stay within the default `storage.local` limit; compact usage stats monthly | 4 | U |
 | EXT-12 | Settings schema upgrade | Migrations run on startup; never wipe the dictionary | 0/4 | U |
+| EXT-13 | Chrome won't assign a default hotkey because it is one of Chrome's own (Alt+Shift+N in Chrome 158) | Default keys Chrome leaves free (next underline is Alt+Shift+J); a test checks Chrome assigns every one. Options lists each hotkey as Chrome has it, "Not set" otherwise, with the link to choose one | 4 | E |
 
 ## PRV — Privacy and security
 

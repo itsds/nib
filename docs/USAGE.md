@@ -1,6 +1,6 @@
 # Using Nib
 
-> **Build status.** This guide describes Nib v1.0. Nib is built in phases (see the status table in `CLAUDE.md`). Today (Phase 3) it tests and saves your API key, lets you choose the models, and rewrites text on any site: press the hotkey, click the Nib badge on a site you turned on, or right-click → **Rewrite with Nib**, then **Replace**, **Insert below** or **Copy**, with `Ctrl+Z` or **Back to original** to undo. On sites you turned on, it also checks as you write: after you pause, mistakes are underlined; hover one (or press `Alt+Shift+N`) for the card with **Accept**, **Dismiss**, **Add to dictionary** and **Turn off** that type; the Badge shows the count and Nib's state, and its panel lists the suggestions with **Fix all**. Sending a message or clearing a box takes its underlines away. The popup turns Nib on or off for a site, pauses it, shows today's spend against a $1 daily cap, and has the Scratchpad. There is a practice page. Per-site formality in the popup, the dictionary and style profile pages, budget settings, usage history and export arrive in later phases.
+> **Build status.** This guide describes Nib v1.0. Nib is built in phases (see the status table in `CLAUDE.md`). Today (Phase 3) it tests and saves your API key, lets you choose the models, and rewrites text on any site: press the hotkey, click the Nib badge on a site you turned on, or right-click → **Rewrite with Nib**, then **Replace**, **Insert below** or **Copy**, with `Ctrl+Z` or **Back to original** to undo. On sites you turned on, it also checks as you write: after you pause, mistakes are underlined; hover one (or press `Alt+Shift+J`) for the card with **Accept**, **Dismiss**, **Add to dictionary** and **Turn off** that type; the Badge shows the count and Nib's state, and its panel lists the suggestions with **Fix all**. Sending a message or clearing a box takes its underlines away. The popup turns Nib on or off for a site, pauses it, shows today's spend against a $1 daily cap, and has the Scratchpad. There is a practice page. Per-site formality in the popup, the dictionary and style profile pages, budget settings, usage history and export arrive in later phases.
 
 ## 1. What you need (one time)
 
@@ -52,7 +52,7 @@ cd ~/Apps/nib && npm ci && npm run build
 
 **The Badge** (the small round button at the box's corner) shows how the box is doing: the number of suggestions, in the colour of the most important one; a pulsing ring while Nib checks; **✓** when it found nothing; **‖** paused; **○** offline; **$** a budget cap is used up; **!** a problem, with the reason in its tooltip.
 
-**The card** opens when you hover an underline (or press `Alt+Shift+N`). It shows the fix and why, with **Dismiss**, **Add to dictionary** (spelling) and **Turn off** that type. **Dismiss** hides that suggestion in that sentence for 30 days, in every tab; the same mistake elsewhere is still marked. Nib remembers a fingerprint of the suggestion, never your text.
+**The card** opens when you hover an underline (or press `Alt+Shift+J`). It shows the fix and why, with **Dismiss**, **Add to dictionary** (spelling) and **Turn off** that type. **Dismiss** hides that suggestion in that sentence for 30 days, in every tab; the same mistake elsewhere is still marked. Nib remembers a fingerprint of the suggestion, never your text.
 
 **Fix all:** click the Badge → the panel lists the box's suggestions → **Fix all**. This applies only clear spelling, grammar and punctuation fixes, never style, from the last to the first. Any whose text changed meanwhile are skipped, and a note says how many went in, for example "Applied 5 of 6". Click a suggestion in the list to open its card.
 
@@ -61,11 +61,12 @@ cd ~/Apps/nib && npm ci && npm run build
 | Keys (Mac uses Cmd for Ctrl) | Action |
 |---|---|
 | `Ctrl+Shift+Space` | Open or close the rewrite panel (selection, or the whole message) |
-| `Alt+Shift+N` | Jump to the next underline and open its card |
+| `Alt+Shift+J` | Jump to the next underline and open its card |
+| No key until you choose one | Turn checking as you type on or off for the site you're on (a short note says which). On a site Nib isn't on, it opens the popup |
 | In a card: `Enter` / `Esc` / `Tab` | Accept / close (back to your text) / move between buttons |
 | In the panel: `Esc` | Cancel (stops the request; nothing changes) |
 
-Change them at `chrome://extensions/shortcuts` (the options page has a link).
+**Options → Keyboard shortcuts** lists each one as Chrome has it now ("Not set" if it has no key) and opens `chrome://extensions/shortcuts`, where you change them. Chrome doesn't give an extension a key it already uses itself, so if one says "Not set", choose a key there.
 
 ## 6. The popup (toolbar icon)
 

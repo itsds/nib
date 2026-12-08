@@ -324,6 +324,8 @@ export const pushSchema = z.discriminatedUnion('type', [
     type: z.literal('dictionary.result'),
     result: z.enum(['added', 'exists', 'full', 'invalid']),
   }),
+  /** The `toggle-site` hotkey (task 4.10) turned live checking on or off here: a toast in the top frame. */
+  z.object({ type: z.literal('live.toggled'), on: z.boolean() }),
 ]);
 export type Push = z.infer<typeof pushSchema>;
 

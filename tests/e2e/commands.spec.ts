@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures';
+import { TEH, storedSettings, typeAndWait, underlinesIn } from './live-helpers';
 import {
   ENABLED,
   OTHER,
@@ -130,4 +131,65 @@ test('Esc closes the panel and puts the caret back in the field', async ({
       .locator('#ta')
       .evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd]),
   ).toEqual([2, 5]);
+});
+
+test('USR-04: the toggle-site hotkey turns checking as you type off and on for the site you are on', async ({
+  context,
+  extensionId,
+  serviceWorker,
+  setScenario,
+}) => {
+  await setScenario({ check: { issues: [TEH] } });
+  await fromExtensionPage(context, { type: 'key.set', apiKey: 'sk-ant-api03-e2e-mock-key' });
+  await enableSite(context, extensionId, ENABLED);
+  const page = await openFixture(context, ENABLED, 'chat');
+  await expect.poll(() => nibRunning(serviceWorker, page)).toBe(true);
+  await typeAndWait(page, '#note', 'I saw teh cat', 'issues');
+  expect(await underlinesIn(serviceWorker, page, 'note')).toHaveLength(1);
+
+  // Off: the underlines go at once, and the page says so.
+  expect(await pressCommand(serviceWorker, page, 'toggle-site')).toBe('off');
+  await expect(page.getByTestId('nib-toast')).toHaveText(
+    'Nib stopped checking as you type on this site. Rewrites still work.',
+  );
+  await expect.poll(async () => (await underlinesIn(serviceWorker, page, 'note')).length).toBe(0);
+  expect(await storedSettings(serviceWorker)).toMatchObject({
+    sites: { [ENABLED]: { live: false } },
+  });
+
+  // On again: the text is checked again.
+  expect(await pressCommand(serviceWorker, page, 'toggle-site')).toBe('on');
+  await expect(page.getByTestId('nib-toast')).toHaveText('Nib checks as you type on this site.');
+  await expect.poll(async () => (await underlinesIn(serviceWorker, page, 'note')).length).toBe(1);
+
+  // PRV-01: on a site Nib isn't on, the hotkey offers the popup and reads nothing.
+  // grantOrigin stands in for the activeTab grant the key press gives.
+  await grantOrigin(context, extensionId, OTHER);
+  const other = await openFixture(context, OTHER, 'textarea');
+  expect(['popup', 'failed']).toContain(await pressCommand(serviceWorker, other, 'toggle-site'));
+  expect(await nibRunning(serviceWorker, other)).toBe(false);
+  expect(Object.keys((await storedSettings(serviceWorker)).sites as object)).toEqual([ENABLED]);
+});
+
+test("EXT-13: Chrome gives Nib every default hotkey (none is one of Chrome's own)", async ({
+  serviceWorker,
+}) => {
+  type Keys = Record<string, string>;
+  const { suggested, assigned } = await serviceWorker.evaluate(async () => {
+    const manifest = chrome.runtime.getManifest() as {
+      commands?: Record<string, { suggested_key?: { default?: string } }>;
+    };
+    const commands = (await chrome.commands.getAll()) as { name?: string; shortcut?: string }[];
+    const suggested: Keys = {};
+    for (const [name, command] of Object.entries(manifest.commands ?? {})) {
+      if (command.suggested_key?.default) suggested[name] = command.suggested_key.default;
+    }
+    const assigned: Keys = {};
+    for (const command of commands)
+      if (command.name) assigned[command.name] = command.shortcut ?? '';
+    return { suggested, assigned };
+  });
+  expect(Object.keys(suggested).sort()).toEqual(['next-issue', 'open-panel']);
+  for (const [name, key] of Object.entries(suggested)) expect(assigned[name]).toBe(key);
+  expect(assigned['toggle-site']).toBe('');
 });

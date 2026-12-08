@@ -1,4 +1,4 @@
-import type { Commands, CommandTab, NextResult, OpenResult } from './commands';
+import type { Commands, CommandTab, NextResult, OpenResult, ToggleResult } from './commands';
 import type { DictionaryMenuResult, createDictionaryMenu } from './dictionary-menu';
 
 /**
@@ -11,7 +11,7 @@ import type { DictionaryMenuResult, createDictionaryMenu } from './dictionary-me
 
 export interface NibTestHook {
   /** Run a command on the first tab whose URL starts with `urlPrefix`. */
-  command(name: string, urlPrefix: string): Promise<OpenResult | NextResult | null>;
+  command(name: string, urlPrefix: string): Promise<OpenResult | NextResult | ToggleResult | null>;
   /** Click "Rewrite with Nib" in `frameId` (0 = top frame) of that tab. */
   menu(urlPrefix: string, frameId?: number): Promise<OpenResult>;
   /** Click "Add to Nib's dictionary" with `selection` selected in that tab (task 4.3). */

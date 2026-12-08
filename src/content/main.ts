@@ -65,6 +65,10 @@ const DICTIONARY_TOAST = {
   full: "Nib's dictionary is full (5,000 entries). Remove some in Options.",
   invalid: 'Select one word or a short phrase (up to 64 characters, one line).',
 } as const;
+const LIVE_TOAST = {
+  on: 'Nib checks as you type on this site.',
+  off: 'Nib stopped checking as you type on this site. Rewrites still work.',
+} as const;
 /** The one-time notice stays longer: it is a few sentences (FLD-20). */
 const NOTICE_MS = 12_000;
 /** When to look for another checker again after the first focus (FLD-20). */
@@ -855,6 +859,11 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       case 'dictionary.result':
         // The context menu's "Add to Nib's dictionary" (task 4.3).
         toast(DICTIONARY_TOAST[push.result], push.result === 'added' || push.result === 'exists');
+        sendResponse({ handled: true });
+        return undefined;
+      case 'live.toggled':
+        // The `toggle-site` hotkey (task 4.10). Underlines go with config.changed.
+        toast(push.on ? LIVE_TOAST.on : LIVE_TOAST.off, true);
         sendResponse({ handled: true });
         return undefined;
       default:

@@ -186,6 +186,7 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 | content → bg | `dictionary.add` · `category.off` | `word` (one line, ≤ 64 chars) → `{result: added · exists · full}` · `category` → `{off}`: a card's "Add to dictionary" and "Turn off this type" (Phase 3, USR-02, USR-03). Pages hear of it through `config.changed` |
 | bg → content | `issue.next` | the `next-issue` hotkey: the innermost focused frame opens a focused card (Phase 3, OVL-15) |
 | bg → content | `dictionary.result` | `result: added · exists · full · invalid`: the context menu's "Add to Nib's dictionary" went this way; the frame you clicked in shows a toast (Phase 4, task 4.3). Never the word |
+| bg → content | `live.toggled` | `on`: the `toggle-site` hotkey turned checking as you type on or off for this site; the top frame shows a toast (task 4.10). The underlines follow `config.changed` |
 | popup → bg | `site.toggle` · `pause.set` | `origin`, `enabled` · `until` |
 | any | `diag.event` | metadata only: type, origin, timing, tokens, code. Never text |
 | options → bg | `diag.list`, `diag.clear` | The diagnostics page (task 4.7): the background's last 200 events, metadata only, kept in `storage.session` across service worker restarts |
@@ -307,7 +308,7 @@ host_permissions:           https://api.anthropic.com/*  + the preset sites you 
 optional_host_permissions:  https://*/*  http://*/*      (requested per site when you enable one)
 content scripts:            none static; registered at runtime per enabled site
                             (allFrames: true, matchOriginAsFallback: true)
-commands:                   open-panel (Ctrl+Shift+Space), next-issue (Alt+Shift+N), toggle-site (no default key)
+commands:                   open-panel (Ctrl+Shift+Space), next-issue (Alt+Shift+J; Chrome 158 keeps Alt+Shift+N for itself, EXT-13), toggle-site (no default key)
 web_accessible_resources:   none (icons are inline SVG)
 ```
 
@@ -512,7 +513,8 @@ Tasks
   - Options → Back up and move settings. The file (`nib-settings`, file version 1, `src/shared/settings-file.ts`) holds the settings with their `schemaVersion`; a pause is not carried over. Import shows what the file holds first, asks Chrome once for its sites, then replaces your settings. It is checked strictly (`migrateStrict`): unknown fields, wrong values, a newer Nib or a file that isn't Nib's are refused with up to five reasons, and nothing changes; an older file is migrated (EXT-12).
 - [x] 4.9 "Hide browser spellcheck while Nib is active" option (off by default).
   - Options → Live checking. A field Nib checks as you type gets `spellcheck="false"` through the Applier (`hideSpellcheck` in `content/apply.ts`, read back), and exactly its own value back when Nib stops: a pause, the site or its live switch off, the option off, the field gone. A site's own `spellcheck="false"`, or a value it sets meanwhile, stays (FLD-17).
-- [ ] 4.10 Link to `chrome://extensions/shortcuts` to rebind hotkeys.
+- [x] 4.10 Link to `chrome://extensions/shortcuts` to rebind hotkeys.
+  - Options → Keyboard shortcuts lists each hotkey as Chrome has it now (`chrome.commands.getAll`, read again when you come back), "Not set" otherwise, and opens Chrome's shortcuts page. The `toggle-site` hotkey now acts: it turns checking as you type on or off for the site you're on, with a toast; on a site Nib isn't on, it opens the popup. The next-underline default moved to `Alt+Shift+J`: Chrome 158 keeps `Alt+Shift+N` for itself and leaves the command without a key (EXT-13).
 
 Edge cases: `EXT-04`–`06`, `EXT-11`, `EXT-12`, `NET-07`, `NET-10`, `PRV-08`, `PRV-09`, `USR-02`–`06`.
 
