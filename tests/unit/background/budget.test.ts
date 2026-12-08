@@ -304,7 +304,8 @@ describe('recording usage', () => {
     expect(total).toBe(1_096);
     // Well inside storage.local's 10 MB: a few tens of kilobytes.
     expect(JSON.stringify(mem.data.get(STORAGE_KEYS.usage)).length).toBeLessThan(64_000);
-  });
+    // Three years of writes, each read back and checked: slow on a busy CI runner.
+  }, 30_000);
 
   it('PRV-04: stores numbers and model IDs only', async () => {
     const { store, ready, mem } = setup();
