@@ -187,6 +187,14 @@ describe('key handlers', () => {
     expect(states).toEqual(['unknown', 'missing']);
   });
 
+  it('PRV-09: "Remove saved key" leaves no trace of the key in storage', async () => {
+    const { call, mem } = setup();
+    await call('key.set', { apiKey: GOOD });
+    expect(JSON.stringify([...mem.data.entries()])).toContain(GOOD);
+    await call('key.clear');
+    expect(JSON.stringify([...mem.data.entries()])).not.toContain(GOOD);
+  });
+
   it('PRV-03: no response, log entry or settings value ever contains the key', async () => {
     const { call, log, settings, ready } = setup({ savedKey: GOOD });
     await ready;

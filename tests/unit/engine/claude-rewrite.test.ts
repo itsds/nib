@@ -97,6 +97,36 @@ describe('ClaudeEngine.rewrite', () => {
     expect(JSON.stringify(body)).not.toContain(KEY);
   });
 
+  it('PRV-08: a rewrite sends the text you chose, your instruction and style profile, and nothing else of yours', async () => {
+    const fetch = fakeFetch((call) => sse(messageEvents({ chunks: ['Hi.'] }), call.signal));
+    const text = 'Can we move the meeting to Friday?';
+    await collect(
+      new ClaudeEngine({ fetch }).rewrite(
+        request({
+          text,
+          mode: 'custom',
+          instruction: 'Make it sound warmer',
+          styleProfile: 'Short sentences.',
+        }),
+      ),
+    );
+    const body = fetch.calls[0]?.body ?? {};
+    expect(Object.keys(body).sort()).toEqual([
+      'fallbacks',
+      'max_tokens',
+      'messages',
+      'model',
+      'output_config',
+      'stream',
+      'system',
+    ]);
+    const sent = JSON.stringify(body);
+    for (const part of [text, 'Make it sound warmer', 'Short sentences.']) {
+      expect(sent).toContain(part);
+    }
+    expect(sent).not.toContain(KEY);
+  });
+
   it('"Fix only" runs at low effort', async () => {
     const fetch = fakeFetch((call) => sse(messageEvents({ chunks: ['x'] }), call.signal));
     await collect(new ClaudeEngine({ fetch }).rewrite(request({ mode: 'fix', effort: 'high' })));

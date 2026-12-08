@@ -1,6 +1,6 @@
 # Using Nib
 
-> **Build status.** This guide describes Nib v1.0. Nib is built in phases (see the status table in `CLAUDE.md`). Today (Phase 3) it tests and saves your API key, lets you choose the models, and rewrites text on any site: press the hotkey, click the Nib badge on a site you turned on, or right-click → **Rewrite with Nib**, then **Replace**, **Insert below** or **Copy**, with `Ctrl+Z` or **Back to original** to undo. On sites you turned on, it also checks as you write: after you pause, mistakes are underlined; hover one (or press `Alt+Shift+J`) for the card with **Accept**, **Dismiss**, **Add to dictionary** and **Turn off** that type; the Badge shows the count and Nib's state, and its panel lists the suggestions with **Fix all**. Sending a message or clearing a box takes its underlines away. The popup turns Nib on or off for a site, pauses it, shows today's spend against a $1 daily cap, and has the Scratchpad. There is a practice page. Per-site formality in the popup, the dictionary and style profile pages, budget settings, usage history and export arrive in later phases.
+> **Build status.** This guide describes Nib v1.0. Nib is built in phases (see the status table in `CLAUDE.md`). Today (Phase 4) everything below works except what Phase 5 adds: the checks on every site, the soak and stress tests and the accessibility pass. A first run walks you through the key, your sites and your budget. Nib rewrites text on any site (hotkey, the Badge, or right-click → **Rewrite with Nib**) and, on sites you turned on, checks as you write, with cards, **Fix all**, a dictionary and a style profile. Options also holds your sites, the writing and checking settings, a daily and a monthly budget, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts and settings export and import.
 
 ## 1. What you need (one time)
 
@@ -32,11 +32,13 @@ cd ~/Apps/nib && npm ci && npm run build
 
 ## 3. First run (about 2 minutes)
 
-1. The Nib options page opens. Paste your API key and click **Test**. You should see ✓ (the key is then saved). Until a working key is saved, the toolbar icon shows a red **!**.
-2. Tick the sites for live checking: Gmail, claude.ai, ChatGPT, LinkedIn, Slack, WhatsApp Web, Outlook, GitHub. You can change this any time.
+Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you finish, Options offers it again.
+
+1. Paste your API key and click **Test**. You should see ✓ (the key is then saved). Until a working key is saved, the toolbar icon shows a red **!**.
+2. Tick the sites for live checking: Gmail, claude.ai, ChatGPT, LinkedIn, Slack, WhatsApp Web, Outlook, GitHub. Chrome asks once for access to them. You can change this any time in Options → **Sites**.
 3. Set your budget (defaults: $1 per day, $10 per month).
-4. Optional: add words Nib should never flag (names, company and tech terms) and a short style profile, e.g. "Friendly but professional. Short sentences. British spelling."
-5. Try everything on the **practice page** (popup → **Practice page**, or Options → **Try it on the practice page**). It has a one-line box, a text box and a rich text box full of mistakes, and **Start over** puts them back.
+4. Try everything on the **practice page**. It has a one-line box, a text box and a rich text box full of mistakes, and **Start over** puts them back. You can open it again from the popup or Options → **Keyboard shortcuts** → **Try it on the practice page**.
+5. Optional, in Options: add words Nib should never flag (names, company and tech terms) under **Dictionary**, and a short style profile under **Your writing**, e.g. "Friendly but professional. Short sentences. British spelling."
 
 ## 4. Everyday use
 
@@ -56,6 +58,22 @@ cd ~/Apps/nib && npm ci && npm run build
 
 **Fix all:** click the Badge → the panel lists the box's suggestions → **Fix all**. This applies only clear spelling, grammar and punctuation fixes, never style, from the last to the first. Any whose text changed meanwhile are skipped, and a note says how many went in, for example "Applied 5 of 6". Click a suggestion in the list to open its card.
 
+**Options** (right-click the toolbar icon → Options), section by section. Every change reaches open tabs at once:
+
+| Section | What you set |
+|---|---|
+| Anthropic API key | Test, save or remove your key |
+| Sites | Your sites: add one by its address or from the presets, remove one, checking as you type on or off, and formality (casual, neutral, formal) |
+| Dictionary | Words Nib never flags: add, remove, search, import or export a word list (one entry per line). Also from a card, or right-click selected text → **Add "…" to Nib's dictionary** |
+| Your writing | English variety (US, UK, India, Australia, Canada) and your style profile (up to 1,500 characters, with examples) |
+| Live checking | Which types to show, "Also likely mistakes", how long a pause before a check, the Badge, and **Hide Chrome's own spelling underlines while Nib checks a text box** (off by default; the box gets its own setting back when Nib stops) |
+| Budget | Daily and monthly caps, and a hard stop |
+| Usage | Cost, checks, rewrites, tokens and accepted and dismissed suggestions, by month, model and day |
+| Models | The models and effort for checks and rewrites |
+| Keyboard shortcuts | Nib's hotkeys as Chrome has them, and a link to change them |
+| Back up and move settings | Export and import a settings file (section 9) |
+| Diagnostics | Nib's last events for a bug report: **Copy diagnostics**, **Refresh**, **Clear** |
+
 ## 5. Keyboard shortcuts
 
 | Keys (Mac uses Cmd for Ctrl) | Action |
@@ -72,7 +90,7 @@ cd ~/Apps/nib && npm ci && npm run build
 
 - **This site:** live checking on/off and the formality level.
 - **Pause:** 1 hour, or until tomorrow.
-- **Today:** estimated cost and number of checks.
+- **Spend:** today's and this month's estimated cost against your caps.
 - **Scratchpad:** paste any text, rewrite it, copy the result.
 - On browser pages, the Web Store and PDFs it says **Not available on this page**; the Scratchpad still works.
 - Links to the **practice page** and to **Change the hotkey**.
@@ -81,7 +99,9 @@ cd ~/Apps/nib && npm ci && npm run build
 
 - Live checks use Claude Haiku 5.5. A typical day of writing costs a few cents.
 - Rewrites use Claude Opus 5.5, roughly 1–3 cents each.
-- Options → **Usage** shows tokens and estimated dollars per day. Nib pauses live checks when it hits your cap. The Console spend limit is the final safety net.
+- Options → **Budget** sets a daily and a monthly cap (by your local calendar). From 80% of either, the toolbar icon shows an amber **$**, red at the cap. At a cap Nib pauses live checks; a rewrite asks you to confirm, or is blocked if **Hard stop** is on.
+- Options → **Usage** shows, for each month, the estimated cost, checks, rewrites, API calls, tokens and accepted and dismissed suggestions, by model and by day. Months before the last keep their totals only. Numbers and model names only, never text.
+- The Console spend limit is the final safety net.
 
 ## 8. Updating
 
@@ -93,7 +113,9 @@ Then `chrome://extensions` → Nib → **reload** (↻). Open tabs on the sites 
 
 ## 9. Backup and other computers
 
-Options → **Export settings** saves sites, dictionary, style profile and budget (the key is excluded unless you tick it). On another computer or Chrome profile: install, then **Import settings**.
+Options → **Back up and move settings** → **Export settings** saves a file with your sites, dictionary, style profile, checking and model choices and budget. Your API key is in it only if you tick **Include my API key**; anyone with that file can then use the key, so keep it private. A pause is not carried over.
+
+On another computer or Chrome profile: install Nib, then **Import settings…**. Nib shows what the file holds before anything changes; **Import** replaces all your settings (and the key, if the file has one: test it under **Anthropic API key**). Chrome asks once for access to the file's sites; any you don't allow are left out and named. A file that isn't Nib's, comes from a newer Nib, or has anything wrong in it is refused with the reasons, and nothing changes. A file from an older Nib is updated as it's read.
 
 ## 10. Troubleshooting
 
@@ -105,20 +127,28 @@ Options → **Export settings** saves sites, dictionary, style profile and budge
 | Badge shows **‖** | Nib is paused. Popup → **Resume** |
 | Underlines slightly off after a site update | Reload the tab. If it persists, file a bug with diagnostics |
 | Nothing works after moving the folder | Load unpacked again from the new location |
-| Hotkey does nothing | Another app or extension owns it. Rebind at `chrome://extensions/shortcuts` |
+| Hotkey does nothing | Options → **Keyboard shortcuts**: if it says "Not set", Chrome or another extension has that key. Otherwise another app owns it. Choose a key at `chrome://extensions/shortcuts` |
 | "Extension context invalidated" after an update | Reload the tab |
 | A note says Grammarly (or LanguageTool) is also checking the page | Two checkers mark the same mistakes twice. Turn one of them off for that site: Nib's popup → **Disable on this site**, or the other checker's own site setting. The note appears only once; Nib keeps working either way |
 | The Badge's tooltip says live checking is off in this field | The field holds more than 50,000 characters. Select the part you want and press `Ctrl+Shift+Space` to rewrite it |
-| Found a bug | Options → Diagnostics → **Copy** and use the bug template in `docs/TESTING.md` |
+| Found a bug | Options → **Diagnostics** → **Copy diagnostics**, then paste it into the bug template in `docs/TESTING.md`. It holds versions, switches, counts and timings, never your text, sites or key |
 
 ## 11. Privacy
 
 - Nib reads text only on sites you enabled, or when you call it yourself (hotkey, context menu, Scratchpad).
 - It never reads password, payment or one-time-code fields.
 - To tell whether Grammarly or LanguageTool also runs on a page, Nib only looks for the markers they add to the page. It reads none of their data.
-- What's sent to Anthropic: only the paragraphs being checked or rewritten, plus your dictionary and style profile.
-- Nothing you type is saved to disk by Nib. Diagnostics contain timings and error codes only.
-- Your API key is stored in this Chrome profile's extension storage. On a shared computer, set a Console spend limit, and revoke the key in the Console if you lose control of the computer.
+- What's sent to Anthropic, and nothing else of yours:
+  - **A check:** only the paragraphs that changed since the last check (a long paragraph goes in parts, each with the text just before it), your dictionary (the first 300 entries), your style profile, and switches: English variety, formality, model and effort. Never the page's address, other boxes or anything else on the page.
+  - **A rewrite:** the text you chose (your selection, or the whole message), your instruction in **Custom**, your style profile and English variety.
+  - Your key goes with each request, in a header, as Anthropic requires.
+- Nothing you type is saved to disk by Nib. Answers to checks are kept in memory only, and are gone when Chrome closes. Usage holds numbers and model names; a dismissed suggestion is kept as a fingerprint; diagnostics hold timings and error codes only.
+- **Incognito:** Nib is off in incognito windows unless you allow it (`chrome://extensions` → Nib → **Details** → **Allow in Incognito**). Then it works there with the same sites, settings and key, and keeps nothing more: answers stay in memory, and usage counts and dismissed fingerprints are saved as in a normal window.
+- **Your API key** is stored in this Chrome profile's extension storage (`chrome.storage.local`), on this computer's disk, unencrypted. Content scripts and web pages can't read it, but anyone who can use this Chrome profile, or read its files, can. On a shared computer:
+  - Use your own computer account or a Chrome profile only you use.
+  - Set a monthly spend limit in the Console, and turn on **Hard stop** in Options → Budget.
+  - Don't export the key with your settings.
+  - When you're done, or if you lose control of the computer: revoke the key in the Console (Nib then shows a red **!**), and in Options → **Anthropic API key** click **Remove saved key**.
 
 ## 12. Uninstall
 

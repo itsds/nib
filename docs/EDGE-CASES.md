@@ -186,7 +186,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | EXT-02 | Nib updated or reloaded while tabs are open | Old content scripts detect the invalidated context and remove their UI silently; re-inject into open enabled tabs on install/update | 1 | E |
 | EXT-03 | Browser restart | Registrations and settings survive; caches are cleared | 1 | E |
 | EXT-04 | Site permission removed in `chrome://extensions` | Update the registry; show the site as disabled | 1/4 | E |
-| EXT-05 | Incognito | Off by default; if you allow it, same allowlist and no persistent cache | 4 | M |
+| EXT-05 | Incognito | Off by default; if you allow it, same allowlist and no persistent cache | 4 | U+M |
 | EXT-06 | Several Chrome profiles | Separate installs; copy settings with export/import | 4 | M |
 | EXT-07 | `chrome://` pages, the Web Store, the PDF viewer, `view-source:` | Content scripts can't run; the popup says "Not available on this page" | 1 | M |
 | EXT-08 | The unpacked folder is moved or deleted | Nib stops working; USAGE.md warns to keep the folder in one place | 1 | Docs |
@@ -207,8 +207,8 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | PRV-05 | Model output | Render as text only (`textContent`) | 1 | Lint+E |
 | PRV-06 | Messages from the page (`window.postMessage`) | Ignore them; validate runtime messages and check the sender | 0 | U |
 | PRV-07 | Trusted Types or strict CSP pages (Gmail, GitHub) | No `innerHTML`; use constructable stylesheets; pass on the strict fixture | 2 | E |
-| PRV-08 | What is sent to Anthropic | Only the paragraphs being checked, plus dictionary and style profile; documented in USAGE.md | 4 | Docs |
-| PRV-09 | Shared computer | USAGE.md explains where the key is stored; recommend a Console spend limit and revoking the key if needed | 4 | Docs |
+| PRV-08 | What is sent to Anthropic | Only the paragraphs being checked, plus dictionary and style profile; documented in USAGE.md | 4 | U+Docs |
+| PRV-09 | Shared computer | USAGE.md explains where the key is stored; recommend a Console spend limit and revoking the key if needed | 4 | U+Docs |
 
 ## SITE — Site-specific behaviour (confirm in Phase 2, re-check in Phase 5)
 

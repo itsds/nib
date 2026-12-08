@@ -519,7 +519,7 @@ Tasks
 Edge cases: `EXT-04`–`06`, `EXT-11`, `EXT-12`, `NET-07`, `NET-10`, `PRV-08`, `PRV-09`, `USR-02`–`06`.
 
 Exit criteria
-- [ ] Onboarding E2E passes; settings migration tests pass; a revoked permission is handled; a budget hard stop with mocked usage passes; import rejects invalid files.
+- [x] Onboarding E2E passes; settings migration tests pass; a revoked permission is handled; a budget hard stop with mocked usage passes; import rejects invalid files.
 
 Your hands-on check: go through onboarding from scratch in a fresh Chrome profile. Add a word to the dictionary and see underlines for it disappear in an open tab.
 
