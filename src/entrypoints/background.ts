@@ -6,6 +6,7 @@ import { createEngine } from '../background/engine-factory';
 import { createBudget } from '../background/budget';
 import { createCheckCache } from '../background/cache';
 import { createCheckHandlers, ownerOf } from '../background/check';
+import { createDismissStore } from '../background/dismissed';
 import { createHandlers, currentKeyState } from '../background/handlers';
 import { createKeyStatusStore } from '../background/key-status';
 import { createCheckQueue } from '../background/queue';
@@ -100,6 +101,7 @@ export default defineBackground(() => {
         keyStatus,
         engine,
         cache: createCheckCache({ area: sessionArea() }),
+        dismissed: createDismissStore(),
         queue: checkQueue,
         budget,
         log,

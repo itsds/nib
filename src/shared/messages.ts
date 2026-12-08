@@ -42,6 +42,9 @@ export const issueSchema = z.object({
 });
 export type Issue = z.infer<typeof issueSchema>;
 
+/** A dismiss key (core/issues.ts, issueKey): "i" and a hash in base 36. Never text. */
+export const DISMISS_KEY_PATTERN = /^i[0-9a-z]{1,16}$/;
+
 /**
  * An issue as a content script gets it, after the background's checks
  * (PLAN 3.3, step 6; core/issues.ts). Offsets are in the text of the unit
@@ -118,6 +121,8 @@ export const requestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('budget.status') }),
   /** "Add to dictionary" on a card (USR-03). Stored in your settings, never logged. */
   z.object({ type: z.literal('dictionary.add'), word: dictionaryWordSchema }),
+  /** "Dismiss" on a card: kept for 30 days by its key, a hash (task 3.10, USR-02). */
+  z.object({ type: z.literal('dismiss.add'), key: z.string().regex(DISMISS_KEY_PATTERN) }),
   /** "Turn off this type" on a card (USR-02). */
   z.object({ type: z.literal('category.off'), category: z.enum(CATEGORIES) }),
   /** What a content script needs to know. Content scripts can't read chrome.storage (PLAN 3.10, rule 1). */
@@ -149,6 +154,7 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'budget.status': 'any',
   // You pressed the card's button; the content script sends nothing else.
   'dictionary.add': 'any',
+  'dismiss.add': 'any',
   'category.off': 'any',
   'content.config': 'any',
   'options.open': 'any',
@@ -219,6 +225,7 @@ export const responseSchemas = {
     })
     .strict(),
   'dictionary.add': z.object({ result: z.enum(['added', 'exists', 'full']) }),
+  'dismiss.add': z.object({ result: z.enum(['added', 'exists']) }),
   'category.off': z.object({ off: z.literal(true) }),
   'options.open': z.object({ opened: z.literal(true) }),
   'site.toggle': z.object({ enabled: z.boolean() }),

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { issueKey } from '../../../src/core/issues';
 import { createHandlers, type HandlerDeps } from '../../../src/background/handlers';
 import { createKeyStatusStore } from '../../../src/background/key-status';
 import type { Handler } from '../../../src/background/router';
@@ -530,5 +531,17 @@ describe('card settings (task 3.8)', () => {
     });
     expect(REQUEST_ACCESS['dictionary.add']).toBe('any');
     expect(REQUEST_ACCESS['category.off']).toBe('any');
+  });
+
+  it('PRV-04: dismiss.add takes only a dismiss key, never text', () => {
+    const parse = (key: string) => requestSchema.safeParse({ type: 'dismiss.add', key }).success;
+    expect(parse(issueKey('I saw', 'teh', 'cat', 'the'))).toBe(true);
+    expect(parse('iabc123')).toBe(true);
+    expect(parse('teh')).toBe(false);
+    expect(parse('i teh cat')).toBe(false);
+    expect(parse('i')).toBe(false);
+    expect(parse(`i${'a'.repeat(17)}`)).toBe(false);
+    expect(parse('IABC')).toBe(false);
+    expect(REQUEST_ACCESS['dismiss.add']).toBe('any');
   });
 });

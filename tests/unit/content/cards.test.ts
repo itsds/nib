@@ -81,6 +81,7 @@ function setup(options: { focused?: LiveField | null } = {}) {
   const hides: { test: (issue: LiveIssue) => boolean; reason: string; confirm: () => void }[] = [];
   const restore = vi.fn();
   const ports = {
+    dismissAdd: vi.fn((_key: string) => Promise.resolve()),
     dictionaryAdd: vi.fn(() => Promise.resolve('added' as const)),
     categoryOff: vi.fn(() => Promise.resolve()),
   };
@@ -271,6 +272,10 @@ describe('suggestion cards', () => {
     expect(t.hides[0]?.reason).toBe('dismiss');
     expect(t.hides[0]?.test(teh)).toBe(true);
     expect(t.hides[0]?.test(issue('b', 9, 'teh'))).toBe(false);
+    // Task 3.10: the background remembers it by its key, then the page's hide is confirmed.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.ports.dismissAdd).toHaveBeenCalledWith('k-a');
+    expect(t.hides[0]?.confirm).toHaveBeenCalled();
 
     t.move(100, 100);
     t.move(10, 15);
@@ -292,6 +297,20 @@ describe('suggestion cards', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(t.toasts.at(-1)).toEqual([CARD_MESSAGES.categoryFailed, false]);
     expect(t.hides[2]?.confirm).not.toHaveBeenCalled();
+  });
+
+  it('USR-02: a dismissal the background could not save stays hidden on this page, and says so', async () => {
+    const teh = issue('a', 0, 'teh');
+    const { live } = fakeField('f1', [teh]);
+    const t = setup();
+    t.ports.dismissAdd.mockRejectedValueOnce(new Error('gone'));
+    t.draw([drawnOf(live, teh, box(0))]);
+    t.move(10, 15);
+    vi.advanceTimersByTime(250);
+    t.card()?.actions.dismiss();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.hides[0]?.confirm).not.toHaveBeenCalled();
+    expect(t.toasts).toEqual([[CARD_MESSAGES.dismissFailed, false]]);
   });
 
   it('USR-03: Add to dictionary hides the word everywhere and saves it', async () => {

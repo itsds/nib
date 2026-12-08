@@ -52,6 +52,8 @@ cd ~/Apps/nib && npm ci && npm run build
 
 **The Badge** (the small round button at the box's corner) shows how the box is doing: the number of suggestions, in the colour of the most important one; a pulsing ring while Nib checks; **✓** when it found nothing; **‖** paused; **○** offline; **$** today's budget is used up; **!** a problem, with the reason in its tooltip.
 
+**The card** opens when you hover an underline (or press `Alt+Shift+N`). It shows the fix and why, with **Dismiss**, **Add to dictionary** (spelling) and **Turn off** that type. **Dismiss** hides that suggestion in that sentence for 30 days, in every tab; the same mistake elsewhere is still marked. Nib remembers a fingerprint of the suggestion, never your text.
+
 **Fix all:** click the Badge → the panel lists the box's suggestions → **Fix all**. This applies only clear spelling, grammar and punctuation fixes, never style, from the last to the first. Any whose text changed meanwhile are skipped, and a note says how many went in, for example "Applied 5 of 6". Click a suggestion in the list to open its card.
 
 ## 5. Keyboard shortcuts

@@ -440,6 +440,9 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     hide,
     restorer: restorerFor,
     ports: {
+      dismissAdd: async (key) => {
+        await sendRequest({ type: 'dismiss.add', key });
+      },
       dictionaryAdd: async (word) => (await sendRequest({ type: 'dictionary.add', word })).result,
       categoryOff: async (category) => {
         await sendRequest({ type: 'category.off', category });

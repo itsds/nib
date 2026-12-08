@@ -180,6 +180,7 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 | Port `rewrite` → bg | `start` · `cancel` | `mode`, `text`, `instruction?`, `site` |
 | bg → Port `rewrite` | `thinking` · `delta` · `done` · `error` | `text` · `fullText`, `usage`, `stopReason` · `code`, `message` |
 | content → bg | `budget.status` | → `{spentTodayUsd, capUsd, state}` |
+| content → bg | `dismiss.add` | `key` (the dismiss key: `i` and a base-36 hash, never text) → `{result: added · exists}`: a card's "Dismiss", kept 30 days in `nib.dismissed` and applied by the check pipeline in every tab (Phase 3, USR-02) |
 | content → bg | `dictionary.add` · `category.off` | `word` (one line, ≤ 64 chars) → `{result: added · exists · full}` · `category` → `{off}`: a card's "Add to dictionary" and "Turn off this type" (Phase 3, USR-02, USR-03). Pages hear of it through `config.changed` |
 | bg → content | `issue.next` | the `next-issue` hotkey: the innermost focused frame opens a focused card (Phase 3, OVL-15) |
 | popup → bg | `site.toggle` · `pause.set` | `origin`, `enabled` · `until` |
@@ -288,6 +289,7 @@ Migrations: `migrate(old) -> Settings` runs on every startup. Defaults are deep-
 | `MAX_ISSUES_RENDERED` | 100 per field | Only visible ones are drawn |
 | `HOVER_OPEN_MS` / `HOVER_CLOSE_MS` | 250 / 300 | |
 | `DISMISS_TTL_DAYS` | 30 | |
+| `MAX_DISMISSED` | 5,000 | The oldest dismissals go first |
 | Budget defaults | $1 per day, $10 per month, warning at 80% | |
 
 ### 3.9 Manifest permissions
@@ -460,7 +462,7 @@ Tasks
 - [x] 3.7 Underline styles: red for correctness, blue for clarity and word choice, violet for tone. Dark-mode aware; `prefers-reduced-motion`; hidden when printing.
 - [x] 3.8 Card: suggestion(s), reason, Accept / Dismiss / Add to dictionary / Turn off this type. A hover card never takes focus; the `next-issue` command opens a focused card (Enter applies, Esc returns the caret).
 - [x] 3.9 Badge: issue count and states (checking, all good, paused, offline, budget, error). The Badge panel lists issues, offers **Fix all** (correctness with high confidence only, applied from the end backwards) and the rewrite tools.
-- [ ] 3.10 Dismiss memory (key = paragraph context hash + original + replacement, 30 days).
+- [x] 3.10 Dismiss memory (key = paragraph context hash + original + replacement, 30 days).
 - [ ] 3.11 Sent or cleared fields: wipe the overlay and cancel requests.
 - [ ] 3.12 Eval: build `tests/eval/dataset.jsonl` (about 150 items) and `run-eval.ts`; tune the check prompt until the gates pass.
 

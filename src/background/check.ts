@@ -9,6 +9,7 @@ import type { Settings, SettingsStore } from '../shared/settings';
 import { isOriginEnabled, originOf } from '../shared/sites';
 import type { Budget } from './budget';
 import { type CachedIssue, type CheckCache, cacheKey } from './cache';
+import type { DismissStore } from './dismissed';
 import type { KeyStatusStore } from './key-status';
 import type { CheckQueue } from './queue';
 import type { Handler, Sender } from './router';
@@ -28,6 +29,10 @@ import type { SecretStore } from './secrets';
  * API finds too large, is split in two and each half sent once (NET-09).
  * Every billed attempt is recorded for the budget. Diagnostics hold numbers
  * and codes, never text (PLAN 3.10).
+ *
+ * The answers, cached or new, then go through the issue pipeline with the
+ * settings and dismissals as they are now (task 3.10: a dismissed
+ * suggestion stays dismissed in every tab for 30 days, USR-02, LLM-05).
  */
 
 export interface CheckDeps {
@@ -36,6 +41,8 @@ export interface CheckDeps {
   keyStatus: Pick<KeyStatusStore, 'get'>;
   engine: Engine;
   cache: CheckCache;
+  /** Dismissed suggestions (task 3.10). */
+  dismissed: DismissStore;
   queue: CheckQueue;
   budget: Pick<Budget, 'status' | 'record'>;
   log: Logger;
@@ -48,6 +55,7 @@ type Unit = RequestOf<'check.request'>['paragraphs'][number];
 export interface CheckHandlers {
   'check.request': Handler<'check.request'>;
   'check.cancel': Handler<'check.cancel'>;
+  'dismiss.add': Handler<'dismiss.add'>;
 }
 
 function tabIdOf(sender: Sender): number | null {
@@ -73,7 +81,8 @@ function halves<T>(items: readonly T[]): [T[], T[]] {
 }
 
 export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
-  const { settings, secrets, keyStatus, engine, cache, queue, budget, log, isOnline } = deps;
+  const { settings, secrets, keyStatus, engine, cache, dismissed, queue, budget, log, isOnline } =
+    deps;
   const now = deps.now ?? Date.now;
 
   interface Run {
@@ -248,10 +257,12 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
       // they are now: a word added to the dictionary or a type turned off
       // while the check was out applies to its answer too (USR-03, USR-06).
       const latest = misses.length > 0 ? await settings.get() : current;
+      const dismissedKeys = await dismissed.current();
       const options = {
         categories: latest.categories,
         minConfidence: latest.minConfidence,
         dictionary: toDictionary(latest.dictionary),
+        isDismissed: (key: string) => dismissedKeys.has(key),
       };
       const dropped: Partial<Record<DropReason, number>> = {};
       const results: CheckResultMessage['results'] = request.paragraphs.map((unit) => {
@@ -271,5 +282,12 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
 
     'check.cancel': async ({ fieldKey }, { sender }) =>
       Promise.resolve({ cancelled: queue.cancel(laneOf(sender, fieldKey)) }),
+
+    // A card's "Dismiss" (USR-02): the key is a hash; neither it nor any text is logged.
+    'dismiss.add': async ({ key }) => {
+      const result = await dismissed.add(key);
+      log.info('diag', { kind: `dismiss.${result}` });
+      return { result };
+    },
   };
 }

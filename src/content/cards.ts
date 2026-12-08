@@ -29,6 +29,8 @@ export type CardState = CardProps;
 
 /** What a card's buttons ask of the page: settings live in the background. */
 export interface CardPorts {
+  /** Remember a dismissal for 30 days, by its key (task 3.10). */
+  dismissAdd(key: string): Promise<void>;
   dictionaryAdd(word: string): Promise<'added' | 'exists' | 'full'>;
   categoryOff(category: Category): Promise<void>;
 }
@@ -77,6 +79,7 @@ export const CARD_MESSAGES = {
   island: "Nib can't change that part: it holds a mention or a link.",
   unsupported: "Couldn't apply the fix here. Edit it by hand.",
   failed: "Couldn't apply the fix cleanly. Press Ctrl+Z to undo.",
+  dismissFailed: "Couldn't remember this: it's hidden on this page only.",
   dictionaryFull: 'Your dictionary is full (5,000 entries). Remove some in Options.',
   dictionaryFailed: "Couldn't save the word. Try again from Options.",
   categoryFailed: "Couldn't change the setting. Try again from Options.",
@@ -243,9 +246,14 @@ export function createCards(options: CardsOptions): Cards {
 
   function dismiss(card: Open): void {
     const { key } = card.issue;
-    // Task 3.10 keeps it dismissed for 30 days; here, for this page.
-    options.hide((issue) => issue.key === key, 'dismiss');
+    // Gone at once in every field of the page; the background keeps it
+    // dismissed for 30 days, in every tab (task 3.10, USR-02).
+    const handle = options.hide((issue) => issue.key === key, 'dismiss');
     close(card.focused);
+    options.ports.dismissAdd(key).then(
+      () => handle.confirm(),
+      () => options.toast(CARD_MESSAGES.dismissFailed, false),
+    );
   }
 
   function addToDictionary(card: Open): void {

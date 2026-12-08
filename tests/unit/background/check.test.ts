@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBudget } from '../../../src/background/budget';
 import { createCheckCache } from '../../../src/background/cache';
 import { createCheckHandlers, laneOf, ownerOf } from '../../../src/background/check';
+import { createDismissStore } from '../../../src/background/dismissed';
 import { createKeyStatusStore } from '../../../src/background/key-status';
 import { createCheckQueue } from '../../../src/background/queue';
 import type { HandlerContext } from '../../../src/background/router';
@@ -109,12 +110,14 @@ async function setup(options: Options = {}) {
   const budget = createBudget({ settings, area: mem.area, now: () => NOW });
   const queue = createCheckQueue({ now: () => NOW });
   const cache = createCheckCache({ area: session.area });
+  const dismissed = createDismissStore({ area: mem.area, now: () => NOW });
   const handlers = createCheckHandlers({
     settings,
     secrets,
     keyStatus,
     engine,
     cache,
+    dismissed,
     queue,
     budget,
     log,
@@ -138,6 +141,7 @@ async function setup(options: Options = {}) {
     check,
     budget,
     cache,
+    dismissed,
     queue,
     log,
     mem,
@@ -263,6 +267,33 @@ describe('check.request', () => {
       ]),
     );
     expect(JSON.stringify(diag)).not.toContain('Their');
+  });
+
+  it('USR-02, LLM-05: a dismissed suggestion is dropped from new and cached answers alike', async () => {
+    const { request, handlers, check, log } = await setup();
+    const first = await request();
+    const has = first.results[1]?.issues[0];
+    expect(has?.original).toBe('has');
+    const added = await handlers['dismiss.add']({ type: 'dismiss.add', key: has?.key ?? '' }, page);
+    expect(added).toEqual({ result: 'added' });
+
+    // From the cache: no new request, and "has" stays dismissed; "Their" stays.
+    const again = await request();
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(again.results.map((r) => r.issues.map((i) => i.original))).toEqual([['Their'], []]);
+    // Diagnostics say what happened, never the key or any text.
+    const logged = JSON.stringify(log.entries());
+    expect(logged).toContain('dismiss.added');
+    expect(logged).toContain('issues.dismissed');
+    expect(logged).not.toContain(has?.key ?? '-');
+    expect(logged).not.toContain('has a apple');
+  });
+
+  it('USR-02: dismissing again renews it', async () => {
+    const { handlers } = await setup();
+    const add = () => handlers['dismiss.add']({ type: 'dismiss.add', key: 'iabc123' }, page);
+    expect(await add()).toEqual({ result: 'added' });
+    expect(await add()).toEqual({ result: 'exists' });
   });
 
   it('USR-03: a word added to the dictionary while the check is out applies to its answer', async () => {
@@ -419,6 +450,7 @@ describe('check.request', () => {
       keyStatus: createKeyStatusStore(mem.area),
       engine: mock,
       cache: createCheckCache(),
+      dismissed: createDismissStore({ area: mem.area }),
       queue: createCheckQueue(),
       budget: createBudget({ settings, area: mem.area }),
       log: createLogger(),
