@@ -57,6 +57,13 @@ export interface NibContent {
 }
 
 const TOAST_MS = 5_000;
+/** What the context menu's "Add to Nib's dictionary" did (task 4.3). */
+const DICTIONARY_TOAST = {
+  added: "Added to Nib's dictionary. Nib won't flag it again.",
+  exists: "It's already in Nib's dictionary.",
+  full: "Nib's dictionary is full (5,000 entries). Remove some in Options.",
+  invalid: 'Select one word or a short phrase (up to 64 characters, one line).',
+} as const;
 /** The one-time notice stays longer: it is a few sentences (FLD-20). */
 const NOTICE_MS = 12_000;
 /** When to look for another checker again after the first focus (FLD-20). */
@@ -789,6 +796,11 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         // OVL-15: the hotkey goes to the field you are in.
         if (!isFocusedFrame() || !config.siteEnabled) return undefined;
         sendResponse({ handled: cards.next() });
+        return undefined;
+      case 'dictionary.result':
+        // The context menu's "Add to Nib's dictionary" (task 4.3).
+        toast(DICTIONARY_TOAST[push.result], push.result === 'added' || push.result === 'exists');
+        sendResponse({ handled: true });
         return undefined;
       default:
         return undefined;

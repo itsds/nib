@@ -46,6 +46,8 @@ export const MAX_DISMISSED = 5_000;
 export const BUDGET_DEFAULTS = { dailyUsd: 1, monthlyUsd: 10, warnAt: 0.8 } as const;
 
 export const MAX_DICTIONARY_ENTRIES = 5_000;
+/** A dictionary entry is a word or short phrase: one line, at most this long. */
+export const MAX_DICTIONARY_WORD = 64;
 export const MAX_STYLE_PROFILE_CHARS = 1_500;
 
 /** Diagnostics keep the most recent events in memory (PLAN 4.7). */

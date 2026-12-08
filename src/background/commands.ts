@@ -47,10 +47,20 @@ export interface CommandsDeps {
   log: Logger;
 }
 
+export type MenuContext = 'editable' | 'selection';
+
 export interface MenusApi {
   removeAll(): Promise<void>;
-  create(properties: { id: string; title: string; contexts: ['editable', 'selection'] }): void;
+  create(properties: {
+    id: string;
+    title: string;
+    contexts: [MenuContext, ...MenuContext[]];
+  }): void;
 }
+
+/** "Add to Nib's dictionary" for selected text (task 4.3). `%s` is Chrome's placeholder for the selection. */
+export const DICTIONARY_MENU_ID = 'nib-dictionary';
+export const DICTIONARY_MENU_TITLE = 'Add “%s” to Nib’s dictionary';
 
 function isHandled(reply: unknown): boolean {
   return (
@@ -179,8 +189,9 @@ export function createCommands(deps: CommandsDeps) {
 
 export type Commands = ReturnType<typeof createCommands>;
 
-/** The context menu item, created on install and update. */
+/** The context menu items, created on install and update. */
 export async function createMenus(menus: MenusApi): Promise<void> {
   await menus.removeAll();
   menus.create({ id: MENU_ID, title: MENU_TITLE, contexts: ['editable', 'selection'] });
+  menus.create({ id: DICTIONARY_MENU_ID, title: DICTIONARY_MENU_TITLE, contexts: ['selection'] });
 }

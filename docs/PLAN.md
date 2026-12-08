@@ -183,6 +183,7 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 | content → bg | `dismiss.add` | `key` (the dismiss key: `i` and a base-36 hash, never text) → `{result: added · exists}`: a card's "Dismiss", kept 30 days in `nib.dismissed` and applied by the check pipeline in every tab (Phase 3, USR-02) |
 | content → bg | `dictionary.add` · `category.off` | `word` (one line, ≤ 64 chars) → `{result: added · exists · full}` · `category` → `{off}`: a card's "Add to dictionary" and "Turn off this type" (Phase 3, USR-02, USR-03). Pages hear of it through `config.changed` |
 | bg → content | `issue.next` | the `next-issue` hotkey: the innermost focused frame opens a focused card (Phase 3, OVL-15) |
+| bg → content | `dictionary.result` | `result: added · exists · full · invalid`: the context menu's "Add to Nib's dictionary" went this way; the frame you clicked in shows a toast (Phase 4, task 4.3). Never the word |
 | popup → bg | `site.toggle` · `pause.set` | `origin`, `enabled` · `until` |
 | any | `diag.event` | metadata only: type, origin, timing, tokens, code. Never text |
 | options → bg | `key.status` | → `{state: missing · unknown · valid · invalid}`. Never the key |
@@ -493,7 +494,8 @@ Tasks
   - Chrome opens `options.html#welcome` on install. Every step can be skipped; until setup is done, the options page offers it again. Settings version 2 adds `onboarded`.
 - [x] 4.2 Sites manager: list, add the current site (permission prompt), remove, formality per site, live on or off per site.
   - Options → Sites lists your sites with their live switch and formality, adds one by its address or from the presets (one Chrome prompt) and removes one (Nib gives the access back). The popup adds the site you're on and has its live switch and formality.
-- [ ] 4.3 Dictionary manager: add, remove, search, import and export; "Add to dictionary" from the Card and the context menu; applied instantly to open tabs.
+- [x] 4.3 Dictionary manager: add, remove, search, import and export; "Add to dictionary" from the Card and the context menu; applied instantly to open tabs.
+  - Options → Dictionary; a word list is a text file with one entry per line (import adds to what you have). The context menu item "Add “…” to Nib’s dictionary" shows for selected text on any site (you acted, PRV-01) and answers with a toast where Nib runs.
 - [ ] 4.4 Style profile editor (max 1,500 characters, with examples); dialect; category toggles; confidence threshold; models and effort; debounce.
 - [ ] 4.5 Budget: daily and monthly caps, a warning at 80%, hard stop (live checks pause; a rewrite asks for confirmation or is blocked).
 - [ ] 4.6 Usage dashboard: per day and per model tokens, estimated cost, requests, accepted and dismissed counts (no text).

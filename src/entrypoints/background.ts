@@ -1,7 +1,8 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 import { showKeyState } from '../background/badge';
-import { MENU_ID, createCommands, createMenus } from '../background/commands';
+import { DICTIONARY_MENU_ID, MENU_ID, createCommands, createMenus } from '../background/commands';
+import { createDictionaryMenu } from '../background/dictionary-menu';
 import { createEngine } from '../background/engine-factory';
 import { createBudget } from '../background/budget';
 import { createCheckCache } from '../background/cache';
@@ -52,6 +53,7 @@ export default defineBackground(() => {
     extensionOrigin: browser.runtime.getURL('/'),
     log,
   });
+  const dictionaryMenu = createDictionaryMenu({ settings, tabs: browser.tabs, log });
   if (import.meta.env.MODE === 'e2e') {
     // Chrome can leave Nib's own pages (the practice page) out of what tabs.query
     // says, so the hook also lists them from runtime.getContexts.
@@ -68,6 +70,7 @@ export default defineBackground(() => {
         commands,
         allTabs,
         browser.scripting as unknown as Parameters<typeof createTestHook>[2],
+        dictionaryMenu,
       ),
     });
   }
@@ -183,5 +186,8 @@ export default defineBackground(() => {
   });
   browser.contextMenus.onClicked.addListener((info, tab) => {
     if (info.menuItemId === MENU_ID && tab) void commands.openPanel(tab, 'menu', info.frameId);
+    if (info.menuItemId === DICTIONARY_MENU_ID) {
+      void dictionaryMenu.onClick(info.selectionText, tab, info.frameId);
+    }
   });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
+import { DictionarySection } from './DictionarySection';
 import { KeySection } from './KeySection';
 import { ModelsSection } from './ModelsSection';
 import { ShortcutSection } from './ShortcutSection';
@@ -54,6 +55,7 @@ export function App() {
           )}
           <KeySection />
           <SitesSection handle={handle} />
+          <DictionarySection handle={handle} />
           <ModelsSection />
           <ShortcutSection />
         </>

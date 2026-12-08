@@ -6,6 +6,8 @@ import {
   MENU_TITLE,
   createCommands,
   createMenus,
+  DICTIONARY_MENU_ID,
+  DICTIONARY_MENU_TITLE,
 } from '../../../src/background/commands';
 import { CONTENT_SCRIPT_FILE } from '../../../src/background/sites';
 import { createTestHook } from '../../../src/background/test-hook';
@@ -233,7 +235,7 @@ describe('open-panel command and context menu', () => {
 describe('context menu item', () => {
   it('is recreated cleanly on install and update', async () => {
     const calls: string[] = [];
-    let created: unknown;
+    const created: unknown[] = [];
     await createMenus({
       removeAll: () => {
         calls.push('removeAll');
@@ -241,15 +243,15 @@ describe('context menu item', () => {
       },
       create: (props) => {
         calls.push('create');
-        created = props;
+        created.push(props);
       },
     });
-    expect(calls).toEqual(['removeAll', 'create']);
-    expect(created).toEqual({
-      id: MENU_ID,
-      title: MENU_TITLE,
-      contexts: ['editable', 'selection'],
-    });
+    expect(calls).toEqual(['removeAll', 'create', 'create']);
+    expect(created).toEqual([
+      { id: MENU_ID, title: MENU_TITLE, contexts: ['editable', 'selection'] },
+      // Task 4.3: only for selected text.
+      { id: DICTIONARY_MENU_ID, title: DICTIONARY_MENU_TITLE, contexts: ['selection'] },
+    ]);
   });
 });
 

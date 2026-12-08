@@ -1,6 +1,6 @@
 import { isPaused } from '../core/pause';
 import type { Engine } from '../engine/engine';
-import { MAX_DICTIONARY_ENTRIES } from '../shared/constants';
+import { addWords } from '../shared/dictionary';
 import { type Logger, sanitizeMeta } from '../shared/log';
 import type { KeyState } from '../shared/messages';
 import type { SettingsStore } from '../shared/settings';
@@ -151,18 +151,11 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     // A card's "Add to dictionary" (USR-03). Every open page hears about it
     // through `config.changed`. The word is never logged.
     'dictionary.add': async ({ word }) => {
-      const lower = word.toLocaleLowerCase();
       let result: 'added' | 'exists' | 'full' = 'added';
       await settings.update((current) => {
-        if (current.dictionary.some((entry) => entry.toLocaleLowerCase() === lower)) {
-          result = 'exists';
-          return current;
-        }
-        if (current.dictionary.length >= MAX_DICTIONARY_ENTRIES) {
-          result = 'full';
-          return current;
-        }
-        return { ...current, dictionary: [...current.dictionary, word] };
+        const out = addWords(current.dictionary, [word]);
+        result = out.added ? 'added' : out.full ? 'full' : 'exists';
+        return out.added ? { ...current, dictionary: out.dictionary } : current;
       });
       log.info('diag', { kind: `dictionary.${result}` });
       return { result };

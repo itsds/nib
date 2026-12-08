@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { browser } from 'wxt/browser';
-import { MAX_BATCH, MAX_REWRITE_CHARS } from './constants';
+import { MAX_BATCH, MAX_DICTIONARY_WORD, MAX_REWRITE_CHARS } from './constants';
 import { ERROR_CODES, NibError, type ErrorCode } from './errors';
 import { isOrigin } from './guards';
 import { COMMAND_NAMES, LOG_EVENTS } from './log';
@@ -84,8 +84,8 @@ export type Usage = z.infer<typeof usageSchema>;
 // ---------------------------------------------------------------------------
 
 /** A word or short phrase for the dictionary: one line, as you typed it. */
-export const MAX_DICTIONARY_WORD = 64;
-const dictionaryWordSchema = z
+export { MAX_DICTIONARY_WORD };
+export const dictionaryWordSchema = z
   .string()
   .trim()
   .min(1)
@@ -268,6 +268,14 @@ export const pushSchema = z.discriminatedUnion('type', [
    * focused card on the next underline after the caret.
    */
   z.object({ type: z.literal('issue.next') }),
+  /**
+   * The context menu's "Add to Nib's dictionary" (task 4.3): how it went, for
+   * a toast in the frame you right-clicked. Never the word.
+   */
+  z.object({
+    type: z.literal('dictionary.result'),
+    result: z.enum(['added', 'exists', 'full', 'invalid']),
+  }),
 ]);
 export type Push = z.infer<typeof pushSchema>;
 

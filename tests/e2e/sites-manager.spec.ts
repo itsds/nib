@@ -93,10 +93,10 @@ test('a site added by its address gets Chrome access and Nib starts in its open 
   const field = options.getByLabel('Add a site');
   await field.fill('not a site');
   await expect(options.getByText('Type a web address, such as notion.so.')).toBeVisible();
-  await expect(options.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+  await expect(options.getByRole('button', { name: 'Add site' })).toBeDisabled();
 
   await field.fill('https://other.nib.test/some/page');
-  await options.getByRole('button', { name: 'Add', exact: true }).click();
+  await options.getByRole('button', { name: 'Add site' }).click();
   await expect(options.getByTestId('sites-result')).toHaveText('Nib now checks on other.nib.test.');
   await expect(row(options, OTHER)).toBeVisible();
   await expect(field).toHaveValue('');

@@ -182,7 +182,7 @@ export function SitesSection({ handle }: { handle: SettingsHandle }) {
             }}
           />
           <button type="submit" disabled={busy || !typed}>
-            Add
+            Add site
           </button>
         </div>
         <p id="site-add-error" class="error" hidden={draft.trim() === '' || typed !== null}>
