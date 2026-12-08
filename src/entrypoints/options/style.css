@@ -405,3 +405,27 @@ table caption {
   font-weight: 600;
   padding: 12px 0 4px;
 }
+
+.scroll {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+}
+
+td.details {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+tr[data-level='warn'] td,
+tr[data-level='error'] td {
+  color: var(--problem);
+}

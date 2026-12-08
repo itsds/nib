@@ -7,6 +7,7 @@ import { createEngine } from '../background/engine-factory';
 import { createBudget } from '../background/budget';
 import { createCheckCache } from '../background/cache';
 import { createCheckHandlers, ownerOf } from '../background/check';
+import { createDiagnostics } from '../background/diagnostics';
 import { createDismissStore } from '../background/dismissed';
 import { createHandlers, currentKeyState } from '../background/handlers';
 import { createKeyStatusStore } from '../background/key-status';
@@ -77,6 +78,10 @@ export default defineBackground(() => {
     });
   }
 
+  // The diagnostics page's buffer outlives a service worker restart (task 4.7).
+  const diagnostics = createDiagnostics({ log, area: sessionArea() });
+  void diagnostics.load();
+
   const engine = createEngine();
   const budget = createBudget({ settings, onStatus: (status) => void toolbar.setBudget(status) });
   // Live checks (Phase 3): one queue for every tab, and the answers cache in storage.session.
@@ -96,6 +101,7 @@ export default defineBackground(() => {
         onKeyStateChange,
         sites,
         budget,
+        diagnostics,
         openOptions: () => browser.runtime.openOptionsPage(),
         // Developer builds only (task 2.12): production builds drop the overlay.
         ...(import.meta.env.MODE !== 'production' ? { debugOverlay: readDebugOverlay } : {}),

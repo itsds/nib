@@ -1,5 +1,6 @@
 import { type BrowserContext, type Worker, chromium } from '@playwright/test';
 import { EXTENSION_PATH, expect, test } from './fixtures';
+import { stopServiceWorker } from './helpers';
 import {
   ENABLED,
   enableSite,
@@ -21,23 +22,6 @@ import {
 test.beforeEach(async ({ context }) => {
   await serveFixtures(context);
 });
-
-/**
- * Stop Nib's service worker, as Chrome does after about 30 idle seconds.
- * DevTools' own command doesn't reach extension workers, so this uses the
- * Stop button on chrome://serviceworker-internals.
- */
-async function stopServiceWorker(context: BrowserContext, extensionId: string): Promise<void> {
-  const internals = await context.newPage();
-  await internals.goto('chrome://serviceworker-internals/');
-  const registration = internals.locator('.serviceworker-registration', {
-    hasText: `chrome-extension://${extensionId}/`,
-  });
-  await expect(registration).toContainText('Running Status: RUNNING');
-  await registration.getByRole('button', { name: 'Stop' }).click();
-  await expect(registration).toContainText('Running Status: STOPPED');
-  await internals.close();
-}
 
 /** A global set in the worker's memory: gone once the worker has restarted. */
 function markWorker(worker: Worker): Promise<void> {

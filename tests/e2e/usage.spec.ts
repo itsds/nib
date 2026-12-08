@@ -150,7 +150,7 @@ test('checks, accepted and dismissed suggestions are counted as you work; no tex
   const options = await usagePage(context, extensionId);
   await expect
     .poll(async () => {
-      await options.getByRole('button', { name: 'Refresh' }).click();
+      await options.locator('#usage').getByRole('button', { name: 'Refresh' }).click();
       return stat(options, 'Suggestions accepted').textContent();
     })
     .toBe('1');

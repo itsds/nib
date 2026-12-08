@@ -188,6 +188,7 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 | bg → content | `dictionary.result` | `result: added · exists · full · invalid`: the context menu's "Add to Nib's dictionary" went this way; the frame you clicked in shows a toast (Phase 4, task 4.3). Never the word |
 | popup → bg | `site.toggle` · `pause.set` | `origin`, `enabled` · `until` |
 | any | `diag.event` | metadata only: type, origin, timing, tokens, code. Never text |
+| options → bg | `diag.list`, `diag.clear` | The diagnostics page (task 4.7): the background's last 200 events, metadata only, kept in `storage.session` across service worker restarts |
 | options → bg | `key.status` | → `{state: missing · unknown · valid · invalid}`. Never the key |
 | options → bg | `key.set` · `key.clear` | `apiKey` · nothing |
 | options → bg | `key.test` | `apiKey?` (the saved key if omitted) → `{ok, saved, latencyMs}` or `{ok, code, field, saved}` |
@@ -504,7 +505,8 @@ Tasks
   - Options → Budget shows today's and this month's spend against the caps and edits them. Both roll over by your local calendar (NET-10). From 80% of either cap the toolbar icon shows an amber "$", red once a cap is reached; the popup shows both lines.
 - [x] 4.6 Usage dashboard: per day and per model tokens, estimated cost, requests, accepted and dismissed counts (no text).
   - Options → Usage, by month (summary, by model, by day). Usage storage version 2 (`src/shared/usage.ts`) adds per-model stats, checks and rewrites, accepted and dismissed counts; version 1 days still read. Days before last month fold into their month, and 24 months are kept, so the store stays a few tens of kilobytes (EXT-11).
-- [ ] 4.7 Diagnostics page: the last 200 events (metadata only), with a "Copy diagnostics" button for bug reports.
+- [x] 4.7 Diagnostics page: the last 200 events (metadata only), with a "Copy diagnostics" button for bug reports.
+  - Options → Diagnostics, newest first, with Copy diagnostics, Refresh and Clear. The report adds Nib's and Chrome's versions, the key's state and the settings as switches, counts and lengths (no dictionary words, no style text, no site addresses). The buffer lives in `storage.session`, so it survives a service worker restart and is gone when the browser closes.
 - [ ] 4.8 Export and import settings as JSON (key excluded unless ticked), with schema validation on import.
 - [ ] 4.9 "Hide browser spellcheck while Nib is active" option (off by default).
 - [ ] 4.10 Link to `chrome://extensions/shortcuts` to rebind hotkeys.

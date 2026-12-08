@@ -7,6 +7,7 @@ import type { SettingsStore } from '../shared/settings';
 import { isOriginEnabled, originOf } from '../shared/sites';
 import type { KeyStatusStore } from './key-status';
 import type { Budget } from './budget';
+import type { Diagnostics } from './diagnostics';
 import type { Handlers } from './router';
 import type { SecretStore } from './secrets';
 import type { SiteRegistry } from './sites';
@@ -26,6 +27,8 @@ export interface HandlerDeps {
   now?: () => number;
   /** Developer builds only: reads the debug overlay switch (task 2.12). */
   debugOverlay?: () => Promise<boolean>;
+  /** Saves the diagnostics buffer (task 4.7). */
+  diagnostics?: Pick<Diagnostics, 'flush'>;
 }
 
 export async function currentKeyState(
@@ -199,6 +202,15 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     'diag.event': async ({ event, meta }) => {
       log.info(event, sanitizeMeta(meta));
       return Promise.resolve({ recorded: true });
+    },
+
+    // The diagnostics page (task 4.7): metadata only, by construction (shared/log.ts).
+    'diag.list': async () => Promise.resolve({ entries: log.entries().map((e) => ({ ...e })) }),
+
+    'diag.clear': async () => {
+      log.clear();
+      await deps.diagnostics?.flush();
+      return { cleared: true as const };
     },
   };
 }

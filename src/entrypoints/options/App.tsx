@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { BudgetSection } from './BudgetSection';
 import { CheckingSection } from './CheckingSection';
+import { DiagnosticsSection } from './DiagnosticsSection';
 import { DictionarySection } from './DictionarySection';
 import { KeySection } from './KeySection';
 import { ModelsSection } from './ModelsSection';
@@ -66,6 +67,7 @@ export function App() {
           <UsageSection />
           <ModelsSection />
           <ShortcutSection />
+          <DiagnosticsSection handle={handle} />
         </>
       )}
     </main>

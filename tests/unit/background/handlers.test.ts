@@ -217,6 +217,16 @@ describe('key handlers', () => {
     expect(JSON.stringify(log.entries())).not.toContain('hello');
   });
 
+  it('PRV-04: diag.list returns the events, metadata only; diag.clear empties them (task 4.7)', async () => {
+    const { call, log } = setup();
+    await call('diag.event', { event: 'command', meta: { ms: 5, text: 'Dear Sam' } });
+    const listed = (await call('diag.list', {})) as { entries: { event: string }[] };
+    expect(listed.entries.at(-1)).toMatchObject({ event: 'command', meta: { ms: 5 } });
+    expect(JSON.stringify(listed)).not.toContain('Dear Sam');
+    expect(await call('diag.clear', {})).toEqual({ cleared: true });
+    expect(log.entries()).toEqual([]);
+  });
+
   it('works without a key-state listener', async () => {
     const mem = memoryStorage();
     const handlers = createHandlers({

@@ -3,7 +3,7 @@ import { browser } from 'wxt/browser';
 import { MAX_BATCH, MAX_DICTIONARY_WORD, MAX_REWRITE_CHARS } from './constants';
 import { ERROR_CODES, NibError, type ErrorCode } from './errors';
 import { isOrigin } from './guards';
-import { COMMAND_NAMES, LOG_EVENTS } from './log';
+import { COMMAND_NAMES, LOG_EVENTS, LOG_LEVELS } from './log';
 import { CATEGORIES, FORMALITIES } from './settings';
 import { usageStoreSchema } from './usage';
 
@@ -142,6 +142,9 @@ export const requestSchema = z.discriminatedUnion('type', [
     event: z.enum(LOG_EVENTS),
     meta: z.record(z.string(), z.unknown()).optional(),
   }),
+  /** The diagnostics page (task 4.7): the last events, metadata only. */
+  z.object({ type: z.literal('diag.list') }),
+  z.object({ type: z.literal('diag.clear') }),
 ]);
 
 export type Request = z.infer<typeof requestSchema>;
@@ -169,6 +172,8 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'pause.set': 'extension-page',
   'notice.shown': 'any',
   'diag.event': 'any',
+  'diag.list': 'extension-page',
+  'diag.clear': 'extension-page',
 };
 
 /** `missing`: no key saved. `unknown`: saved but not tested yet. */
@@ -244,6 +249,17 @@ export const responseSchemas = {
   'pause.set': z.object({ pausedUntil: z.number().nullable() }),
   'notice.shown': z.object({ recorded: z.literal(true) }),
   'diag.event': z.object({ recorded: z.boolean() }),
+  'diag.list': z.object({
+    entries: z.array(
+      z.object({
+        t: z.number(),
+        level: z.enum(LOG_LEVELS),
+        event: z.enum(LOG_EVENTS),
+        meta: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+      }),
+    ),
+  }),
+  'diag.clear': z.object({ cleared: z.literal(true) }),
 } satisfies Record<RequestType, z.ZodType>;
 
 export type ResponseOf<T extends RequestType> = z.infer<(typeof responseSchemas)[T]>;
