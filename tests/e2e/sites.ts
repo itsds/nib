@@ -23,6 +23,25 @@ const TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
 };
 
+/**
+ * PRV-07: the strict fixture gets a policy like Gmail's and GitHub's. Only the
+ * site's own scripts and styles, and Trusted Types for every HTML sink.
+ */
+export const STRICT_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "require-trusted-types-for 'script'",
+  "trusted-types 'none'",
+].join('; ');
+
+const HEADERS: Record<string, Record<string, string>> = {
+  '/strict-csp.html': { 'content-security-policy': STRICT_CSP },
+};
+
 export async function serveFixtures(context: BrowserContext): Promise<void> {
   await context.route('https://*.nib.test/**', async (route) => {
     const { pathname } = new URL(route.request().url());
@@ -35,6 +54,7 @@ export async function serveFixtures(context: BrowserContext): Promise<void> {
     await route.fulfill({
       status: 200,
       contentType: TYPES[path.extname(file)] ?? 'application/octet-stream',
+      headers: HEADERS[pathname] ?? {},
       body,
     });
   });

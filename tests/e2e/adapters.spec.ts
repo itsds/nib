@@ -159,6 +159,47 @@ test('FLD-13: closing a compose window destroys its adapter and disconnects its 
   await expect(page.getByTestId('nib-badge')).toHaveCount(0);
 });
 
+test('FLD-14: several fields on one page each keep their own adapter and state', async ({
+  context,
+  extensionId,
+  serviceWorker,
+  setScenario,
+}) => {
+  const page = await openSite(
+    { context, extensionId, serviceWorker, setScenario },
+    'contenteditable',
+    [],
+  );
+  await page.locator('#plain').click();
+  const plain = await adapterFor(serviceWorker, page, '#plain');
+  await page.locator('#mail').click();
+  const mail = await adapterFor(serviceWorker, page, '#mail');
+  expect(mail.index).not.toBe(plain.index);
+  const mailBefore = await topHook<AdapterText>(serviceWorker, page, 'text', mail.index);
+
+  // A fix in one field leaves the other alone.
+  expect(
+    await topHook<string>(serviceWorker, page, 'fix', plain.index, { original: 'i has' }, 'I have'),
+  ).toMatch(/^applied:/);
+  await expect(page.locator('#plain')).toHaveText('I have a apple. Their going to the park.');
+  const mailAfter = await topHook<AdapterText>(serviceWorker, page, 'text', mail.index);
+  expect(mailAfter).toEqual(mailBefore);
+
+  // Back in the first field: the same adapter, which saw the edit.
+  await page.locator('#plain').click();
+  expect((await adapterFor(serviceWorker, page, '#plain')).index).toBe(plain.index);
+  const text = await topHook<AdapterText>(serviceWorker, page, 'text', plain.index);
+  expect(text.text).toBe('I have a apple. Their going to the park.');
+
+  // Closing the compose window takes only its own adapter.
+  await page.locator('#close-compose').click();
+  await expect
+    .poll(async () => (await topHook<AdapterInfo[]>(serviceWorker, page, 'history'))[mail.index])
+    .toMatchObject({ destroyed: true });
+  const history = await topHook<AdapterInfo[]>(serviceWorker, page, 'history');
+  expect(history[plain.index]).toMatchObject({ destroyed: false });
+});
+
 test('FLD-21: an editor that is re-created while you type gets a new adapter; the old one is disposed of', async ({
   context,
   extensionId,

@@ -229,7 +229,7 @@ test('APL-06, TXT-13: a Gmail-like compose round trip leaves the signature and t
   await expect(body.locator('.gmail_attr')).toHaveText('On Mon, Sam wrote:');
 });
 
-test('APL-02, APL-07: a textarea round trip edits only what changes', async ({
+test('APL-02, APL-07, TXT-09: a textarea round trip edits only what changes', async ({
   context,
   extensionId,
   serviceWorker,

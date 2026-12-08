@@ -25,6 +25,36 @@ describe('adapter registry', () => {
     expect(registry.get(document.body)).toBeNull();
   });
 
+  it('FLD-14: several fields, several compose windows: each keeps its own adapter and state', async () => {
+    const compose = [editable('<p>first draft</p>'), editable('<p>second draft</p>')];
+    const notes = textarea('notes');
+    const [one, two] = compose.map((el) => registry.attach({ el, kind: 'contenteditable' }));
+    const third = registry.attach({ el: notes, kind: 'textarea' });
+    expect(new Set([one, two, third]).size).toBe(3);
+    const versions = () => [one, two, third].map((a) => a?.getText().version);
+    const before = versions();
+
+    // Typing in one window changes only its own state.
+    compose[0]?.querySelector('p')?.append(' more');
+    await tick();
+    const after = versions();
+    expect(after[0]).toBeGreaterThan(before[0] ?? 0);
+    expect(after.slice(1)).toEqual(before.slice(1));
+    expect(one?.getText().text).toBe('first draft more');
+    expect(two?.getText().text).toBe('second draft');
+
+    // Back to a field you used before: the same adapter, not a new one.
+    expect(registry.attach({ el: compose[1] as HTMLElement, kind: 'contenteditable' })).toBe(two);
+
+    // Closing one window leaves the others working.
+    compose[0]?.remove();
+    await tick();
+    expect(one?.destroyed).toBe(true);
+    expect(two?.destroyed).toBe(false);
+    expect(third.destroyed).toBe(false);
+    expect(registry.all()).toEqual([two, third]);
+  });
+
   it('passes the live-check option on, and finds the quirk of a rich editor', () => {
     const adapter = registry.attach({ el: textarea('q'), kind: 'input' }, { liveCheck: false });
     expect(adapter.liveCheck()).toEqual({ on: false, reason: 'search' });

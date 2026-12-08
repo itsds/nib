@@ -19,6 +19,7 @@ const pages = [
   'shadow-dom',
   'frames',
   'frame-editor',
+  'strict-csp',
   'lab',
 ];
 

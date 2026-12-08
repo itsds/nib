@@ -31,9 +31,8 @@ mention and a right-to-left line), which the tests import too:
 | `shadow-dom.html` | An open shadow root holding an editor and a textarea (FLD-09, FLD-22), a closed shadow root Nib must skip, and an editor inside another editor (FLD-15) |
 | `frames.html` | Editors in a `srcdoc` frame and a script-built `about:blank` frame (FLD-10), and a frame from `https://other.nib.test` (FLD-11) |
 | `frame-editor.html` | The page that frame loads: one editor |
+| `strict-csp.html` | A Gmail- or GitHub-style page served with a strict Content Security Policy and `require-trusted-types-for 'script'` (`STRICT_CSP` in `tests/e2e/sites.ts`): a textarea and a rich editor. The page counts policy violations so the test can check Nib caused none (PRV-07) |
 
 Two dependency notes, to keep `npm audit` clean: Draft.js pins an old `immutable`, so
 `package.json` overrides it to 3.8.4 (same 3.x API, with the security fixes), and
 Quill is pinned to 2.0.2 because the advisory GHSA-v3m3-f69x-jf25 affects 2.0.3 only.
-
-Still to come in Phase 2: a page with a strict CSP and Trusted Types (PRV-07).

@@ -437,8 +437,8 @@ Tests
 - E2E: every fixture editor, round trip extract → anchor → apply, including emoji, nbsp, repeated phrases, mentions and RTL text.
 
 Exit criteria
-- [ ] `src/core` has at least 90% line and branch coverage.
-- [ ] Every fixture E2E is green, including the strict-CSP/Trusted-Types fixture.
+- [x] `src/core` has at least 90% line and branch coverage.
+- [x] Every fixture E2E is green, including the strict-CSP/Trusted-Types fixture.
 - [ ] With the debug overlay on, extracted text matches the visible text on every Tier 1 site (quotes and signatures excluded where expected).
 
 Your hands-on check: turn on debug mode and open each Tier 1 site. Confirm that the highlighted text is exactly what you typed.

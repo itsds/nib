@@ -33,8 +33,10 @@ describe('minimalEdit', () => {
     });
   });
 
-  it('an unchanged replacement is no edit', () => {
+  it('TXT-09: a replacement equal to the original is no edit', () => {
     expect(editOf('fine text', 'fine', 'fine')).toEqual({ ok: false, reason: 'unchanged' });
+    expect(editOf('a\u00a0b', 'a\u00a0b', 'a\u00a0b')).toEqual({ ok: false, reason: 'unchanged' });
+    expect(editOf('', '', '')).toEqual({ ok: false, reason: 'unchanged' });
   });
 
   it('APL-04: a fix inside formatting stays inside it', () => {

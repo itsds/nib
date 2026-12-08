@@ -338,11 +338,20 @@ describe('Applier v2 through an adapter (task 2.11)', () => {
     expect(host.querySelector('span')?.textContent).toBe('@sam');
   });
 
-  it('a replacement that says what the span already says changes nothing', async () => {
+  it('TXT-09: a replacement that says what the span already says changes nothing', async () => {
     const el = textarea('fine');
     const adapter = new TextareaAdapter(el, options);
+    const { version } = adapter.getText();
     expect(await adapter.replace(0, 4, 'fine')).toEqual({ status: 'unchanged' });
     expect(calls).toEqual([]);
+    expect(el.value).toBe('fine');
+    expect(adapter.getText().version).toBe(version);
+
+    const host = editable('<p>fine <b>text</b></p>');
+    const rich = new ContentEditableAdapter(host, options);
+    expect(await rich.replace(0, 9, 'fine text')).toEqual({ status: 'unchanged' });
+    expect(calls).toEqual([]);
+    expect(host.querySelector('b')?.textContent).toBe('text');
   });
 
   it("the editor's quirk decides the strategy order", async () => {
