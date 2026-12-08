@@ -79,6 +79,8 @@ export const requestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('options.open') }),
   z.object({ type: z.literal('site.toggle'), origin: originSchema, enabled: z.boolean() }),
   z.object({ type: z.literal('pause.set'), until: z.number().int().nonnegative().nullable() }),
+  /** A content script showed a one-time notice (FLD-20): don't show it again. */
+  z.object({ type: z.literal('notice.shown'), notice: z.enum(['other-checker']) }),
   z.object({
     type: z.literal('diag.event'),
     event: z.enum(LOG_EVENTS),
@@ -102,6 +104,7 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'options.open': 'any',
   'site.toggle': 'extension-page',
   'pause.set': 'extension-page',
+  'notice.shown': 'any',
   'diag.event': 'any',
 };
 
@@ -140,6 +143,8 @@ export const responseSchemas = {
       paused: z.boolean(),
       theme: z.enum(['auto', 'light', 'dark']),
       keyState: keyStateSchema,
+      /** The one-time notice about another checker was shown already (FLD-20). */
+      checkerNoticeShown: z.boolean(),
       /** Developer builds only: the debug overlay is on (task 2.12). Production never sends it. */
       debugOverlay: z.boolean().optional(),
     })
@@ -147,6 +152,7 @@ export const responseSchemas = {
   'options.open': z.object({ opened: z.literal(true) }),
   'site.toggle': z.object({ enabled: z.boolean() }),
   'pause.set': z.object({ pausedUntil: z.number().nullable() }),
+  'notice.shown': z.object({ recorded: z.literal(true) }),
   'diag.event': z.object({ recorded: z.boolean() }),
 } satisfies Record<RequestType, z.ZodType>;
 

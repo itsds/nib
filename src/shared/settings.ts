@@ -77,6 +77,8 @@ export const settingsSchema = z.object({
     showBadge: z.boolean(),
     theme: z.enum(['auto', 'light', 'dark']),
     hideNativeSpellcheck: z.boolean(),
+    /** The one-time notice about another checker on the page was shown (FLD-20). */
+    checkerNoticeShown: z.boolean(),
   }),
 });
 
@@ -114,6 +116,7 @@ export function defaultSettings(): Settings {
       showBadge: true,
       theme: 'auto',
       hideNativeSpellcheck: false,
+      checkerNoticeShown: false,
     },
   };
 }

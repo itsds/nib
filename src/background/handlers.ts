@@ -108,6 +108,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
         paused: isPaused(current, now()),
         theme: current.ui.theme,
         keyState: await currentKeyState(secrets, keyStatus),
+        checkerNoticeShown: current.ui.checkerNoticeShown,
         ...(deps.debugOverlay ? { debugOverlay: await deps.debugOverlay() } : {}),
       };
     },
@@ -130,6 +131,14 @@ export function createHandlers(deps: HandlerDeps): Handlers {
         pausedUntil: until !== null && until > now() ? until : null,
       }));
       return { pausedUntil: next.pausedUntil };
+    },
+
+    'notice.shown': async () => {
+      await settings.update((current) => ({
+        ...current,
+        ui: { ...current.ui, checkerNoticeShown: true },
+      }));
+      return { recorded: true };
     },
 
     'budget.status': async () => {

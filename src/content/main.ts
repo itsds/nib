@@ -12,6 +12,7 @@ import { chooseBadgeSpot, fieldHitTest, panelPlacement } from './badge-position'
 import { copyText } from './clipboard';
 import type { Field } from './fields/eligibility';
 import { deepActiveElement } from './fields/detect';
+import { otherChecker, otherCheckerNotice } from './fields/other-checker';
 import { createFieldWatcher, fieldFor } from './fields/watcher';
 import { type Layer, createLayer } from './layer';
 import { createDebugOverlay } from '../debug/overlay';
@@ -40,6 +41,10 @@ export interface NibContent {
 }
 
 const TOAST_MS = 5_000;
+/** The one-time notice stays longer: it is a few sentences (FLD-20). */
+const NOTICE_MS = 12_000;
+/** When to look for another checker again after the first focus (FLD-20). */
+const OTHER_CHECKER_RECHECK_MS = 1_500;
 const BLUR_GRACE_MS = 150;
 /** The Badge's tooltip for a field too long to check while you type (FLD-19). */
 const TOO_LONG_NOTE =
@@ -68,6 +73,8 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     paused: false,
     theme: 'auto',
     keyState: 'unknown',
+    // Until the background says otherwise, no notice.
+    checkerNoticeShown: true,
   };
   let layer: Layer | null = null;
   let state: AppState = { badge: null, panel: null, toast: null };
@@ -80,6 +87,9 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   let panelKey = 0;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let blurTimer: ReturnType<typeof setTimeout> | undefined;
+  let checkerTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The other-checker notice was shown, or its second look is done, in this page. */
+  let checkerLooked = false;
   let badgeFrame = 0;
   let destroyed = false;
 
@@ -103,11 +113,11 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     paint();
   }
 
-  /** "Press Ctrl+V" and Applier errors (task 1.8). */
-  function toast(text: string, ok: boolean): void {
+  /** "Press Ctrl+V", Applier errors (task 1.8) and the one-time notice (FLD-20). */
+  function toast(text: string, ok: boolean, ms = TOAST_MS): void {
     clearTimeout(toastTimer);
     set({ toast: { id: Date.now(), text, ok } });
-    toastTimer = setTimeout(() => set({ toast: null }), TOAST_MS);
+    toastTimer = setTimeout(() => set({ toast: null }), ms);
   }
 
   /** Stop everything: the context was invalidated (EXT-02) or the site was turned off (USR-04). */
@@ -120,6 +130,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     debug?.destroy();
     clearTimeout(toastTimer);
     clearTimeout(blurTimer);
+    clearTimeout(checkerTimer);
     cancelAnimationFrame(badgeFrame);
     if (layer) {
       render(null, layer.mount);
@@ -150,8 +161,9 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       return;
     }
     layer?.setTheme(config.theme);
-    if (config.siteEnabled) attachTo(watcher.current());
-    else {
+    if (config.siteEnabled) {
+      if (attachTo(watcher.current())) lookForOtherChecker();
+    } else {
       adapters.destroyAll();
       debug?.follow(null);
     }
@@ -199,6 +211,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       if (invalid()) return;
       clearTimeout(blurTimer);
       attachTo(field);
+      lookForOtherChecker();
       scheduleBadge();
     },
     onBlur: () => {
@@ -208,6 +221,33 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       }, BLUR_GRACE_MS);
     },
   });
+
+  // ---------------------------------------------------------------------------
+  // Another checker on the page (FLD-20, task 2.13)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Once, ever: if Grammarly or another checker also works on this page, say
+   * so. DOM only (fields/other-checker.ts). Checkers often mark the page a
+   * moment after you focus a field, so Nib looks once more a little later.
+   */
+  function lookForOtherChecker(): void {
+    if (checkerLooked || checkerTimer || config.checkerNoticeShown || !config.siteEnabled) return;
+    if (noticeOtherChecker()) return;
+    checkerTimer = setTimeout(() => {
+      checkerLooked = true;
+      noticeOtherChecker();
+    }, OTHER_CHECKER_RECHECK_MS);
+  }
+
+  function noticeOtherChecker(): boolean {
+    const found = destroyed || config.checkerNoticeShown ? null : otherChecker();
+    if (!found) return false;
+    checkerLooked = true;
+    toast(otherCheckerNotice(found), true, NOTICE_MS);
+    void sendRequest({ type: 'notice.shown', notice: 'other-checker' }).catch(() => undefined);
+    return true;
+  }
 
   function badgeAllowed(): boolean {
     return config.siteEnabled && config.showBadge && !config.paused && !state.panel;

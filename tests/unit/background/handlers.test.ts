@@ -290,7 +290,24 @@ describe('content and popup handlers', () => {
       paused: false,
       theme: 'auto',
       keyState: 'missing',
+      checkerNoticeShown: false,
     });
+  });
+
+  it('FLD-20: notice.shown records the one-time notice, and content.config reports it', async () => {
+    const { handlers, settings } = withSites();
+    expect(
+      await handlers['notice.shown']?.(
+        { type: 'notice.shown', notice: 'other-checker' },
+        fromPage('https://mail.test/'),
+      ),
+    ).toEqual({ recorded: true });
+    expect((await settings.get()).ui.checkerNoticeShown).toBe(true);
+    const config = await handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://mail.test/'),
+    );
+    expect(config?.checkerNoticeShown).toBe(true);
   });
 
   it('content.config reports an enabled site, pause and key state, and never the key (PRV-03)', async () => {

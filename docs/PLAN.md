@@ -428,7 +428,7 @@ Tasks
 - [x] 2.10 Frames and Shadow DOM: `allFrames`, `matchOriginAsFallback`, `composedPath`; graceful skip for closed shadow roots.
 - [x] 2.11 Applier v2: a strategy chain per adapter with verification on every fixture, plus property tests for "no text loss".
 - [x] 2.12 Developer debug overlay (dev builds only): highlights the extracted paragraphs and shows the model text next to the field.
-- [ ] 2.13 Detect a second checker (Grammarly) and show a one-time notice.
+- [x] 2.13 Detect a second checker (Grammarly) and show a one-time notice.
 
 Edge cases: all `TXT-*`, `FLD-09`–`16`, `FLD-19`–`22`, `APL-04`–`07`, `APL-11`–`13`, `PRV-07`.
 
