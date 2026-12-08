@@ -416,7 +416,7 @@ Your hands-on check: in Gmail (a new email and a reply) and on claude.ai, use th
 **Goal:** the accurate DOM ↔ text foundation that underlines depend on, proven on every editor type.
 
 Tasks
-- [ ] 2.1 `textmodel/extract.ts`: walk the DOM into text plus an offset map. Blocks and `<br>` become `\n`; `contenteditable=false` islands become U+FFFC; hidden text, ghost text, placeholders, quotes and signatures are skipped (through quirks).
+- [x] 2.1 `textmodel/extract.ts`: walk the DOM into text plus an offset map. Blocks and `<br>` become `\n`; `contenteditable=false` islands become U+FFFC; hidden text, ghost text, placeholders, quotes and signatures are skipped (through quirks).
 - [ ] 2.2 `core/normalize.ts` and `core/indexmap.ts`: nbsp, zero-width characters, NFC, curly quotes and dashes, with exact mapping between model text and DOM text.
 - [ ] 2.3 `textmodel/ranges.ts`: offsets ↔ DOM `Range` in both directions; textarea offsets; `textmodel/mirror.ts` for textarea and input measurement.
 - [ ] 2.4 `core/segment.ts`: paragraphs with stable IDs; sentence splitting with `Intl.Segmenter`; grapheme-safe boundaries.
