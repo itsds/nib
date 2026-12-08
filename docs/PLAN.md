@@ -2,7 +2,7 @@
 
 > **Working name:** Nib (the tip of a pen). Rename with one find-and-replace if your repo uses another name.
 > **What it is:** a personal, Grammarly-style writing assistant for the browser, powered by the Claude API.
-> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 done (`v0.1.0`) · Phase 2 done · next step: Phase 3
+> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 done (`v0.1.0`) · Phase 2 done · Phase 3 done (real eval run open) · next step: Phase 4
 > **Plan date:** 2026-12-07
 
 ## 0. How to read these documents
@@ -175,17 +175,21 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 
 | Direction | Message | Payload (summary) |
 |---|---|---|
-| content → bg | `check.request` | `reqId`, `fieldKey`, `site`, `formality`, `paragraphs[{id, text, contextBefore?}]` |
-| bg → content | `check.result` | `reqId`, `issues[]`, `usage{inTokens, outTokens, model}` |
-| bg → content | `check.error` | `reqId`, `code` (see error codes) |
+| content → bg | `check.request` | `reqId`, `fieldKey`, `site?`, `formality`, `paragraphs[{id, text, contextBefore?}]` → reply `{results[{id, issues[]}], paused?}`, or the envelope's error `code` |
+| content → bg | `check.cancel` | `fieldKey` → `{cancelled}`: stops that field's waiting and running checks (TIM-09, FLD-13) |
 | Port `rewrite` → bg | `start` · `cancel` | `mode`, `text`, `instruction?`, `site` |
 | bg → Port `rewrite` | `thinking` · `delta` · `done` · `error` | `text` · `fullText`, `usage`, `stopReason` · `code`, `message` |
 | content → bg | `budget.status` | → `{spentTodayUsd, capUsd, state}` |
+| content → bg | `dismiss.add` | `key` (the dismiss key: `i` and a base-36 hash, never text) → `{result: added · exists}`: a card's "Dismiss", kept 30 days in `nib.dismissed` and applied by the check pipeline in every tab (Phase 3, USR-02) |
+| content → bg | `dictionary.add` · `category.off` | `word` (one line, ≤ 64 chars) → `{result: added · exists · full}` · `category` → `{off}`: a card's "Add to dictionary" and "Turn off this type" (Phase 3, USR-02, USR-03). Pages hear of it through `config.changed` |
+| bg → content | `issue.next` | the `next-issue` hotkey: the innermost focused frame opens a focused card (Phase 3, OVL-15) |
 | popup → bg | `site.toggle` · `pause.set` | `origin`, `enabled` · `until` |
 | any | `diag.event` | metadata only: type, origin, timing, tokens, code. Never text |
 | options → bg | `key.status` | → `{state: missing · unknown · valid · invalid}`. Never the key |
 | options → bg | `key.set` · `key.clear` | `apiKey` · nothing |
 | options → bg | `key.test` | `apiKey?` (the saved key if omitted) → `{ok, saved, latencyMs}` or `{ok, code, field, saved}` |
+
+Phase 3 changed the check messages: the result comes back in the reply to `check.request` instead of a `check.result` or `check.error` push. A reply reaches only the frame that asked and is dropped when that frame is gone (TIM-15), and a closed channel shows that the service worker restarted (TIM-13). Issues in the reply are already anchored, filtered and keyed (`liveIssueSchema`); usage stays in the background, which records it for the budget.
 
 Every reply is an envelope: `{ok: true, data}` or `{ok: false, code}`. Messages that change the key, sites or pause are accepted only from Nib's own extension pages (`sender.url` under `chrome-extension://<id>/`), never from content scripts.
 
@@ -285,6 +289,8 @@ Migrations: `migrate(old) -> Settings` runs on every startup. Defaults are deep-
 | `MAX_ISSUES_RENDERED` | 100 per field | Only visible ones are drawn |
 | `HOVER_OPEN_MS` / `HOVER_CLOSE_MS` | 250 / 300 | |
 | `DISMISS_TTL_DAYS` | 30 | |
+| `MAX_DISMISSED` | 5,000 | The oldest dismissals go first |
+| `CLEAR_SWEEP_MS` | 0, 250, 1,000, 3,000 | After Enter, a click or a route change, live fields are read again: a site may clear a box from script with no event (TIM-09) |
 | Budget defaults | $1 per day, $10 per month, warning at 80% | |
 
 ### 3.9 Manifest permissions
@@ -448,18 +454,19 @@ Your hands-on check: turn on debug mode and open each Tier 1 site. Confirm that 
 **Goal:** the Grammarly experience. Underlines appear after you pause, and fixes take one click.
 
 Tasks
-- [ ] 3.1 Scheduler: debounce; pause during IME composition, hidden tabs, offline, pause and budget stop; flush on blur; per-paragraph versions; cancellation.
-- [ ] 3.2 Paragraph diff and two-level cache (content map plus background LRU in `storage.session`).
-- [ ] 3.3 `ClaudeEngine.check()`: structured output, batching, visible paragraphs first, concurrency and rate limits, stop-reason handling.
-- [ ] 3.4 Issue pipeline: zod → anchor → mask filter → dictionary and dismissed filter → confidence → overlap resolution → caps.
-- [ ] 3.5 Local invalidation on edit; re-anchoring on response; discard by version.
-- [ ] 3.6 Overlay: one layer per document in a Shadow DOM; reads batched in `requestAnimationFrame`; clipping to the field and its scroll ancestors; occlusion check with `elementFromPoint`; re-layout triggers (scroll capture, resize, ResizeObserver, MutationObserver, `document.fonts`, `transitionend`/`animationend`, zoom); only visible underlines drawn.
-- [ ] 3.7 Underline styles: red for correctness, blue for clarity and word choice, violet for tone. Dark-mode aware; `prefers-reduced-motion`; hidden when printing.
-- [ ] 3.8 Card: suggestion(s), reason, Accept / Dismiss / Add to dictionary / Turn off this type. A hover card never takes focus; the `next-issue` command opens a focused card (Enter applies, Esc returns the caret).
-- [ ] 3.9 Badge: issue count and states (checking, all good, paused, offline, budget, error). The Badge panel lists issues, offers **Fix all** (correctness with high confidence only, applied from the end backwards) and the rewrite tools.
-- [ ] 3.10 Dismiss memory (key = paragraph context hash + original + replacement, 30 days).
-- [ ] 3.11 Sent or cleared fields: wipe the overlay and cancel requests.
+- [x] 3.1 Scheduler: debounce; pause during IME composition, hidden tabs, offline, pause and budget stop; flush on blur; per-paragraph versions; cancellation.
+- [x] 3.2 Paragraph diff and two-level cache (content map plus background LRU in `storage.session`).
+- [x] 3.3 `ClaudeEngine.check()`: structured output, batching, visible paragraphs first, concurrency and rate limits, stop-reason handling.
+- [x] 3.4 Issue pipeline: zod → anchor → mask filter → dictionary and dismissed filter → confidence → overlap resolution → caps.
+- [x] 3.5 Local invalidation on edit; re-anchoring on response; discard by version.
+- [x] 3.6 Overlay: one layer per document in a Shadow DOM; reads batched in `requestAnimationFrame`; clipping to the field and its scroll ancestors; occlusion check with `elementFromPoint`; re-layout triggers (scroll capture, resize, ResizeObserver, MutationObserver, `document.fonts`, `transitionend`/`animationend`, zoom); only visible underlines drawn.
+- [x] 3.7 Underline styles: red for correctness, blue for clarity and word choice, violet for tone. Dark-mode aware; `prefers-reduced-motion`; hidden when printing.
+- [x] 3.8 Card: suggestion(s), reason, Accept / Dismiss / Add to dictionary / Turn off this type. A hover card never takes focus; the `next-issue` command opens a focused card (Enter applies, Esc returns the caret).
+- [x] 3.9 Badge: issue count and states (checking, all good, paused, offline, budget, error). The Badge panel lists issues, offers **Fix all** (correctness with high confidence only, applied from the end backwards) and the rewrite tools.
+- [x] 3.10 Dismiss memory (key = paragraph context hash + original + replacement, 30 days).
+- [x] 3.11 Sent or cleared fields: wipe the overlay and cancel requests.
 - [ ] 3.12 Eval: build `tests/eval/dataset.jsonl` (about 150 items) and `run-eval.ts`; tune the check prompt until the gates pass.
+  - Built: the dataset (150 items), `tests/eval/eval.ts` with `run-eval.ts`, and a dry run that passes every gate (`tests/eval/reports/2026-12-08-check-v1-dry-run.md`). **Open:** the real run and any prompt tuning need an API key (`ANTHROPIC_API_KEY=… npm run eval`).
 
 Edge cases: all `TIM-*`, all `OVL-*`, `LLM-01`–`11`, `USR-01`–`03`, `USR-05`, `USR-09`, `USR-10`, `SITE-*`.
 
@@ -471,7 +478,7 @@ Tests
 - Eval gates (section 5 of `docs/TESTING.md`).
 
 Exit criteria
-- [ ] Every test and eval gate passes.
+- [ ] Every test and eval gate passes. *(Every unit and E2E test passes; the eval passes its dry run. The real eval run needs an API key: `ANTHROPIC_API_KEY=… npm run eval`.)*
 - [ ] The live section of the manual checklist passes on all Tier 1 sites.
 
 Your hands-on check: write a real email, a claude.ai prompt and a LinkedIn post with deliberate mistakes. Check that underlines appear, fixes work, undo works, Enter still sends in chats, and nothing lags.

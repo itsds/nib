@@ -42,6 +42,36 @@ export const issueSchema = z.object({
 });
 export type Issue = z.infer<typeof issueSchema>;
 
+/** A dismiss key (core/issues.ts, issueKey): "i" and a hash in base 36. Never text. */
+export const DISMISS_KEY_PATTERN = /^i[0-9a-z]{1,16}$/;
+
+/**
+ * An issue as a content script gets it, after the background's checks
+ * (PLAN 3.3, step 6; core/issues.ts). Offsets are in the text of the unit
+ * that was sent. `key` is the dismiss key: a hash, never text (task 3.10).
+ */
+export const liveIssueSchema = z.object({
+  start: z.number().int().nonnegative(),
+  end: z.number().int().nonnegative(),
+  original: z.string().min(1),
+  replacements: z.array(z.string()).min(1),
+  category: z.enum(CATEGORIES),
+  explanation: z.string(),
+  confidence: z.enum(['high', 'medium']),
+  contextBefore: z.string(),
+  contextAfter: z.string(),
+  key: z.string().min(1).max(64),
+});
+export type LiveIssue = z.infer<typeof liveIssueSchema>;
+
+export const checkResultSchema = z.object({
+  /** One entry per unit sent, in any order. */
+  results: z.array(z.object({ id: z.string(), issues: z.array(liveIssueSchema) })),
+  /** Nib is paused: nothing was checked (USR-05). */
+  paused: z.boolean().optional(),
+});
+export type CheckResultMessage = z.infer<typeof checkResultSchema>;
+
 export const usageSchema = z.object({
   inTokens: z.number().int().nonnegative(),
   outTokens: z.number().int().nonnegative(),
@@ -52,6 +82,15 @@ export type Usage = z.infer<typeof usageSchema>;
 // ---------------------------------------------------------------------------
 // Requests: runtime.sendMessage -> background, answered with an Envelope
 // ---------------------------------------------------------------------------
+
+/** A word or short phrase for the dictionary: one line, as you typed it. */
+export const MAX_DICTIONARY_WORD = 64;
+const dictionaryWordSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(MAX_DICTIONARY_WORD)
+  .regex(/^[^\r\n]+$/);
 
 const paragraphSchema = z.object({
   id: z.string().min(1).max(64),
@@ -69,11 +108,23 @@ export const requestSchema = z.discriminatedUnion('type', [
     type: z.literal('check.request'),
     reqId: reqIdSchema,
     fieldKey: z.string().min(1).max(200),
-    site: originSchema,
+    /**
+     * The page's origin, for the diagnostics. Absent on Nib's own pages. The
+     * background decides by the sender's address, never by this (PRV-01).
+     */
+    site: originSchema.optional(),
     formality: z.enum(FORMALITIES),
     paragraphs: z.array(paragraphSchema).min(1).max(MAX_BATCH.paragraphs),
   }),
+  /** Stop checks of a field, waiting or running: it was sent, cleared or removed (TIM-09, FLD-13). */
+  z.object({ type: z.literal('check.cancel'), fieldKey: z.string().min(1).max(200) }),
   z.object({ type: z.literal('budget.status') }),
+  /** "Add to dictionary" on a card (USR-03). Stored in your settings, never logged. */
+  z.object({ type: z.literal('dictionary.add'), word: dictionaryWordSchema }),
+  /** "Dismiss" on a card: kept for 30 days by its key, a hash (task 3.10, USR-02). */
+  z.object({ type: z.literal('dismiss.add'), key: z.string().regex(DISMISS_KEY_PATTERN) }),
+  /** "Turn off this type" on a card (USR-02). */
+  z.object({ type: z.literal('category.off'), category: z.enum(CATEGORIES) }),
   /** What a content script needs to know. Content scripts can't read chrome.storage (PLAN 3.10, rule 1). */
   z.object({ type: z.literal('content.config') }),
   z.object({ type: z.literal('options.open') }),
@@ -99,7 +150,12 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'key.clear': 'extension-page',
   'key.test': 'extension-page',
   'check.request': 'any',
+  'check.cancel': 'any',
   'budget.status': 'any',
+  // You pressed the card's button; the content script sends nothing else.
+  'dictionary.add': 'any',
+  'dismiss.add': 'any',
+  'category.off': 'any',
   'content.config': 'any',
   'options.open': 'any',
   'site.toggle': 'extension-page',
@@ -110,6 +166,20 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
 
 /** `missing`: no key saved. `unknown`: saved but not tested yet. */
 export const keyStateSchema = z.enum(['missing', 'unknown', 'valid', 'invalid']);
+
+/** What a content script needs for live checks (task 3.1). Switches and numbers only. */
+export const liveConfigSchema = z
+  .object({
+    /** The site's `live` switch (PLAN 3.6). */
+    on: z.boolean(),
+    formality: z.enum(FORMALITIES),
+    /** When a pause ends, so it ends on its own (USR-05). Null: no pause, or switched off. */
+    pausedUntil: z.number().nullable(),
+    debounceMs: z.number().int().positive(),
+    hoverDelayMs: z.number().int().nonnegative(),
+  })
+  .strict();
+export type LiveConfigMessage = z.infer<typeof liveConfigSchema>;
 export type KeyState = z.infer<typeof keyStateSchema>;
 
 export const keyTestResultSchema = z.discriminatedUnion('ok', [
@@ -129,7 +199,10 @@ export const responseSchemas = {
   'key.set': z.object({ saved: z.literal(true) }),
   'key.clear': z.object({ cleared: z.literal(true) }),
   'key.test': keyTestResultSchema,
-  'check.request': z.object({ accepted: z.literal(true) }),
+  // The answer comes back in the reply: a content script can't be pushed to
+  // after it is gone, and the reply can't reach the wrong frame (TIM-15).
+  'check.request': checkResultSchema,
+  'check.cancel': z.object({ cancelled: z.number().int().nonnegative() }),
   'budget.status': z.object({
     spentTodayUsd: z.number().nonnegative(),
     capUsd: z.number().nonnegative(),
@@ -147,8 +220,13 @@ export const responseSchemas = {
       checkerNoticeShown: z.boolean(),
       /** Developer builds only: the debug overlay is on (task 2.12). Production never sends it. */
       debugOverlay: z.boolean().optional(),
+      /** Live checking (Phase 3). Only for an enabled site or one of Nib's own pages. */
+      live: liveConfigSchema.optional(),
     })
     .strict(),
+  'dictionary.add': z.object({ result: z.enum(['added', 'exists', 'full']) }),
+  'dismiss.add': z.object({ result: z.enum(['added', 'exists']) }),
+  'category.off': z.object({ off: z.literal(true) }),
   'options.open': z.object({ opened: z.literal(true) }),
   'site.toggle': z.object({ enabled: z.boolean() }),
   'pause.set': z.object({ pausedUntil: z.number().nullable() }),
@@ -169,13 +247,6 @@ export type Envelope = { ok: true; data: unknown } | { ok: false; code: ErrorCod
 // ---------------------------------------------------------------------------
 
 export const pushSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('check.result'),
-    reqId: reqIdSchema,
-    issues: z.array(issueSchema),
-    usage: usageSchema,
-  }),
-  z.object({ type: z.literal('check.error'), reqId: reqIdSchema, code: errorCodeSchema }),
   /** Is a Nib content script running in this tab? Answered with `{ pong: true }`. */
   z.object({ type: z.literal('nib.ping') }),
   /**
@@ -192,6 +263,11 @@ export const pushSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('site.disabled'), origin: originSchema }),
   /** Settings changed: ask for `content.config` again. */
   z.object({ type: z.literal('config.changed') }),
+  /**
+   * The `next-issue` hotkey (OVL-15): the innermost focused frame opens a
+   * focused card on the next underline after the caret.
+   */
+  z.object({ type: z.literal('issue.next') }),
 ]);
 export type Push = z.infer<typeof pushSchema>;
 

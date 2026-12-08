@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Chat fixture</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./chat.css" />
+  </head>
+  <body>
+    <header id="top">
+      <h1>Chat (Slack / WhatsApp style)</h1>
+      <label>Top note <textarea id="note" rows="2" cols="50"></textarea></label>
+      <nav>
+        <a id="to-general" href="#general">#general</a>
+        <a id="to-random" href="#random">#random</a>
+      </nav>
+      <div id="rich-wrap">
+        <span id="rich-label">Assistant prompt</span>
+        <!-- prettier-ignore -->
+        <div id="rich" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="rich-label"><p><br /></p></div>
+      </div>
+    </header>
+    <section id="random-view" hidden>
+      <label>#random <textarea id="composer-random" rows="2" cols="50"></textarea></label>
+    </section>
+    <ol id="sent" aria-label="Sent messages"></ol>
+    <form id="dock" autocomplete="off">
+      <label for="composer">Message</label>
+      <textarea id="composer" rows="2" placeholder="Message #general"></textarea>
+      <button id="send" type="button">Send</button>
+      <p id="status">Sent: <output id="count">0</output></p>
+    </form>
+    <script type="module" src="./chat.ts"></script>
+  </body>
+</html>

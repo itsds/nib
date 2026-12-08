@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
-import { createRouter, type Handlers, type Sender } from '../../../src/background/router';
+import { createRouter, type Handlers, levelOf, type Sender } from '../../../src/background/router';
 import { NibError } from '../../../src/shared/errors';
 import { createLogger } from '../../../src/shared/log';
 
@@ -128,6 +128,18 @@ describe('router', () => {
       ok: false,
       code: 'UNKNOWN',
     });
+  });
+
+  it('logs a cancelled check quietly, expected states as warnings, the rest as errors', async () => {
+    expect(levelOf('ABORTED')).toBe('debug');
+    expect(levelOf('OFFLINE')).toBe('warn');
+    expect(levelOf('BUDGET_EXCEEDED')).toBe('warn');
+    expect(levelOf('BAD_RESPONSE')).toBe('error');
+    const { router, log } = setup({
+      'key.status': () => Promise.reject(new NibError('ABORTED')),
+    });
+    await router.handle({ type: 'key.status' }, optionsPage);
+    expect(log.entries().map((e) => [e.level, e.meta.code])).toEqual([['debug', 'ABORTED']]);
   });
 
   it('turns handler errors into codes', async () => {

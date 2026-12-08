@@ -1,4 +1,4 @@
-import type { Commands, CommandTab, OpenResult } from './commands';
+import type { Commands, CommandTab, NextResult, OpenResult } from './commands';
 
 /**
  * E2E builds only (`wxt build --mode e2e`). Playwright's key presses don't
@@ -10,7 +10,7 @@ import type { Commands, CommandTab, OpenResult } from './commands';
 
 export interface NibTestHook {
   /** Run a command on the first tab whose URL starts with `urlPrefix`. */
-  command(name: string, urlPrefix: string): Promise<OpenResult | null>;
+  command(name: string, urlPrefix: string): Promise<OpenResult | NextResult | null>;
   /** Click "Rewrite with Nib" in `frameId` (0 = top frame) of that tab. */
   menu(urlPrefix: string, frameId?: number): Promise<OpenResult>;
   /**

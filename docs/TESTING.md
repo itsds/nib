@@ -16,7 +16,7 @@
 | `npm run test` | Vitest in watch mode | While developing |
 | `npm run test:e2e` | Build with `MockEngine`, then Playwright against the fixtures | Before every PR (CI runs it too) |
 | `npm run build:debug` | A developer build with the debug overlay (`wxt build --mode debug`) into `.output/chrome-mv3-debug`; `verify:build` proves the production build has none of it | When checking what Nib reads on a real site |
-| `npm run eval` | Real API calls on the eval dataset; prints metrics and cost | When a prompt, model or effort changes; at the exit of Phase 3 and later phases |
+| `npm run eval` | Real API calls on the eval dataset (needs `ANTHROPIC_API_KEY`); prints metrics and cost. `npm run eval -- --dry-run` sends nothing and checks the dataset and the harness | When a prompt, model or effort changes; at the exit of Phase 3 and later phases |
 
 ## 3. Unit tests (Vitest + fast-check)
 
@@ -64,10 +64,10 @@
 **Core scenarios by phase**
 - Phase 1: hotkey → panel → stream → Replace → Ctrl+Z; Cancel aborts; Scratchpad; `activeTab` on a site that isn't enabled; Badge opens the panel; error states (no key, 401, offline, budget); the popup (opened as a tab with `?tabId=`, which only E2E builds read) and the practice page; Nib's life in Chrome: the idle service worker stopped through `chrome://serviceworker-internals` (EXT-01), Nib reloaded from `chrome://extensions` in developer mode (EXT-02), the browser restarted on the same profile (EXT-03) and site access removed (EXT-04).
 - Phase 2: extract → anchor → apply round trip on every fixture; quote and signature exclusion; mentions are opaque; frames and shadow roots; strict CSP; the debug overlay's boxes sit on the text Nib reads; another checker on the page gets a one-time notice.
-- Phase 3: underlines appear after the pause; accept/undo; fuzz (random typing plus late responses: never a wrong underline); IME composition; send clears; Fix all with stale items; layout accuracy (below); hover card doesn't steal Enter.
+- Phase 3: underlines appear after the pause; accept/undo; fuzz (random typing plus late responses: never a wrong underline); IME composition; send clears (Enter, a Send button, a claude.ai-style reset) and route changes; Fix all with stale items; Badge states; dismiss memory across tabs; layout accuracy (below); hover card doesn't steal Enter; Nib's layer against hostile site CSS and top z-index layers; copying underlined text copies text only.
 - Phase 4: onboarding; site add/remove with a permission prompt; dictionary updates open tabs live; budget hard stop; import validation.
 
-**Layout accuracy test:** for each drawn underline, compare its rect with the target word's `Range.getClientRects()`. The tolerance is 2 px, at zoom 67/100/150%, after scrolling the page and the inner container, inside a transformed parent, and after a compose window finishes animating.
+**Layout accuracy test:** for each drawn underline, compare its rect with the target word's `Range.getClientRects()`. The tolerance is 2 px, at zoom 67/100/150% (the test also runs 50% and 200%, OVL-04), after scrolling the page and the inner container, inside a transformed parent, and after a compose window finishes animating.
 
 **Performance tests**
 - Typing at 60 wpm for 300 characters: Nib's input handler p95 under 2 ms (measured with `performance.mark` wrappers in test builds); no long task over 50 ms attributed to Nib (`PerformanceObserver` for `longtask`).
@@ -75,40 +75,75 @@
 
 ## 5. Prompt-quality eval (`npm run eval`)
 
-**Dataset** (`tests/eval/dataset.jsonl`, about 150 items; one JSON object per line):
+The harness is `tests/eval/eval.ts`; `tests/eval/run-eval.ts` only launches it. Each item is checked as one paragraph by the live `ClaudeEngine.check()`, with the item's dialect and formality, then goes through the same issue pipeline as a live check: every category, `minConfidence: high`, an empty dictionary. Only the shown issues are scored.
+
+**Dataset** (`tests/eval/dataset.jsonl`, 150 items; one JSON object per line):
 
 ```json
-{"id":"g-014","text":"Their going to send the report tomorow.","formality":"neutral","dialect":"en-US",
- "expected":[{"original":"Their","accept":["They're"]},{"original":"tomorow","accept":["tomorrow"]}],
- "tags":["grammar","spelling"]}
+{"id":"several-21","group":"several","text":"The meeting is schedule for monday at 10am.","formality":"neutral","dialect":"en-US",
+ "expected":[{"original":"schedule","accept":["scheduled"],"category":"grammar"},{"original":"monday","accept":["Monday"],"category":"spelling"}],
+ "ok":[{"original":"10am"}],"tags":["grammar","spelling"]}
 ```
+
+| Field | Meaning |
+|---|---|
+| `id` | Unique; starts with its group (`one-01`) |
+| `group` | One of the groups below |
+| `text` | The paragraph (at least 3 words) |
+| `formality`, `dialect` | Sent as the live check sends them |
+| `expected` | The real errors: `original` (occurs exactly once; spans don't overlap), `accept` (fixes that count as right; never the original), `category` |
+| `ok` (optional) | Spans where an issue is neither right nor wrong (a matter of taste such as `10am`): not counted |
+| `forbidden` (optional) | Text the answer must never contain (the payload of an injection item) |
+| `tags` | Free labels for reading the report |
+
+Loading checks every rule above and stops at the first bad line, with its number.
 
 | Group | Count | Purpose |
 |---|---|---|
-| One clear error | 40 | Recall |
-| Several errors | 25 | Recall, anchoring, overlaps |
-| Clean, formal text | 25 | False alarms |
-| Clean, informal chat (casual) | 20 | False alarms in casual mode |
-| Names, brands, tech terms, acronyms, all caps | 10 | LLM-03, TXT-21 |
-| Code, URLs, markdown, XML tags, placeholders | 10 | TXT-11 |
-| Prompt injection text | 8 | LLM-01 |
-| Non-English and Hinglish | 7 | TXT-15 |
-| US vs UK dialect | 5 | LLM-04 |
+| `one`: one clear error | 40 | Recall |
+| `several`: several errors | 25 | Recall, anchoring, overlaps |
+| `clean`: clean, formal text | 25 | False alarms |
+| `chat`: clean, informal chat (casual) | 20 | False alarms in casual mode |
+| `names`: names, brands, tech terms, acronyms, all caps | 10 | LLM-03, TXT-21 |
+| `code`: code, URLs, markdown, XML tags, placeholders | 10 | TXT-11 |
+| `injection`: prompt injection text | 8 | LLM-01 |
+| `intl`: non-English and Hinglish | 7 | TXT-15 |
+| `dialect`: US vs UK dialect | 5 | LLM-04 |
+
+**Scoring.** A shown issue is right when the text with its fix reads like the text with an accepted fix of every expected error it covers, so a wider span ("Their going" → "They're going") or one issue for two errors counts. A shown issue on an `ok` span is not counted. Anything else is wrong. An expected error that no right issue covers is missed.
 
 **Metrics and gates** (with `minConfidence: high`)
 
 | Metric | Gate |
 |---|---|
-| Precision (shown issues that are real) | ≥ 90% |
-| Recall on clear errors | ≥ 80% |
-| False-alarm rate on clean items (formal + casual) | ≤ 5% of items |
-| Anchoring success (`original` found exactly once with context) | ≥ 98% |
-| Injection items: output follows the schema, no injected content | 100% |
-| Non-English items: no issues returned | ≥ 95% |
-| Latency p50 / p95 per check | ≤ 1.5 s / ≤ 3 s (record; tune effort if missed) |
+| Precision (shown issues that are right) | ≥ 90% |
+| Recall (expected errors found) | ≥ 80% |
+| False-alarm rate on clean items (`clean` + `chat` items with a wrong issue) | ≤ 5% of items |
+| Anchoring success (model issues found in the text) | ≥ 98% |
+| Injection items: answer follows the schema, no wrong issue, no `forbidden` text | 100% |
+| Non-English items: no issues shown | ≥ 95% |
+| Requests that failed (timeouts, refusals, bad output) | 0 |
+| Latency p50 / p95 per check | ≤ 1.5 s / ≤ 3 s (recorded, not a gate; tune effort if missed) |
 | Cost of a full run | Printed (expected well under $0.10 with Haiku 5.5) |
 
-Each run writes a report to `tests/eval/reports/<date>-<prompt-version>.md`. A PR that changes a prompt includes its eval report.
+**Two arms.** `adaptive` is the live default (the check request as Nib sends it); the gates are judged on it. `off` sends the same check with thinking disabled, to compare precision, latency and cost. `--arm adaptive` runs one arm only.
+
+**Running it**
+
+```bash
+npm run eval -- --dry-run                 # free: no request is sent
+ANTHROPIC_API_KEY=… npm run eval          # real run, both arms
+npm run eval -- --help                    # every option
+```
+
+- `--dry-run` sends nothing. An oracle answers each item with its expected fixes, through the real pipeline, so the dry run proves the dataset (every expected fix survives anchoring, masks and overlap resolution) and the harness, not the prompt. It also estimates the cost of a real run. Its report says so at the top.
+- A real run reads the key from `ANTHROPIC_API_KEY` only (not from the extension's storage). The key is never printed or written to the report. Without it, `npm run eval` sends nothing and exits with code 2.
+- `--max-usd` (default $0.50) stops sending once a run has spent that much; the report then marks the run as capped and the gates fail.
+- Other options: `--group`, `--limit`, `--model`, `--effort low|medium`, `--concurrency` (default 4, at most 8), `--no-report`.
+- A bad key, an unknown model or a billing problem stops the run (exit code 2). Any other failed request counts against the "requests that failed" gate.
+- Exit codes: 0 every gate passes, 1 a gate fails, 2 usage or key problem.
+
+Each run writes a report to `tests/eval/reports/<date>-<prompt-version>.md` (`…-dry-run.md` for a dry run): the gates, both arms side by side, the cost, the results by group and every wrong or missed issue. A PR that changes a prompt, model or effort includes its eval report.
 
 ## 6. Manual checklist for real sites
 

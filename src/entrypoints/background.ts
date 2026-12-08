@@ -4,8 +4,12 @@ import { showKeyState } from '../background/badge';
 import { MENU_ID, createCommands, createMenus } from '../background/commands';
 import { createEngine } from '../background/engine-factory';
 import { createBudget } from '../background/budget';
+import { createCheckCache } from '../background/cache';
+import { createCheckHandlers, ownerOf } from '../background/check';
+import { createDismissStore } from '../background/dismissed';
 import { createHandlers, currentKeyState } from '../background/handlers';
 import { createKeyStatusStore } from '../background/key-status';
+import { createCheckQueue } from '../background/queue';
 import { createRewritePortHandler } from '../background/rewrite-port';
 import { createRouter } from '../background/router';
 import { createSecretStore } from '../background/secrets';
@@ -13,6 +17,7 @@ import { type ScriptingApi, createSiteRegistry } from '../background/sites';
 import { createTestHook } from '../background/test-hook';
 import { log } from '../shared/log';
 import { createSettingsStore } from '../shared/settings';
+import { sessionArea } from '../shared/storage';
 import { onDebugOverlayChange, readDebugOverlay } from '../debug/flag';
 import { withAddresses } from '../shared/tab-address';
 
@@ -26,8 +31,6 @@ export default defineBackground(() => {
   const settings = createSettingsStore();
   const secrets = createSecretStore();
   const keyStatus = createKeyStatusStore();
-  const onKeyStateChange = (state: Parameters<typeof showKeyState>[1]) =>
-    showKeyState(browser.action, state);
   const sites = createSiteRegistry({
     scripting: browser.scripting as unknown as ScriptingApi,
     permissions: browser.permissions,
@@ -35,6 +38,12 @@ export default defineBackground(() => {
     settings,
     log,
   });
+  // The toolbar shows the key's state, and open pages hear of it: live checks
+  // start once a key works and stop when it is rejected (NET-01, NET-02).
+  const onKeyStateChange = async (state: Parameters<typeof showKeyState>[1]) => {
+    await showKeyState(browser.action, state);
+    await sites.broadcast({ type: 'config.changed' });
+  };
 
   const commands = createCommands({
     tabs: browser.tabs,
@@ -65,24 +74,40 @@ export default defineBackground(() => {
 
   const engine = createEngine();
   const budget = createBudget({ settings });
+  // Live checks (Phase 3): one queue for every tab, and the answers cache in storage.session.
+  const checkQueue = createCheckQueue();
   const router = createRouter({
     runtimeId: browser.runtime.id,
     extensionOrigin: browser.runtime.getURL('/'),
     log,
-    handlers: createHandlers({
-      secrets,
-      keyStatus,
-      settings,
-      engine,
-      log,
-      isOnline: () => navigator.onLine,
-      onKeyStateChange,
-      sites,
-      budget,
-      openOptions: () => browser.runtime.openOptionsPage(),
-      // Developer builds only (task 2.12): production builds drop the overlay.
-      ...(import.meta.env.MODE !== 'production' ? { debugOverlay: readDebugOverlay } : {}),
-    }),
+    handlers: {
+      ...createHandlers({
+        secrets,
+        keyStatus,
+        settings,
+        engine,
+        log,
+        isOnline: () => navigator.onLine,
+        onKeyStateChange,
+        sites,
+        budget,
+        openOptions: () => browser.runtime.openOptionsPage(),
+        // Developer builds only (task 2.12): production builds drop the overlay.
+        ...(import.meta.env.MODE !== 'production' ? { debugOverlay: readDebugOverlay } : {}),
+      }),
+      ...createCheckHandlers({
+        settings,
+        secrets,
+        keyStatus,
+        engine,
+        cache: createCheckCache({ area: sessionArea() }),
+        dismissed: createDismissStore(),
+        queue: checkQueue,
+        budget,
+        log,
+        isOnline: () => navigator.onLine,
+      }),
+    },
   });
 
   async function startup(): Promise<void> {
@@ -128,6 +153,11 @@ export default defineBackground(() => {
 
   browser.runtime.onStartup.addListener(() => {
     void startup();
+  });
+
+  // A closed tab's checks stop: waiting ones never start, running ones are aborted.
+  browser.tabs.onRemoved.addListener((tabId) => {
+    checkQueue.cancelOwner(ownerOf({ tab: { id: tabId } }));
   });
 
   // EXT-04: a site permission removed in chrome://extensions disables that site.

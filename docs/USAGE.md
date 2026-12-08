@@ -1,6 +1,6 @@
 # Using Nib
 
-> **Build status.** This guide describes Nib v1.0. Nib is built in phases (see the status table in `CLAUDE.md`). Today (Phase 1) it tests and saves your API key, lets you choose the models, and rewrites text on any site: press the hotkey, click the Nib badge on a site you turned on, or right-click → **Rewrite with Nib**, then **Replace**, **Insert below** or **Copy**, with `Ctrl+Z` or **Back to original** to undo. The popup turns Nib on or off for a site, pauses it, shows today's spend against a $1 daily cap, and has the Scratchpad. There is a practice page. Live checking and underlines, the dictionary, the style profile, budget settings, usage history and export arrive in later phases.
+> **Build status.** This guide describes Nib v1.0. Nib is built in phases (see the status table in `CLAUDE.md`). Today (Phase 3) it tests and saves your API key, lets you choose the models, and rewrites text on any site: press the hotkey, click the Nib badge on a site you turned on, or right-click → **Rewrite with Nib**, then **Replace**, **Insert below** or **Copy**, with `Ctrl+Z` or **Back to original** to undo. On sites you turned on, it also checks as you write: after you pause, mistakes are underlined; hover one (or press `Alt+Shift+N`) for the card with **Accept**, **Dismiss**, **Add to dictionary** and **Turn off** that type; the Badge shows the count and Nib's state, and its panel lists the suggestions with **Fix all**. Sending a message or clearing a box takes its underlines away. The popup turns Nib on or off for a site, pauses it, shows today's spend against a $1 daily cap, and has the Scratchpad. There is a practice page. Per-site formality in the popup, the dictionary and style profile pages, budget settings, usage history and export arrive in later phases.
 
 ## 1. What you need (one time)
 
@@ -44,13 +44,17 @@ cd ~/Apps/nib && npm ci && npm run build
 |---|---|---|
 | Writing an email in Gmail | After you pause, mistakes are underlined: red = spelling and grammar, blue = clarity, violet = tone | Hover → **Accept**. Before sending, press `Ctrl+Shift+Space` → **Polish** → review → **Replace** |
 | Replying in Gmail | The quoted email and your signature are never checked or rewritten | Same as above |
-| Writing a prompt on claude.ai or ChatGPT | Casual mode: only clear mistakes. Code, markdown and tags are left alone. Enter still sends | Fix what's underlined; send as usual |
+| Writing a prompt on claude.ai or ChatGPT | Casual mode: only clear mistakes. Code, markdown and tags are left alone. Enter still sends, and the underlines go with the message | Fix what's underlined; send as usual |
 | Posting on LinkedIn | Formal mode: also clarity and tone suggestions | `Ctrl+Shift+Space` → **Professional** or **Concise** |
 | Chatting on Slack or WhatsApp | Casual mode, so no nagging about informal style | Accept what you like |
 | On any other website | No live checking (privacy) | Select text or click into the box → `Ctrl+Shift+Space`. Or popup → **Enable on this site** |
 | In Google Docs or a desktop app | Nib can't read these editors | Copy the text → Nib popup → **Scratchpad** → rewrite → **Copy** → paste back |
 
-**Fix all:** click the Nib badge (the bottom-right corner of the box) → **Fix all**. This applies only clear spelling and grammar fixes, never style.
+**The Badge** (the small round button at the box's corner) shows how the box is doing: the number of suggestions, in the colour of the most important one; a pulsing ring while Nib checks; **✓** when it found nothing; **‖** paused; **○** offline; **$** today's budget is used up; **!** a problem, with the reason in its tooltip.
+
+**The card** opens when you hover an underline (or press `Alt+Shift+N`). It shows the fix and why, with **Dismiss**, **Add to dictionary** (spelling) and **Turn off** that type. **Dismiss** hides that suggestion in that sentence for 30 days, in every tab; the same mistake elsewhere is still marked. Nib remembers a fingerprint of the suggestion, never your text.
+
+**Fix all:** click the Badge → the panel lists the box's suggestions → **Fix all**. This applies only clear spelling, grammar and punctuation fixes, never style, from the last to the first. Any whose text changed meanwhile are skipped, and a note says how many went in, for example "Applied 5 of 6". Click a suggestion in the list to open its card.
 
 ## 5. Keyboard shortcuts
 
@@ -95,8 +99,9 @@ Options → **Export settings** saves sites, dictionary, style profile and budge
 | Symptom | Fix |
 |---|---|
 | No underlines anywhere | Popup: is the site enabled and not paused? Badge "!" means a key problem; open Options → Test |
-| Badge shows "budget" | You hit your cap. Raise it in Options → Budget, or wait for tomorrow |
-| Badge shows "offline" | Check your internet, VPN or firewall (it must reach api.anthropic.com) |
+| Badge shows **$** ("budget") | You hit your daily cap. Live checks wait until midnight. Raise the cap in Options → Budget, or wait for tomorrow |
+| Badge shows **○** ("offline") | Your computer is offline; checks resume by themselves when it's back. If you are online, check your VPN or firewall (it must reach api.anthropic.com) |
+| Badge shows **‖** | Nib is paused. Popup → **Resume** |
 | Underlines slightly off after a site update | Reload the tab. If it persists, file a bug with diagnostics |
 | Nothing works after moving the folder | Load unpacked again from the new location |
 | Hotkey does nothing | Another app or extension owns it. Rebind at `chrome://extensions/shortcuts` |

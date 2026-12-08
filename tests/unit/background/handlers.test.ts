@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { issueKey } from '../../../src/core/issues';
 import { createHandlers, type HandlerDeps } from '../../../src/background/handlers';
 import { createKeyStatusStore } from '../../../src/background/key-status';
 import type { Handler } from '../../../src/background/router';
@@ -6,7 +7,13 @@ import { createSecretStore } from '../../../src/background/secrets';
 import type { SiteRegistry } from '../../../src/background/sites';
 import type { Engine, TestKeyResult } from '../../../src/engine/engine';
 import { createLogger } from '../../../src/shared/log';
-import type { KeyState, RequestType } from '../../../src/shared/messages';
+import { MAX_DICTIONARY_ENTRIES } from '../../../src/shared/constants';
+import {
+  type KeyState,
+  REQUEST_ACCESS,
+  type RequestType,
+  requestSchema,
+} from '../../../src/shared/messages';
 import { createSettingsStore } from '../../../src/shared/settings';
 import { memoryStorage } from '../../helpers/memory-storage';
 
@@ -326,6 +333,39 @@ describe('content and popup handlers', () => {
     expect(JSON.stringify(config)).not.toContain('GOODKEY');
   });
 
+  it('USR-05, PRV-01: content.config gives an enabled site its live settings and the pause end; a site that is not enabled gets none', async () => {
+    const { handlers, settings } = withSites();
+    await settings.update((s) => ({
+      ...s,
+      pausedUntil: NOW + 1000,
+      sites: {
+        'https://claude.ai': { live: true, formality: 'casual' },
+        'https://mail.test': { live: false, formality: 'formal' },
+      },
+    }));
+    const claude = await handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://claude.ai/new'),
+    );
+    expect(claude?.live).toEqual({
+      on: true,
+      formality: 'casual',
+      pausedUntil: NOW + 1000,
+      debounceMs: 800,
+      hoverDelayMs: 250,
+    });
+    const mail = await handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://mail.test/'),
+    );
+    expect(mail?.live).toMatchObject({ on: false, formality: 'formal' });
+    const other = await handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://news.test/'),
+    );
+    expect(other && 'live' in other).toBe(false);
+  });
+
   it('developer builds pass the debug overlay switch on; production builds never send it', async () => {
     const { handlers } = withSites({}, { debugOverlay: () => Promise.resolve(true) });
     const config = await handlers['content.config']?.(
@@ -447,5 +487,61 @@ describe('content and popup handlers', () => {
     expect(await handlers['options.open']?.({ type: 'options.open' }, ctx)).toEqual({
       opened: true,
     });
+  });
+});
+
+describe('card settings (task 3.8)', () => {
+  it('USR-03: dictionary.add saves a word once, case-insensitively, and never logs it', async () => {
+    const { call, settings, log } = setup();
+    expect(await call('dictionary.add', { word: 'Nibbler' })).toEqual({ result: 'added' });
+    expect(await call('dictionary.add', { word: 'nibbler' })).toEqual({ result: 'exists' });
+    expect((await settings.get()).dictionary).toEqual(['Nibbler']);
+    expect(JSON.stringify(log.entries())).not.toMatch(/nibbler/i);
+    expect(log.entries().at(-1)?.meta).toEqual({ kind: 'dictionary.exists' });
+  });
+
+  it('USR-03: a full dictionary says so and keeps what it has', async () => {
+    const { call, settings } = setup();
+    const full = Array.from({ length: MAX_DICTIONARY_ENTRIES }, (_, i) => `word${i}`);
+    await settings.update((s) => ({ ...s, dictionary: full }));
+    expect(await call('dictionary.add', { word: 'another' })).toEqual({ result: 'full' });
+    expect((await settings.get()).dictionary).toHaveLength(MAX_DICTIONARY_ENTRIES);
+  });
+
+  it('USR-02: category.off turns one type off and leaves the others', async () => {
+    const { call, settings } = setup();
+    expect(await call('category.off', { category: 'tone' })).toEqual({ off: true });
+    const { categories } = await settings.get();
+    expect(categories.tone).toBe(false);
+    expect(categories.spelling).toBe(true);
+  });
+
+  it('only one line of at most 64 characters goes to the dictionary', () => {
+    const parse = (word: string) =>
+      requestSchema.safeParse({ type: 'dictionary.add', word }).success;
+    expect(parse('  teh  ')).toBe(true);
+    expect(parse('two words')).toBe(true);
+    expect(parse('')).toBe(false);
+    expect(parse('   ')).toBe(false);
+    expect(parse('a\nb')).toBe(false);
+    expect(parse('x'.repeat(65))).toBe(false);
+    expect(requestSchema.parse({ type: 'dictionary.add', word: ' teh ' })).toEqual({
+      type: 'dictionary.add',
+      word: 'teh',
+    });
+    expect(REQUEST_ACCESS['dictionary.add']).toBe('any');
+    expect(REQUEST_ACCESS['category.off']).toBe('any');
+  });
+
+  it('PRV-04: dismiss.add takes only a dismiss key, never text', () => {
+    const parse = (key: string) => requestSchema.safeParse({ type: 'dismiss.add', key }).success;
+    expect(parse(issueKey('I saw', 'teh', 'cat', 'the'))).toBe(true);
+    expect(parse('iabc123')).toBe(true);
+    expect(parse('teh')).toBe(false);
+    expect(parse('i teh cat')).toBe(false);
+    expect(parse('i')).toBe(false);
+    expect(parse(`i${'a'.repeat(17)}`)).toBe(false);
+    expect(parse('IABC')).toBe(false);
+    expect(REQUEST_ACCESS['dismiss.add']).toBe('any');
   });
 });

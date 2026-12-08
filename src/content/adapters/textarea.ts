@@ -45,6 +45,11 @@ export class TextareaAdapter extends BaseAdapter {
     return this.#mirror.measure(this.control, domStart, domEnd);
   }
 
+  protected override rectsAtMany(_snapshot: TextSnapshot, spans: readonly Span[]): DOMRect[][] {
+    this.#mirror ??= createMirror(this.options.mirrorHost());
+    return this.#mirror.measureAll(this.control, spans);
+  }
+
   protected applyAt(
     _snapshot: TextSnapshot,
     domStart: number,

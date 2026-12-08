@@ -24,7 +24,7 @@ export const MODE_INSTRUCTIONS: Readonly<Record<RewriteMode, string>> = {
   custom: "Follow the author's instruction, given in <instruction>.",
 };
 
-const DIALECT_NAMES: Readonly<Record<Dialect, string>> = {
+export const DIALECT_NAMES: Readonly<Record<Dialect, string>> = {
   'en-US': 'American English',
   'en-GB': 'British English',
   'en-AU': 'Australian English',

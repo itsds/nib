@@ -20,6 +20,8 @@ export const MENU_TITLE = 'Rewrite with Nib';
 
 export type PanelSource = 'command' | 'menu';
 export type OpenResult = 'opened' | 'injected' | 'popup' | 'failed';
+/** `next-issue`: a frame opened a card, or none had an underline to show. */
+export type NextResult = 'shown' | 'none';
 
 export interface CommandTab {
   id?: number | undefined;
@@ -140,17 +142,39 @@ export function createCommands(deps: CommandsDeps) {
     return result;
   }
 
-  /** `chrome.commands.onCommand`. Only `open-panel` acts in Phase 1. */
-  async function onCommand(name: string, tab?: CommandTab): Promise<OpenResult | null> {
-    if (name !== 'open-panel') {
+  /**
+   * The `next-issue` hotkey (OVL-15): the innermost focused frame opens a
+   * focused card on the next underline. Only frames already running Nib can
+   * have underlines, so nothing is injected.
+   */
+  async function nextIssue(tab: CommandTab): Promise<NextResult> {
+    let result: NextResult = 'none';
+    if (tab.id !== undefined) {
+      try {
+        if (isHandled(await tabs.sendMessage(tab.id, { type: 'issue.next' }))) result = 'shown';
+      } catch {
+        // No Nib in this tab.
+      }
+    }
+    log.info('command', { kind: `next-issue.${result}` });
+    return result;
+  }
+
+  /** `chrome.commands.onCommand`. `toggle-site` acts in Phase 4. */
+  async function onCommand(
+    name: string,
+    tab?: CommandTab,
+  ): Promise<OpenResult | NextResult | null> {
+    if (name !== 'open-panel' && name !== 'next-issue') {
       log.info('command', { kind: name });
       return null;
     }
     const target = tab ?? (await tabs.query({ active: true, lastFocusedWindow: true }))[0];
+    if (name === 'next-issue') return nextIssue(target ?? {});
     return openPanel(target ?? {}, 'command');
   }
 
-  return { openPanel, onCommand };
+  return { openPanel, onCommand, nextIssue };
 }
 
 export type Commands = ReturnType<typeof createCommands>;

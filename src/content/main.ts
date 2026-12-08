@@ -1,12 +1,14 @@
 import { h, render } from 'preact';
 import { browser } from 'wxt/browser';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
+import { CLEAR_SWEEP_MS, HOVER_OPEN_MS } from '../shared/constants';
 import { log } from '../shared/log';
-import { type ResponseOf, pushSchema, sendRequest } from '../shared/messages';
+import { type LiveIssue, type ResponseOf, pushSchema, sendRequest } from '../shared/messages';
 import { connectRewrite } from '../shared/rewrite-client';
 import type { Adapter } from './adapters/adapter';
 import { createAdapterRegistry } from './adapters/registry';
 import { type ApplySession, createApplySession } from './apply-session';
+import { CARD_MESSAGES, type Cards, type HideHandle, createCards } from './cards';
 import { BADGE_SIZE } from './ui/Badge';
 import { chooseBadgeSpot, fieldHitTest, panelPlacement } from './badge-position';
 import { copyText } from './clipboard';
@@ -15,10 +17,24 @@ import { deepActiveElement } from './fields/detect';
 import { otherChecker, otherCheckerNotice } from './fields/other-checker';
 import { createFieldWatcher, fieldFor } from './fields/watcher';
 import { type Layer, createLayer } from './layer';
+import { type LiveField, createLiveField } from './live/field';
+import { type BadgeState, badgeState, nextMidnight } from './live/badge-state';
+import { fixAll, fixAllMessage, fixAllTargets } from './live/fix-all';
+import { closedGate } from './live/gates';
+import {
+  type UnderlineOverlay,
+  createUnderlineOverlay,
+  kindOf,
+  visibleUnits,
+} from './live/overlay';
+import { IssueCache } from './live/plan';
+import type { Gate } from './scheduler';
 import { createDebugOverlay } from '../debug/overlay';
+import { isOrigin } from '../shared/guards';
 import { type Scope, extractScope } from './scope';
 import { installContentTestHook } from './test-hook';
 import { App, type AppState } from './ui/App';
+import type { PanelIssues } from './ui/IssueList';
 import type { PanelActions, PanelSource } from './ui/RewritePanel';
 import css from './ui/styles.css?inline';
 
@@ -46,6 +62,8 @@ const NOTICE_MS = 12_000;
 /** When to look for another checker again after the first focus (FLD-20). */
 const OTHER_CHECKER_RECHECK_MS = 1_500;
 const BLUR_GRACE_MS = 150;
+/** Until the background's settings arrive (PLAN 3.3, step 2). */
+const DEFAULT_DEBOUNCE_MS = 800;
 /** The Badge's tooltip for a field too long to check while you type (FLD-19). */
 const TOO_LONG_NOTE =
   'Live checking is off in this field: it has more than 50,000 characters. Rewriting a selection still works.';
@@ -83,6 +101,8 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     restore: () => void;
     observer: MutationObserver | null;
     applier: ApplySession | null;
+    /** The field's live checking: its suggestions are listed in the panel (task 3.9). */
+    live: LiveField | null;
   } | null = null;
   let panelKey = 0;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -104,7 +124,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
 
   function paint(): void {
     if (destroyed) return;
-    if (!layer && !state.badge && !state.panel && !state.toast) return;
+    if (!layer && !state.badge && !state.panel && !state.toast && !state.card) return;
     render(h(App, { state, onBadge: () => openPanel() }), ensureLayer().mount);
   }
 
@@ -124,9 +144,12 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   function destroy(): void {
     if (destroyed) return;
     closePanel(false);
+    cards.close();
     destroyed = true;
     life.abort();
     adapters.destroyAll();
+    overlay?.destroy();
+    overlay = null;
     debug?.destroy();
     clearTimeout(toastTimer);
     clearTimeout(blurTimer);
@@ -161,8 +184,19 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       return;
     }
     layer?.setTheme(config.theme);
+    // USR-06: new settings (dictionary, categories, formality) apply to every
+    // answer. The background now filters what the cards hid; check again at
+    // once, from the background's cache (USR-03).
+    hides = hides.filter((entry) => !entry.confirmed);
+    issueCache.clear();
+    // A new budget may allow checks again; the background says if not (NET-07).
+    budgetStopUntil = 0;
     if (config.siteEnabled) {
       if (attachTo(watcher.current())) lookForOtherChecker();
+      for (const live of lives.values()) {
+        if (config.live?.on) live.request(0);
+        else live.clear();
+      }
     } else {
       adapters.destroyAll();
       debug?.follow(null);
@@ -178,7 +212,14 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   const adapters = createAdapterRegistry({
     mirrorHost: () => ensureLayer().mount,
     // E2E builds record every adapter for the tests; production builds drop this.
-    ...(import.meta.env.MODE === 'e2e' ? { onCreate: installContentTestHook() } : {}),
+    ...(import.meta.env.MODE === 'e2e'
+      ? {
+          onCreate: installContentTestHook({
+            live: (adapter) => lives.get(adapter) ?? null,
+            overlay: () => overlay,
+          }),
+        }
+      : {}),
     onRemoved: () => {
       // FLD-21: the site re-created the editor. Focus may already be in the new one.
       const next = attachTo(watcher.current() ?? fieldFor(deepActiveElement()));
@@ -198,8 +239,282 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     if (!field || destroyed || !config.siteEnabled) return null;
     const adapter = adapters.attach(field, field.liveCheck === false ? { liveCheck: false } : {});
     debug?.follow(adapter);
+    liveFor(adapter);
     return adapter;
   }
+
+  // ---------------------------------------------------------------------------
+  // Live checking (Phase 3): one LiveField per adapter, on sites with live checks on
+  // ---------------------------------------------------------------------------
+
+  /** Answers by unit key, for this frame. Cleared when settings change (USR-06). */
+  const issueCache = new IssueCache();
+  const lives = new Map<Adapter, LiveField>();
+  /** Underlines of every live field in this document (task 3.6). The layer is made on the first one drawn. */
+  let overlay: UnderlineOverlay | null = null;
+  function ensureOverlay(): UnderlineOverlay {
+    overlay ??= createUnderlineOverlay({
+      root: () => ensureLayer().root,
+      host: () => layer?.host ?? null,
+      onDraw: (drawn) => cards.drawn(drawn),
+    });
+    return overlay;
+  }
+
+  /**
+   * Issues the cards hid in this page (Dismiss, Add to dictionary, Turn off
+   * this type) before the background knows. Once it confirms the change and
+   * new settings arrive, its own filter takes over.
+   */
+  let hides: { test: (issue: LiveIssue) => boolean; confirmed: boolean }[] = [];
+  const isHidden = (issue: LiveIssue) => hides.some((entry) => entry.test(issue));
+
+  function hide(test: (issue: LiveIssue) => boolean): HideHandle {
+    const entry = { test, confirmed: false };
+    hides.push(entry);
+    issueCache.drop(test);
+    // USR-03: at once, in every field of the page.
+    for (const live of lives.values()) live.refilter();
+    return {
+      confirm: () => {
+        entry.confirmed = true;
+      },
+    };
+  }
+  let fieldCount = 0;
+  /** Where checks are sent from: an address of its own, else the page that made the frame (FLD-10). */
+  const site = isOrigin(location.origin)
+    ? location.origin
+    : [...(location.ancestorOrigins ?? [])].find(isOrigin);
+
+  /** NET-07: the background said today's budget is used up; nothing is sent until then. */
+  let budgetStopUntil = 0;
+
+  function liveGate(): Gate | null {
+    const live = config.live;
+    return closedGate({
+      config: {
+        on: live?.on === true,
+        paused: config.paused,
+        pausedUntil: live?.pausedUntil ?? null,
+        keyState: config.keyState,
+      },
+      visible: document.visibilityState === 'visible',
+      online: navigator.onLine,
+      budgetStopUntil,
+      now: Date.now(),
+    });
+  }
+
+  /** The adapter's LiveField, made the first time you use the field. Nothing on sites without live checks (PRV-01). */
+  function liveFor(adapter: Adapter): LiveField | null {
+    const existing = lives.get(adapter);
+    if (existing && !existing.destroyed) return existing;
+    if (!config.live?.on || adapter.destroyed) return null;
+    fieldCount += 1;
+    const live = createLiveField({
+      adapter,
+      fieldKey: `f${fieldCount}`,
+      site: site ?? null,
+      formality: () => config.live?.formality ?? 'neutral',
+      debounceMs: () => config.live?.debounceMs ?? DEFAULT_DEBOUNCE_MS,
+      blocked: liveGate,
+      cache: issueCache,
+      visibleKeys: (units) => visibleUnits(adapter, units),
+      onUpdate: onLiveUpdate,
+      hidden: isHidden,
+    });
+    lives.set(adapter, live);
+    ensureOverlay().add(live);
+    adapter.signal.addEventListener(
+      'abort',
+      () => {
+        lives.delete(adapter);
+        overlay?.remove(live);
+      },
+      { once: true },
+    );
+    // Text already in the field is checked too, after the usual pause.
+    live.request();
+    return live;
+  }
+
+  /** A field's issues or status changed: underlines, the Badge and the panel follow. */
+  function onLiveUpdate(live: LiveField): void {
+    overlay?.schedule();
+    const status = live.status();
+    if (status.state === 'error' && status.code === 'BUDGET_EXCEEDED') {
+      budgetStopUntil = nextMidnight(Date.now());
+    }
+    // The Badge moves only when its state changes: no layout work while you type.
+    if (
+      state.badge &&
+      watcher.current()?.el === live.adapter.el &&
+      JSON.stringify(badgeStateFor(live.adapter.el)) !== JSON.stringify(state.badge.state)
+    ) {
+      scheduleBadge();
+    }
+    if (session?.live === live) refreshPanelIssues();
+  }
+
+  /** A gate may have opened: the tab is visible again, you are back online (TIM-10, NET-05). */
+  const resumeLive = () => {
+    for (const live of lives.values()) live.resume();
+    scheduleBadge();
+  };
+  document.addEventListener('visibilitychange', resumeLive, { signal });
+  window.addEventListener('online', resumeLive, { signal });
+  window.addEventListener('offline', () => scheduleBadge(), { signal });
+
+  function liveOf(el: Element): LiveField | null {
+    const adapter = adapters.get(el);
+    const live = adapter ? lives.get(adapter) : undefined;
+    return live && !live.destroyed ? live : null;
+  }
+
+  /** What the Badge says for a field (task 3.9). */
+  function badgeStateFor(el: Element): BadgeState {
+    const adapter = adapters.get(el);
+    const live = liveOf(el);
+    return badgeState({
+      live: config.live?.on === true && adapter?.liveCheck().on === true,
+      status: live?.status() ?? null,
+      issues: live?.issues() ?? [],
+      gate: liveGate(),
+      keyState: config.keyState,
+    });
+  }
+
+  /** The suggestions listed in the panel, with Fix all (task 3.9). */
+  function panelIssues(live: LiveField): PanelIssues {
+    live.sync();
+    const issues = live.issues();
+    const targets = fixAllTargets(issues);
+    return {
+      state: badgeStateFor(live.adapter.el),
+      issues: issues.map((issue) => ({
+        id: issue.id,
+        original: issue.original,
+        fix: issue.replacements[0] ?? '',
+        explanation: issue.explanation,
+        category: issue.category,
+        kind: kindOf(issue.category),
+      })),
+      fixable: targets.length,
+      fixAll: () => void runFixAll(live, targets),
+      open: (id) => {
+        closePanel(true);
+        if (!cards.show(live, id)) toast(CARD_MESSAGES.stale, true);
+      },
+    };
+  }
+
+  function refreshPanelIssues(): void {
+    const panel = state.panel;
+    if (!panel || !session?.live) return;
+    set({ panel: { ...panel, issues: panelIssues(session.live) } });
+  }
+
+  /** TIM-08: from the last to the first, each verified; "Applied 5 of 6". */
+  async function runFixAll(live: LiveField, targets: Parameters<typeof fixAll>[1]): Promise<void> {
+    closePanel(true);
+    const result = await fixAll(live, targets);
+    toast(fixAllMessage(result), result.applied === result.total);
+    diag('fix-all', { count: result.applied, ok: result.applied === result.total });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Cards (task 3.8)
+  // ---------------------------------------------------------------------------
+
+  const cards: Cards = createCards({
+    overlay: () => overlay,
+    focusedField: () => {
+      const field = watcher.current();
+      const adapter = field ? adapters.get(field.el) : undefined;
+      return adapter ? (lives.get(adapter) ?? null) : null;
+    },
+    hoverDelayMs: () => config.live?.hoverDelayMs ?? HOVER_OPEN_MS,
+    show: (card) => set({ card }),
+    toast: (text, ok) => toast(text, ok),
+    hide,
+    restorer: restorerFor,
+    ports: {
+      dismissAdd: async (key) => {
+        await sendRequest({ type: 'dismiss.add', key });
+      },
+      dictionaryAdd: async (word) => (await sendRequest({ type: 'dictionary.add', word })).result,
+      categoryOff: async (category) => {
+        await sendRequest({ type: 'category.off', category });
+      },
+    },
+    host: () => layer?.host ?? null,
+    signal,
+  });
+
+  // ---------------------------------------------------------------------------
+  // Sent or cleared fields, route changes (task 3.11)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * TIM-09, SITE-CL-04: a chat app sends on Enter or a click, then clears the
+   * box, often from script once its server answers, which fires no event.
+   * After such a moment Nib reads the live fields' text again a few times
+   * (text only, no layout); a field found empty drops its underlines and
+   * cancels its checks (live/field.ts).
+   */
+  let sweepTimers: ReturnType<typeof setTimeout>[] = [];
+  function sweepSoon(): void {
+    if (destroyed || lives.size === 0) return;
+    for (const timer of sweepTimers) clearTimeout(timer);
+    sweepTimers = CLEAR_SWEEP_MS.map((ms) => setTimeout(sweepLive, ms));
+  }
+  function sweepLive(): void {
+    if (destroyed) return;
+    for (const live of lives.values()) live.sync();
+  }
+  const watchSends = { capture: true, passive: true, signal };
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) sweepSoon();
+    },
+    watchSends,
+  );
+  document.addEventListener('click', sweepSoon, watchSends);
+  document.addEventListener('submit', sweepSoon, watchSends);
+
+  /**
+   * TIM-12: the app changed its view without loading a page. Fields of the
+   * old view that left the page are already gone with their adapters
+   * (FLD-13); fields it only hid lose their live state now, and start
+   * afresh when you use them again.
+   */
+  let routeFrame = 0;
+  function onRoute(): void {
+    if (destroyed) return;
+    cards.close();
+    sweepSoon();
+    if (routeFrame) return;
+    routeFrame = requestAnimationFrame(() => {
+      routeFrame = 0;
+      for (const [adapter, live] of [...lives]) {
+        if (adapter.el.isConnected && adapter.el.getClientRects().length > 0) continue;
+        live.destroy();
+        lives.delete(adapter);
+        overlay?.remove(live);
+      }
+      scheduleBadge();
+    });
+  }
+  const navigation = (window as { navigation?: EventTarget }).navigation;
+  navigation?.addEventListener('navigatesuccess', onRoute, { signal });
+  window.addEventListener('popstate', onRoute, { signal });
+  window.addEventListener('hashchange', onRoute, { signal });
+  signal.addEventListener('abort', () => {
+    for (const timer of sweepTimers) clearTimeout(timer);
+    cancelAnimationFrame(routeFrame);
+  });
 
   // ---------------------------------------------------------------------------
   // Badge (task 1.5)
@@ -214,7 +529,10 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       lookForOtherChecker();
       scheduleBadge();
     },
-    onBlur: () => {
+    onBlur: (left) => {
+      // Leaving a field checks its pending edits now.
+      const adapter = adapters.get(left.el);
+      if (adapter) lives.get(adapter)?.flush();
       clearTimeout(blurTimer);
       blurTimer = setTimeout(() => {
         if (!watcher.current()) set({ badge: null });
@@ -250,7 +568,8 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   }
 
   function badgeAllowed(): boolean {
-    return config.siteEnabled && config.showBadge && !config.paused && !state.panel;
+    // Paused, the Badge stays and says so (task 3.9).
+    return config.siteEnabled && config.showBadge && !state.panel;
   }
 
   /** Reads layout in one animation frame, then writes once (CLAUDE.md performance rule). */
@@ -272,13 +591,15 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       );
       const live = adapters.get(field.el)?.liveCheck();
       const note = live?.on === false && live.reason === 'too-long' ? TOO_LONG_NOTE : undefined;
+      const badge = badgeStateFor(field.el);
       const next = spot
-        ? { x: Math.round(spot.x), y: Math.round(spot.y), ...(note ? { note } : {}) }
+        ? { x: Math.round(spot.x), y: Math.round(spot.y), state: badge, ...(note ? { note } : {}) }
         : null;
       if (
         next?.x !== state.badge?.x ||
         next?.y !== state.badge?.y ||
-        next?.note !== state.badge?.note
+        next?.note !== state.badge?.note ||
+        JSON.stringify(next?.state) !== JSON.stringify(state.badge?.state)
       ) {
         set({ badge: next });
       }
@@ -306,9 +627,8 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   }
 
   /** Put focus and the selection back where they were (Esc, Close). */
-  function restorerFor(field: Field | null): () => void {
-    if (!field) return () => undefined;
-    const el = field.el;
+  function restorerFor(el: HTMLElement | null): () => void {
+    if (!el) return () => undefined;
     if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
       const { selectionStart, selectionEnd } = el;
       return () => {
@@ -387,7 +707,14 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       toast,
       diag,
     });
-    session = { scope, restore: restorerFor(field), observer: watchField(field), applier };
+    const live = field ? liveOf(field.el) : null;
+    session = {
+      scope,
+      restore: restorerFor(field?.el ?? null),
+      observer: watchField(field),
+      applier,
+      live,
+    };
     panelKey += 1;
     set({
       badge: null,
@@ -397,6 +724,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         actions: actionsFor(applier),
         connect: connectRewrite,
         variant: 'page',
+        ...(live ? { issues: panelIssues(live) } : {}),
         style: {
           left: `${place.left}px`,
           ...(place.top !== undefined ? { top: `${place.top}px` } : {}),
@@ -456,6 +784,11 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         return undefined;
       case 'config.changed':
         void loadConfig();
+        return undefined;
+      case 'issue.next':
+        // OVL-15: the hotkey goes to the field you are in.
+        if (!isFocusedFrame() || !config.siteEnabled) return undefined;
+        sendResponse({ handled: cards.next() });
         return undefined;
       default:
         return undefined;

@@ -1,5 +1,6 @@
 import { isPaused } from '../core/pause';
 import type { Engine } from '../engine/engine';
+import { MAX_DICTIONARY_ENTRIES } from '../shared/constants';
 import { type Logger, sanitizeMeta } from '../shared/log';
 import type { KeyState } from '../shared/messages';
 import type { SettingsStore } from '../shared/settings';
@@ -102,14 +103,28 @@ export function createHandlers(deps: HandlerDeps): Handlers {
       // An about:blank or srcdoc frame (TinyMCE, CKEditor 4) has no address of
       // its own: it belongs to the page that made it (FLD-10).
       const origin = originOf(sender.url) ?? originOf(sender.origin);
+      const siteEnabled = fromExtensionPage || isOriginEnabled(current, origin);
+      const site = origin ? current.sites[origin] : undefined;
       return {
-        siteEnabled: fromExtensionPage || isOriginEnabled(current, origin),
+        siteEnabled,
         showBadge: current.ui.showBadge,
         paused: isPaused(current, now()),
         theme: current.ui.theme,
         keyState: await currentKeyState(secrets, keyStatus),
         checkerNoticeShown: current.ui.checkerNoticeShown,
         ...(deps.debugOverlay ? { debugOverlay: await deps.debugOverlay() } : {}),
+        // Live checking: only where Nib may read (PRV-01). Nib's own pages count as neutral.
+        ...(siteEnabled
+          ? {
+              live: {
+                on: fromExtensionPage || site?.live === true,
+                formality: site?.formality ?? 'neutral',
+                pausedUntil: current.pausedUntil,
+                debounceMs: current.ui.debounceMs,
+                hoverDelayMs: current.ui.hoverDelayMs,
+              },
+            }
+          : {}),
       };
     },
 
@@ -131,6 +146,36 @@ export function createHandlers(deps: HandlerDeps): Handlers {
         pausedUntil: until !== null && until > now() ? until : null,
       }));
       return { pausedUntil: next.pausedUntil };
+    },
+
+    // A card's "Add to dictionary" (USR-03). Every open page hears about it
+    // through `config.changed`. The word is never logged.
+    'dictionary.add': async ({ word }) => {
+      const lower = word.toLocaleLowerCase();
+      let result: 'added' | 'exists' | 'full' = 'added';
+      await settings.update((current) => {
+        if (current.dictionary.some((entry) => entry.toLocaleLowerCase() === lower)) {
+          result = 'exists';
+          return current;
+        }
+        if (current.dictionary.length >= MAX_DICTIONARY_ENTRIES) {
+          result = 'full';
+          return current;
+        }
+        return { ...current, dictionary: [...current.dictionary, word] };
+      });
+      log.info('diag', { kind: `dictionary.${result}` });
+      return { result };
+    },
+
+    // A card's "Turn off this type" (USR-02).
+    'category.off': async ({ category }) => {
+      await settings.update((current) => ({
+        ...current,
+        categories: { ...current.categories, [category]: false },
+      }));
+      log.info('diag', { kind: `category.off.${category}` });
+      return { off: true };
     },
 
     'notice.shown': async () => {

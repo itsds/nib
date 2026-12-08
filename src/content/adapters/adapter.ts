@@ -3,6 +3,7 @@ import { applyEdit, minimalEdit } from '../../core/minimal-edit';
 import { MAX_FIELD_CHARS_LIVE } from '../../shared/constants';
 import type { ApplyOptions, ApplyResult } from '../apply';
 import { deepActiveElement } from '../fields/detect';
+import { timed } from '../perf';
 import { type FieldKind, type IneligibleReason, eligibility } from '../fields/eligibility';
 import type { Quirk } from './quirks';
 import { valueOffsets } from '../textmodel/ranges';
@@ -78,6 +79,8 @@ export interface Adapter {
   getSelection(): Span | null;
   /** Client rects of a span, one or more per line. Reads layout. */
   rangeRects(start: number, end: number): DOMRect[];
+  /** Client rects of several spans, measured together (one layout for a text control). Reads layout. */
+  spanRects(spans: readonly Span[]): DOMRect[][];
   /**
    * Replace a span with `text` through the Applier. Only the smallest part
    * that changes is edited (APL-04, APL-07), and the field's model text must
@@ -126,7 +129,11 @@ export abstract class BaseAdapter implements Adapter {
     protected readonly options: AdapterOptions,
   ) {
     const { signal } = this.#life;
-    el.addEventListener('input', () => this.changed(), { signal });
+    el.addEventListener(
+      'input',
+      timed('input', () => this.changed()),
+      { signal },
+    );
     el.addEventListener('compositionstart', () => (this.#composing = true), { signal });
     el.addEventListener(
       'compositionend',
@@ -157,12 +164,14 @@ export abstract class BaseAdapter implements Adapter {
     this.#cache = null;
     if (this.#notifyQueued) return;
     this.#notifyQueued = true;
-    queueMicrotask(() => {
-      this.#notifyQueued = false;
-      if (this.destroyed) return;
-      const change = { version: this.#version, composing: this.#composing };
-      for (const listener of this.#changeListeners) listener(change);
-    });
+    queueMicrotask(
+      timed('change', () => {
+        this.#notifyQueued = false;
+        if (this.destroyed) return;
+        const change = { version: this.#version, composing: this.#composing };
+        for (const listener of this.#changeListeners) listener(change);
+      }),
+    );
   }
 
   /** Notice changes that no event has reported yet (pending DOM mutations, a scripted value). */
@@ -171,6 +180,10 @@ export abstract class BaseAdapter implements Adapter {
   protected abstract read(): Omit<TextSnapshot, 'version'>;
   protected abstract selectionIn(snapshot: TextSnapshot): Span | null;
   protected abstract rectsAt(snapshot: TextSnapshot, domStart: number, domEnd: number): DOMRect[];
+  /** Several DOM spans at once. The default measures each in turn. */
+  protected rectsAtMany(snapshot: TextSnapshot, spans: readonly Span[]): DOMRect[][] {
+    return spans.map((span) => this.rectsAt(snapshot, span.start, span.end));
+  }
   protected abstract applyAt(
     snapshot: TextSnapshot,
     domStart: number,
@@ -204,6 +217,15 @@ export abstract class BaseAdapter implements Adapter {
     const snapshot = this.getText();
     const dom = valueOffsets(snapshot.map, start, end);
     return this.rectsAt(snapshot, dom.start, dom.end);
+  }
+
+  spanRects(spans: readonly Span[]): DOMRect[][] {
+    if (this.destroyed || !this.el.isConnected) return spans.map(() => []);
+    const snapshot = this.getText();
+    return this.rectsAtMany(
+      snapshot,
+      spans.map((span) => valueOffsets(snapshot.map, span.start, span.end)),
+    );
   }
 
   async replace(

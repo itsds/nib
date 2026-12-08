@@ -34,7 +34,14 @@ export const MAX_ISSUES_PER_PARAGRAPH = 15;
 
 export const HOVER_OPEN_MS = 250;
 export const HOVER_CLOSE_MS = 300;
+/**
+ * After Enter, a click or a route change, live fields are read again at these
+ * delays: a chat app may clear the box from script, with no event (TIM-09).
+ */
+export const CLEAR_SWEEP_MS = [0, 250, 1_000, 3_000] as const;
 export const DISMISS_TTL_DAYS = 30;
+/** Dismissals kept at most; the oldest go first (task 3.10). */
+export const MAX_DISMISSED = 5_000;
 
 export const BUDGET_DEFAULTS = { dailyUsd: 1, monthlyUsd: 10, warnAt: 0.8 } as const;
 
@@ -52,6 +59,8 @@ export const STORAGE_KEYS = {
   keyStatus: 'nib.keyStatus',
   /** Spend and token counts per local day. Numbers only, never text (PRV-04). */
   usage: 'nib.usage',
+  /** Dismissed suggestions: hashes and times, never text (task 3.10). */
+  dismissed: 'nib.dismissed',
 } as const;
 
 /** Days of usage kept: enough for this month and the last (Phase 4 shows them). */

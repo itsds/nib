@@ -17,6 +17,7 @@ export interface Sender {
   /** The frame's origin, as Chrome reports it: also set for about:blank and srcdoc frames. */
   origin?: string | undefined;
   tab?: unknown;
+  frameId?: number | undefined;
 }
 
 export interface HandlerContext {
@@ -56,6 +57,24 @@ export interface Router {
     sender: Sender,
     sendResponse: (response: Envelope) => void,
   ) => boolean;
+}
+
+/**
+ * A cancelled check is no failure (TIM-09, FLD-13), and a state you can see
+ * in the UI (no key, offline, paused by limits) is only a warning. The rest
+ * are errors.
+ */
+const EXPECTED: ReadonlySet<ErrorCode> = new Set([
+  'NO_KEY',
+  'OFFLINE',
+  'RATE_LIMITED',
+  'BUDGET_EXCEEDED',
+  'FORBIDDEN',
+]);
+
+export function levelOf(code: ErrorCode): 'debug' | 'warn' | 'error' {
+  if (code === 'ABORTED') return 'debug';
+  return EXPECTED.has(code) ? 'warn' : 'error';
 }
 
 export function createRouter(options: RouterOptions): Router {
@@ -98,7 +117,7 @@ export function createRouter(options: RouterOptions): Router {
       return { ok: true, data };
     } catch (error) {
       const code: ErrorCode = error instanceof NibError ? error.code : 'UNKNOWN';
-      log.error('engine.error', { code, kind: request.type });
+      log[levelOf(code)]('engine.error', { code, kind: request.type });
       return { ok: false, code };
     }
   }

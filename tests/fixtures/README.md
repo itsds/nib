@@ -33,6 +33,13 @@ mention and a right-to-left line), which the tests import too:
 | `frame-editor.html` | The page that frame loads: one editor |
 | `strict-csp.html` | A Gmail- or GitHub-style page served with a strict Content Security Policy and `require-trusted-types-for 'script'` (`STRICT_CSP` in `tests/e2e/sites.ts`): a textarea and a rich editor. The page counts policy violations so the test can check Nib caused none (PRV-07) |
 
+Phase 3 adds:
+
+| Fixture | Simulates |
+|---|---|
+| `layout-torture.html` | Underline layout (OVL-*): nested scroll containers, a fixed header that covers what scrolls under it, a transformed parent, a compose window that slides, a menu that covers a field, a wrapping issue, a dark theme, fullscreen, a 120-paragraph document, right-to-left text and a textarea. Every editor has one "teh" per paragraph for the mock engine to flag |
+| `chat.html` | A Slack-style composer on the window's bottom edge where Enter sends and clears, with a note field at the top: cards must not take Enter (OVL-16), flip above the word at the edge (OVL-14), and go when the text is sent (TIM-09). Also a Send button that clears the box 400 ms later from script, a claude.ai-style contenteditable prompt reset 300 ms after Enter (SITE-CL-04), and a pushState route that hides the composer's view (TIM-12) |
+
 Two dependency notes, to keep `npm audit` clean: Draft.js pins an old `immutable`, so
 `package.json` overrides it to 3.8.4 (same 3.x API, with the security fixes), and
 Quill is pinned to 2.0.2 because the advisory GHSA-v3m3-f69x-jf25 affects 2.0.3 only.

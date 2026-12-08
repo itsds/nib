@@ -29,6 +29,11 @@ export function localArea(): KeyValueArea {
   return browser.storage.local;
 }
 
+/** In memory only, emptied when the browser closes; content scripts can't read it (D-09). */
+export function sessionArea(): KeyValueArea {
+  return browser.storage.session;
+}
+
 export function storageChanges(): StorageChangeEvent {
   return browser.storage.onChanged;
 }
