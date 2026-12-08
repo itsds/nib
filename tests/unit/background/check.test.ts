@@ -488,6 +488,35 @@ describe('check.cancel', () => {
   });
 });
 
+describe('TIM-09: a cancel while the request is still being prepared', () => {
+  it('stops it before it reaches the engine; the next request goes ahead', async () => {
+    const { handlers, request, failure, check, settings } = await setup();
+    // The request is still reading the settings when the cancel arrives.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const get = settings.get.bind(settings);
+    const slow = vi.spyOn(settings, 'get').mockImplementationOnce(async () => {
+      await held;
+      return get();
+    });
+    const pending = failure(request());
+    expect(await handlers['check.cancel']({ type: 'check.cancel', fieldKey: 'f1' }, page)).toEqual({
+      cancelled: 0,
+    });
+    release();
+    expect(await pending).toBe('ABORTED');
+    expect(check).not.toHaveBeenCalled();
+    slow.mockRestore();
+
+    // A later request on the same field is not affected; nor is another field.
+    const reply = await request();
+    expect(reply.results).toHaveLength(2);
+    expect(check).toHaveBeenCalledTimes(1);
+    await handlers['check.cancel']({ type: 'check.cancel', fieldKey: 'f1' }, page);
+    expect((await request({ ...checkRequest(), fieldKey: 'f2' })).results).toHaveLength(2);
+  });
+});
+
 describe('lanes', () => {
   it('one owner per tab and one lane per tab, frame and field', () => {
     expect(ownerOf({ tab: { id: 4 } })).toBe('tab:4');
