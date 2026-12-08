@@ -175,10 +175,17 @@ test('TIM-08, LLM-06: Fix all applies the clear fixes from the end, skips a stal
   await expect(list).toContainText('7 suggestions');
   await expect(list.getByTestId('nib-fix-all')).toHaveText('Fix all (6)');
 
-  // A site script changes one word after the panel listed it.
+  // A site script changes one word after the panel listed it: here, as you
+  // click Fix all (before Nib's handler), so nothing redraws in between.
   await f.page.locator('#note').evaluate((el) => {
     const ta = el as HTMLTextAreaElement;
-    ta.value = ta.value.replace('wierd', 'wired');
+    window.addEventListener(
+      'click',
+      () => {
+        ta.value = ta.value.replace('wierd', 'wired');
+      },
+      { capture: true, once: true },
+    );
   });
   await list.getByTestId('nib-fix-all').click();
   await expect(f.page.getByTestId('nib-toast')).toHaveText('Applied 5 of 6');
@@ -212,6 +219,15 @@ test('3.9: choosing a suggestion in the panel opens its card', async ({
   const card = f.page.getByTestId('nib-card');
   await expect(card).toHaveAttribute('data-focused', 'true');
   await expect(card).toHaveAttribute('aria-label', 'Clarity suggestion');
+  // The card takes focus once it is placed; Esc then closes it.
+  await expect
+    .poll(() =>
+      f.page.evaluate(() => {
+        const active = document.querySelector('nib-root')?.shadowRoot?.activeElement;
+        return Boolean(active?.closest('[data-testid="nib-card"]'));
+      }),
+    )
+    .toBe(true);
   await f.page.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
   expect(await f.page.evaluate(() => document.activeElement?.id)).toBe('note');
