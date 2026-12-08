@@ -97,6 +97,11 @@ function hours(hour: string, minute: string | undefined, half: string | undefine
   return `${h}:${minute ?? '00'}`;
 }
 
+/** A capture group the pattern always fills. */
+function group(m: RegExpExecArray, index: number): string {
+  return m[index] ?? '';
+}
+
 interface Rule {
   kind: FactKind;
   pattern: RegExp;
@@ -131,12 +136,12 @@ const RULES: readonly Rule[] = [
   {
     kind: 'money',
     pattern: new RegExp(`(us\\$|[$€£¥₹])\\s?(${AMOUNT})${SCALE}`, 'gi'),
-    key: (m) => money(m[1] ?? '', m[2] ?? '', m[3]),
+    key: (m) => money(group(m, 1), group(m, 2), m[3]),
   },
   {
     kind: 'money',
     pattern: new RegExp(`\\b(usd|eur|gbp|jpy|inr|aud|cad)\\s?(${AMOUNT})${SCALE}`, 'gi'),
-    key: (m) => money(m[1] ?? '', m[2] ?? '', m[3]),
+    key: (m) => money(group(m, 1), group(m, 2), m[3]),
   },
   {
     kind: 'money',
@@ -144,7 +149,7 @@ const RULES: readonly Rule[] = [
       `(?<![\\w.])(${AMOUNT})${SCALE}\\s?(usd|eur|gbp|jpy|inr|aud|cad|dollars?|euros?|pounds?|yen|rupees?)\\b`,
       'gi',
     ),
-    key: (m) => money(m[3] ?? '', m[1] ?? '', m[2]),
+    key: (m) => money(group(m, 3), group(m, 1), m[2]),
   },
   {
     kind: 'date',
@@ -165,7 +170,7 @@ const RULES: readonly Rule[] = [
   {
     kind: 'date',
     pattern: new RegExp(`\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4})\\b)?`, 'gi'),
-    key: (m) => [monthIndex(m[1] ?? ''), Number(m[2]), m[3]].filter(Boolean).join('-'),
+    key: (m) => [monthIndex(group(m, 1)), Number(m[2]), m[3]].filter(Boolean).join('-'),
   },
   {
     kind: 'date',
@@ -173,28 +178,28 @@ const RULES: readonly Rule[] = [
       `\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}(?![a-z])(?:,?\\s+(\\d{4})\\b)?`,
       'gi',
     ),
-    key: (m) => [monthIndex(m[2] ?? ''), Number(m[1]), m[3]].filter(Boolean).join('-'),
+    key: (m) => [monthIndex(group(m, 2)), Number(m[1]), m[3]].filter(Boolean).join('-'),
   },
   {
     kind: 'time',
     pattern: /\b(\d{1,2})(?::([0-5]\d))?\s?([ap])(?:m|\.m\.)(?![a-z])/gi,
-    key: (m) => hours(m[1] ?? '', m[2], m[3]),
+    key: (m) => hours(group(m, 1), m[2], m[3]),
   },
   {
     kind: 'time',
     pattern: /\b([01]?\d|2[0-3]):([0-5]\d)\b/g,
-    key: (m) => hours(m[1] ?? '', m[2], undefined),
+    key: (m) => hours(group(m, 1), m[2], undefined),
   },
   {
     kind: 'percent',
     pattern: new RegExp(`(?<![\\w.])(${AMOUNT})\\s?(?:%|percent\\b|per cent\\b)`, 'gi'),
-    key: (m) => `${amount(m[1] ?? '')}%`,
+    key: (m) => `${amount(group(m, 1))}%`,
   },
   {
     kind: 'number',
     // Not part of a word or version: COVID-19, mp3, v1.2.
     pattern: new RegExp(`(?<![\\w.,])(?<![a-z]-)(${AMOUNT})(?:st|nd|rd|th)?(?![\\w])`, 'gi'),
-    key: (m) => String(amount(m[1] ?? '')),
+    key: (m) => String(amount(group(m, 1))),
   },
 ];
 

@@ -28,26 +28,26 @@ function lcsDiff(a: string[], b: string[], parts: DiffPart[]): void {
   // table[i][j] = LCS length of a[i:] and b[j:], flattened.
   const table = new Uint32Array((n + 1) * (m + 1));
   const at = (i: number, j: number) => i * (m + 1) + j;
+  // Indices stay inside the table and the token arrays, so these reads always hit.
+  const cell = (i: number, j: number) => table[at(i, j)] as number;
   for (let i = n - 1; i >= 0; i -= 1) {
     for (let j = m - 1; j >= 0; j -= 1) {
       table[at(i, j)] =
-        a[i] === b[j]
-          ? (table[at(i + 1, j + 1)] ?? 0) + 1
-          : Math.max(table[at(i + 1, j)] ?? 0, table[at(i, j + 1)] ?? 0);
+        a[i] === b[j] ? cell(i + 1, j + 1) + 1 : Math.max(cell(i + 1, j), cell(i, j + 1));
     }
   }
   let i = 0;
   let j = 0;
   while (i < n && j < m) {
     if (a[i] === b[j]) {
-      push(parts, 'same', a[i] ?? '');
+      push(parts, 'same', a[i] as string);
       i += 1;
       j += 1;
-    } else if ((table[at(i + 1, j)] ?? 0) >= (table[at(i, j + 1)] ?? 0)) {
-      push(parts, 'del', a[i] ?? '');
+    } else if (cell(i + 1, j) >= cell(i, j + 1)) {
+      push(parts, 'del', a[i] as string);
       i += 1;
     } else {
-      push(parts, 'add', b[j] ?? '');
+      push(parts, 'add', b[j] as string);
       j += 1;
     }
   }

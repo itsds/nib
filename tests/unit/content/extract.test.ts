@@ -52,7 +52,7 @@ describe('extract: blocks and line breaks', () => {
 
   it('TXT-01: spaces between inline elements collapse as CSS does; nbsp is kept', () => {
     expect(text('<b>bold</b> <i>italic</i>  end ')).toBe('bold italic end');
-    expect(text('a&nbsp;&nbsp;b')).toBe('a  b');
+    expect(text('a&nbsp;&nbsp;b')).toBe('a\u00a0\u00a0b');
     expect(text('one <span> two</span>')).toBe('one two');
     expect(text('  <div>  lead</div>')).toBe('lead');
   });

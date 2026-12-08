@@ -75,6 +75,12 @@ describe('compareFacts', () => {
     ).toEqual({ missing: [], added: [] });
   });
 
+  it('RWR-05: morning times, 24-hour times and scaled money match their other spellings', () => {
+    expect(
+      compareFacts('Start 9 am, end 17:00, budget $2k.', 'Start 9:00 AM, end 5 pm, budget $2,000.'),
+    ).toEqual({ missing: [], added: [] });
+  });
+
   it('keeps nothing to report when there are no facts', () => {
     expect(compareFacts('hello there', 'Hello there!')).toEqual({ missing: [], added: [] });
   });
