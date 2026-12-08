@@ -23,6 +23,8 @@ export interface HandlerDeps {
   budget?: Pick<Budget, 'status'>;
   openOptions?: () => Promise<void>;
   now?: () => number;
+  /** Developer builds only: reads the debug overlay switch (task 2.12). */
+  debugOverlay?: () => Promise<boolean>;
 }
 
 export async function currentKeyState(
@@ -106,6 +108,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
         paused: isPaused(current, now()),
         theme: current.ui.theme,
         keyState: await currentKeyState(secrets, keyStatus),
+        ...(deps.debugOverlay ? { debugOverlay: await deps.debugOverlay() } : {}),
       };
     },
 

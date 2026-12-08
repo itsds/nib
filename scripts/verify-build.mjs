@@ -2,6 +2,7 @@
 // Usage: node scripts/verify-build.mjs [.output/chrome-mv3]
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { DEBUG_MARKERS } from './debug-markers.mjs';
 
 const dir = process.argv[2] ?? '.output/chrome-mv3';
 const failures = [];
@@ -56,6 +57,13 @@ for await (const file of files(dir)) {
   const name = path.relative(dir, file);
   check(!code.includes('nib.mock.'), `${name}: the mock engine must not ship in production builds`);
   check(!code.includes('nibTest'), `${name}: the E2E test hook must not ship in production builds`);
+  // The developer debug overlay (task 2.12): its storage key, its test IDs and its popup switch.
+  for (const marker of DEBUG_MARKERS) {
+    check(
+      !code.includes(marker),
+      `${name}: the debug overlay must not ship in production (${marker})`,
+    );
+  }
   if (name !== 'background.js') {
     check(!code.includes('nib.secret.'), `${name}: only the background may touch the API key`);
     check(

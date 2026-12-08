@@ -140,6 +140,8 @@ export const responseSchemas = {
       paused: z.boolean(),
       theme: z.enum(['auto', 'light', 'dark']),
       keyState: keyStateSchema,
+      /** Developer builds only: the debug overlay is on (task 2.12). Production never sends it. */
+      debugOverlay: z.boolean().optional(),
     })
     .strict(),
   'options.open': z.object({ opened: z.literal(true) }),

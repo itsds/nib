@@ -227,7 +227,7 @@ describe('key handlers', () => {
 describe('content and popup handlers', () => {
   const NOW = 1_800_000_000_000;
 
-  function withSites(sites: Partial<SiteRegistry> = {}) {
+  function withSites(sites: Partial<SiteRegistry> = {}, extra: Partial<HandlerDeps> = {}) {
     const mem = memoryStorage();
     const settings = createSettingsStore(mem.area, mem.changes);
     const secrets = createSecretStore(mem.area);
@@ -248,6 +248,7 @@ describe('content and popup handlers', () => {
         return Promise.resolve();
       },
       now: () => NOW,
+      ...extra,
     });
     return { handlers, settings, secrets, enable, disable, opened };
   }
@@ -306,6 +307,20 @@ describe('content and popup handlers', () => {
     );
     expect(config).toMatchObject({ siteEnabled: true, paused: true, keyState: 'unknown' });
     expect(JSON.stringify(config)).not.toContain('GOODKEY');
+  });
+
+  it('developer builds pass the debug overlay switch on; production builds never send it', async () => {
+    const { handlers } = withSites({}, { debugOverlay: () => Promise.resolve(true) });
+    const config = await handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://news.test/article'),
+    );
+    expect(config?.debugOverlay).toBe(true);
+    const plain = await withSites().handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://news.test/article'),
+    );
+    expect(plain && 'debugOverlay' in plain).toBe(false);
   });
 
   it('FLD-10: an about:blank or srcdoc frame counts as the site that made it', async () => {

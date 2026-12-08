@@ -50,6 +50,7 @@
 ```bash
 npm run dev        # WXT dev mode with hot reload
 npm run build      # production build -> .output/chrome-mv3
+npm run build:debug # developer build with the debug overlay -> .output/chrome-mv3-debug
 npm run check      # typecheck + lint + format check + unit tests
 npm run test:e2e   # Playwright against fixtures with the mock engine
 npm run eval       # prompt-quality eval against the real API (costs cents)

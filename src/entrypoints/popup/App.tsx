@@ -3,6 +3,7 @@ import { browser } from 'wxt/browser';
 import { copyText } from '../../content/clipboard';
 import { RewritePanel } from '../../content/ui/RewritePanel';
 import { formatUsd } from '../../core/cost';
+import { DebugToggle } from '../../debug/DebugToggle';
 import { pauseEnd, pauseLabel, pauseState } from '../../core/pause';
 import { type KeyState, type ResponseOf, sendRequest } from '../../shared/messages';
 import { connectRewrite } from '../../shared/rewrite-client';
@@ -229,6 +230,9 @@ export function App({ tabId }: { tabId: number | null }) {
           variant="popup"
         />
       </section>
+
+      {/* Developer builds only (task 2.12): production builds drop it. */}
+      {import.meta.env.MODE !== 'production' && <DebugToggle />}
 
       <footer class="popup-footer">
         <button

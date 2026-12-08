@@ -4,6 +4,7 @@ import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { log } from '../shared/log';
 import { type ResponseOf, pushSchema, sendRequest } from '../shared/messages';
 import { connectRewrite } from '../shared/rewrite-client';
+import type { Adapter } from './adapters/adapter';
 import { createAdapterRegistry } from './adapters/registry';
 import { type ApplySession, createApplySession } from './apply-session';
 import { BADGE_SIZE } from './ui/Badge';
@@ -13,6 +14,7 @@ import type { Field } from './fields/eligibility';
 import { deepActiveElement } from './fields/detect';
 import { createFieldWatcher, fieldFor } from './fields/watcher';
 import { type Layer, createLayer } from './layer';
+import { createDebugOverlay } from '../debug/overlay';
 import { type Scope, extractScope } from './scope';
 import { installContentTestHook } from './test-hook';
 import { App, type AppState } from './ui/App';
@@ -115,6 +117,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     destroyed = true;
     life.abort();
     adapters.destroyAll();
+    debug?.destroy();
     clearTimeout(toastTimer);
     clearTimeout(blurTimer);
     cancelAnimationFrame(badgeFrame);
@@ -148,7 +151,11 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     }
     layer?.setTheme(config.theme);
     if (config.siteEnabled) attachTo(watcher.current());
-    else adapters.destroyAll();
+    else {
+      adapters.destroyAll();
+      debug?.follow(null);
+    }
+    debug?.setEnabled(config.siteEnabled && config.debugOverlay === true);
     scheduleBadge();
   }
 
@@ -162,15 +169,24 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     ...(import.meta.env.MODE === 'e2e' ? { onCreate: installContentTestHook() } : {}),
     onRemoved: () => {
       // FLD-21: the site re-created the editor. Focus may already be in the new one.
-      attachTo(watcher.current() ?? fieldFor(deepActiveElement()));
+      const next = attachTo(watcher.current() ?? fieldFor(deepActiveElement()));
+      if (!next) debug?.follow(null);
       scheduleBadge();
     },
   });
 
+  // Developer builds only (task 2.12): production builds drop the overlay.
+  const debug =
+    import.meta.env.MODE !== 'production'
+      ? createDebugOverlay({ root: () => ensureLayer().root })
+      : null;
+
   /** Nothing is read on sites you haven't enabled (PLAN 3.10, rule 4). */
-  function attachTo(field: Field | null): void {
-    if (!field || destroyed || !config.siteEnabled) return;
-    adapters.attach(field, field.liveCheck === false ? { liveCheck: false } : {});
+  function attachTo(field: Field | null): Adapter | null {
+    if (!field || destroyed || !config.siteEnabled) return null;
+    const adapter = adapters.attach(field, field.liveCheck === false ? { liveCheck: false } : {});
+    debug?.follow(adapter);
+    return adapter;
   }
 
   // ---------------------------------------------------------------------------

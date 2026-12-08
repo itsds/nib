@@ -12,6 +12,7 @@
     "dev": "wxt",
     "build": "wxt build",
     "build:e2e": "wxt build --mode e2e",
+    "build:debug": "wxt build --mode debug",
     "build:fixtures": "vite build --config tests/fixtures/vite.config.ts",
     "zip": "wxt zip",
     "postinstall": "wxt prepare",
