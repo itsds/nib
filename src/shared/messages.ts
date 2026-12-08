@@ -110,6 +110,20 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
 
 /** `missing`: no key saved. `unknown`: saved but not tested yet. */
 export const keyStateSchema = z.enum(['missing', 'unknown', 'valid', 'invalid']);
+
+/** What a content script needs for live checks (task 3.1). Switches and numbers only. */
+export const liveConfigSchema = z
+  .object({
+    /** The site's `live` switch (PLAN 3.6). */
+    on: z.boolean(),
+    formality: z.enum(FORMALITIES),
+    /** When a pause ends, so it ends on its own (USR-05). Null: no pause, or switched off. */
+    pausedUntil: z.number().nullable(),
+    debounceMs: z.number().int().positive(),
+    hoverDelayMs: z.number().int().nonnegative(),
+  })
+  .strict();
+export type LiveConfigMessage = z.infer<typeof liveConfigSchema>;
 export type KeyState = z.infer<typeof keyStateSchema>;
 
 export const keyTestResultSchema = z.discriminatedUnion('ok', [
@@ -147,6 +161,8 @@ export const responseSchemas = {
       checkerNoticeShown: z.boolean(),
       /** Developer builds only: the debug overlay is on (task 2.12). Production never sends it. */
       debugOverlay: z.boolean().optional(),
+      /** Live checking (Phase 3). Only for an enabled site or one of Nib's own pages. */
+      live: liveConfigSchema.optional(),
     })
     .strict(),
   'options.open': z.object({ opened: z.literal(true) }),

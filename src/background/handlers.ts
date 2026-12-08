@@ -102,14 +102,28 @@ export function createHandlers(deps: HandlerDeps): Handlers {
       // An about:blank or srcdoc frame (TinyMCE, CKEditor 4) has no address of
       // its own: it belongs to the page that made it (FLD-10).
       const origin = originOf(sender.url) ?? originOf(sender.origin);
+      const siteEnabled = fromExtensionPage || isOriginEnabled(current, origin);
+      const site = origin ? current.sites[origin] : undefined;
       return {
-        siteEnabled: fromExtensionPage || isOriginEnabled(current, origin),
+        siteEnabled,
         showBadge: current.ui.showBadge,
         paused: isPaused(current, now()),
         theme: current.ui.theme,
         keyState: await currentKeyState(secrets, keyStatus),
         checkerNoticeShown: current.ui.checkerNoticeShown,
         ...(deps.debugOverlay ? { debugOverlay: await deps.debugOverlay() } : {}),
+        // Live checking: only where Nib may read (PRV-01). Nib's own pages count as neutral.
+        ...(siteEnabled
+          ? {
+              live: {
+                on: fromExtensionPage || site?.live === true,
+                formality: site?.formality ?? 'neutral',
+                pausedUntil: current.pausedUntil,
+                debounceMs: current.ui.debounceMs,
+                hoverDelayMs: current.ui.hoverDelayMs,
+              },
+            }
+          : {}),
       };
     },
 

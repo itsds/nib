@@ -326,6 +326,39 @@ describe('content and popup handlers', () => {
     expect(JSON.stringify(config)).not.toContain('GOODKEY');
   });
 
+  it('USR-05, PRV-01: content.config gives an enabled site its live settings and the pause end; a site that is not enabled gets none', async () => {
+    const { handlers, settings } = withSites();
+    await settings.update((s) => ({
+      ...s,
+      pausedUntil: NOW + 1000,
+      sites: {
+        'https://claude.ai': { live: true, formality: 'casual' },
+        'https://mail.test': { live: false, formality: 'formal' },
+      },
+    }));
+    const claude = await handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://claude.ai/new'),
+    );
+    expect(claude?.live).toEqual({
+      on: true,
+      formality: 'casual',
+      pausedUntil: NOW + 1000,
+      debounceMs: 800,
+      hoverDelayMs: 250,
+    });
+    const mail = await handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://mail.test/'),
+    );
+    expect(mail?.live).toMatchObject({ on: false, formality: 'formal' });
+    const other = await handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://news.test/'),
+    );
+    expect(other && 'live' in other).toBe(false);
+  });
+
   it('developer builds pass the debug overlay switch on; production builds never send it', async () => {
     const { handlers } = withSites({}, { debugOverlay: () => Promise.resolve(true) });
     const config = await handlers['content.config']?.(

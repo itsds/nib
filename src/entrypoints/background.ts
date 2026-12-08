@@ -26,8 +26,6 @@ export default defineBackground(() => {
   const settings = createSettingsStore();
   const secrets = createSecretStore();
   const keyStatus = createKeyStatusStore();
-  const onKeyStateChange = (state: Parameters<typeof showKeyState>[1]) =>
-    showKeyState(browser.action, state);
   const sites = createSiteRegistry({
     scripting: browser.scripting as unknown as ScriptingApi,
     permissions: browser.permissions,
@@ -35,6 +33,12 @@ export default defineBackground(() => {
     settings,
     log,
   });
+  // The toolbar shows the key's state, and open pages hear of it: live checks
+  // start once a key works and stop when it is rejected (NET-01, NET-02).
+  const onKeyStateChange = async (state: Parameters<typeof showKeyState>[1]) => {
+    await showKeyState(browser.action, state);
+    await sites.broadcast({ type: 'config.changed' });
+  };
 
   const commands = createCommands({
     tabs: browser.tabs,
