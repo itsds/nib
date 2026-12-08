@@ -1,14 +1,22 @@
 /**
- * Prompt-quality eval (docs/TESTING.md section 5).
+ * Prompt-quality eval (docs/TESTING.md section 5): `npm run eval`.
  *
- * The live check prompt, the dataset (tests/eval/dataset.jsonl) and the gates
- * arrive in Phase 3. Until then this script sends nothing and costs nothing.
- * It is the only script that may call the real API; unit and E2E tests never do.
+ * The only script that may call the real API; unit and E2E tests never do.
+ * Without ANTHROPIC_API_KEY it sends nothing. `npm run eval -- --dry-run`
+ * checks the dataset and the harness and estimates the cost, for free.
+ *
+ * Node runs this file as is (type stripping). The eval itself
+ * (tests/eval/eval.ts) imports Nib's source, which Vite's module runner
+ * loads the way the extension build does.
  */
-const message = [
-  'Nib eval: nothing to run yet.',
-  'The check prompt and its dataset arrive in Phase 3 (docs/PLAN.md).',
-  'No request was sent and nothing was spent.',
-].join('\n');
+import path from 'node:path';
+import { runnerImport } from 'vite';
+import type * as Eval from './eval';
 
-process.stdout.write(`${message}\n`);
+const root = path.resolve(import.meta.dirname, '../..');
+const { module } = await runnerImport<typeof Eval>(path.join(root, 'tests/eval/eval.ts'), {
+  root,
+  configFile: false,
+  logLevel: 'error',
+});
+process.exitCode = await module.main(process.argv.slice(2), process.env);

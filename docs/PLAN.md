@@ -466,6 +466,7 @@ Tasks
 - [x] 3.10 Dismiss memory (key = paragraph context hash + original + replacement, 30 days).
 - [x] 3.11 Sent or cleared fields: wipe the overlay and cancel requests.
 - [ ] 3.12 Eval: build `tests/eval/dataset.jsonl` (about 150 items) and `run-eval.ts`; tune the check prompt until the gates pass.
+  - Built: the dataset (150 items), `tests/eval/eval.ts` with `run-eval.ts`, and a dry run that passes every gate (`tests/eval/reports/2026-12-08-check-v1-dry-run.md`). **Open:** the real run and any prompt tuning need an API key (`ANTHROPIC_API_KEY=… npm run eval`).
 
 Edge cases: all `TIM-*`, all `OVL-*`, `LLM-01`–`11`, `USR-01`–`03`, `USR-05`, `USR-09`, `USR-10`, `SITE-*`.
 
