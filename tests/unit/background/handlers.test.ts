@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { issueKey } from '../../../src/core/issues';
+import { createBudget } from '../../../src/background/budget';
 import { createHandlers, type HandlerDeps } from '../../../src/background/handlers';
 import { createKeyStatusStore } from '../../../src/background/key-status';
 import type { Handler } from '../../../src/background/router';
@@ -20,6 +21,7 @@ import { memoryStorage } from '../../helpers/memory-storage';
 const GOOD = 'sk-ant-api03-GOODKEYGOODKEY_123';
 const BAD = 'sk-ant-api03-BADKEYBADKEY_456';
 const ctx = { sender: { id: 'x' }, fromExtensionPage: true };
+const NOW_DEC_7 = new Date(2026, 11, 7, 12).getTime();
 
 function setup(
   options: { online?: boolean; result?: (key: string) => TestKeyResult; savedKey?: string } = {},
@@ -280,7 +282,12 @@ describe('content and popup handlers', () => {
       state: 'warn' as const,
       limit: 'day' as const,
     };
-    const handlers = createHandlers({ ...base, budget: { status: () => Promise.resolve(status) } });
+    const budget = {
+      status: () => Promise.resolve(status),
+      count: vi.fn(() => Promise.resolve()),
+      usage: () => Promise.resolve({ days: {}, months: {} }),
+    };
+    const handlers = createHandlers({ ...base, budget });
     expect(
       await handlers['budget.status']?.({ type: 'budget.status' }, fromPage('https://a.test/')),
     ).toEqual(status);
@@ -290,6 +297,29 @@ describe('content and popup handlers', () => {
         fromPage('https://a.test/'),
       ),
     ).rejects.toThrow('no budget');
+  });
+
+  it('task 4.6: usage.accepted adds a count; usage.get returns the stored numbers', async () => {
+    const mem = memoryStorage();
+    const settings = createSettingsStore(mem.area, mem.changes);
+    const budget = createBudget({ settings, area: mem.area, now: () => NOW_DEC_7 });
+    const handlers = createHandlers({
+      secrets: createSecretStore(mem.area),
+      keyStatus: createKeyStatusStore(mem.area),
+      settings,
+      engine: {} as Engine,
+      log: createLogger(),
+      isOnline: () => true,
+      budget,
+    });
+    expect(
+      await handlers['usage.accepted']?.(
+        { type: 'usage.accepted', count: 3 },
+        fromPage('https://a.test/'),
+      ),
+    ).toEqual({ recorded: true });
+    const usage = await handlers['usage.get']?.({ type: 'usage.get' }, fromPage('https://a.test/'));
+    expect(usage?.days['2026-12-07']).toMatchObject({ accepted: 3, usd: 0, checks: 0 });
   });
 
   it('PRV-01: content.config tells a content script on a site that is not enabled', async () => {

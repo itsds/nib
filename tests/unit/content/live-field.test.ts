@@ -147,6 +147,7 @@ function setup(
   const bg = fakeBackground();
   const cache = new IssueCache();
   const updates = vi.fn();
+  const onAccepted = vi.fn();
   const live = createLiveField({
     adapter: field.adapter,
     fieldKey: 'f1',
@@ -168,6 +169,7 @@ function setup(
         }
       : {}),
     onUpdate: updates,
+    onAccepted,
     ...(options.hidden ? { hidden: options.hidden } : {}),
   });
   /** Type, then let the change reach the field (a microtask). */
@@ -176,7 +178,7 @@ function setup(
     await vi.advanceTimersByTimeAsync(0);
   };
   const pause = () => vi.advanceTimersByTimeAsync(DEBOUNCE);
-  return { field, bg, cache, live, updates, type, pause };
+  return { field, bg, cache, live, updates, onAccepted, type, pause };
 }
 
 /** The issues as the text they cover, checking each lands on its own words. */
@@ -373,12 +375,14 @@ describe('live field', () => {
   });
 
   it('Accept applies the fix, drops that issue, keeps the others, and re-checks the paragraph', async () => {
-    const { bg, field, live, type, pause } = setup();
+    const { bg, field, live, type, pause, onAccepted } = setup();
     await type('I will recieve teh parcel tomorrow morning.');
     await pause();
     await bg.next();
     const teh = live.issues().find((i) => i.original === 'teh');
     expect(await live.accept(teh?.id ?? '')).toMatchObject({ status: 'applied' });
+    // Counted for the usage dashboard (task 4.6).
+    expect(onAccepted).toHaveBeenCalledTimes(1);
     expect(field.text).toBe('I will recieve the parcel tomorrow morning.');
     expect(shown(live, field.text)).toEqual(['recieve']);
     await pause();
@@ -388,7 +392,7 @@ describe('live field', () => {
   });
 
   it('Accept of an issue whose text changed, or that is gone, changes nothing', async () => {
-    const { bg, field, live, type, pause } = setup();
+    const { bg, field, live, type, pause, onAccepted } = setup();
     await type('I will recieve teh parcel tomorrow morning.');
     await pause();
     await bg.next();
@@ -400,6 +404,7 @@ describe('live field', () => {
     live.destroy();
     expect(await live.accept(first?.id ?? '')).toEqual({ status: 'gone' });
     expect(field.text).toBe('I will reciev teh parcel tomorrow morning.');
+    expect(onAccepted).not.toHaveBeenCalled();
   });
 
   it('TIM-16: Accept while the paragraph is being re-checked: the accept wins', async () => {

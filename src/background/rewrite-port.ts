@@ -27,7 +27,7 @@ export interface RewriteBudget {
     confirmed: boolean;
   }): Promise<{ ok: true } | { ok: false; canOverride: boolean }>;
   /** After it: what each billed attempt used. */
-  record(usage: Usage[]): Promise<void>;
+  record(usage: readonly Usage[], kind: 'check' | 'rewrite'): Promise<void>;
 }
 
 export interface PortLike {
@@ -114,7 +114,7 @@ export function createRewritePortHandler(deps: RewritePortDeps): (port: PortLike
           post(event);
           continue;
         }
-        await budget?.record(event.billed);
+        await budget?.record(event.billed, 'rewrite');
         const outTokens = event.billed.reduce((sum, u) => sum + u.outTokens, 0);
         const inTokens = event.billed.reduce((sum, u) => sum + u.inTokens, 0);
         log.info('engine.request', {

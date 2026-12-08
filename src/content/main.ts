@@ -69,6 +69,8 @@ const NOTICE_MS = 12_000;
 /** When to look for another checker again after the first focus (FLD-20). */
 const OTHER_CHECKER_RECHECK_MS = 1_500;
 const BLUR_GRACE_MS = 150;
+/** Accepted suggestions are counted in one message this long after the last (task 4.6). */
+const ACCEPTED_FLUSH_MS = 1_000;
 /** Until the background's settings arrive (PLAN 3.3, step 2). */
 const DEFAULT_DEBOUNCE_MS = 800;
 /** The Badge's tooltip for a field too long to check while you type (FLD-19). */
@@ -330,6 +332,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       visibleKeys: (units) => visibleUnits(adapter, units),
       onUpdate: onLiveUpdate,
       hidden: isHidden,
+      onAccepted: countAccepted,
     });
     lives.set(adapter, live);
     ensureOverlay().add(live);
@@ -344,6 +347,23 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     // Text already in the field is checked too, after the usual pause.
     live.request();
     return live;
+  }
+
+  /**
+   * Accepted suggestions, sent as one count a moment after the last (Fix all
+   * accepts several). A number only (task 4.6, PRV-04).
+   */
+  let acceptedPending = 0;
+  let acceptedTimer: ReturnType<typeof setTimeout> | null = null;
+  function countAccepted(): void {
+    acceptedPending += 1;
+    if (acceptedTimer !== null) return;
+    acceptedTimer = setTimeout(() => {
+      const count = acceptedPending;
+      acceptedPending = 0;
+      acceptedTimer = null;
+      void sendRequest({ type: 'usage.accepted', count }).catch(() => invalid());
+    }, ACCEPTED_FLUSH_MS);
   }
 
   /** A field's issues or status changed: underlines, the Badge and the panel follow. */

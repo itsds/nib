@@ -180,6 +180,8 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 | Port `rewrite` → bg | `start` · `cancel` | `mode`, `text`, `instruction?`, `site` |
 | bg → Port `rewrite` | `thinking` · `delta` · `done` · `error` | `text` · `fullText`, `usage`, `stopReason` · `code`, `message` |
 | content → bg | `budget.status` | → `{spentTodayUsd, capUsd, spentMonthUsd, monthlyCapUsd, state, limit}`: `state` is the worse of the two caps, `limit` says which (task 4.5) |
+| content → bg | `usage.accepted` | `{count}`: suggestions accepted in a field (Accept or Fix all), sent as one count a second after the last (task 4.6) |
+| options → bg | `usage.get` | → `{days, months}`: per day and per model tokens, cost, API calls, checks, rewrites, accepted and dismissed counts; numbers and model IDs only (task 4.6) |
 | content → bg | `dismiss.add` | `key` (the dismiss key: `i` and a base-36 hash, never text) → `{result: added · exists}`: a card's "Dismiss", kept 30 days in `nib.dismissed` and applied by the check pipeline in every tab (Phase 3, USR-02) |
 | content → bg | `dictionary.add` · `category.off` | `word` (one line, ≤ 64 chars) → `{result: added · exists · full}` · `category` → `{off}`: a card's "Add to dictionary" and "Turn off this type" (Phase 3, USR-02, USR-03). Pages hear of it through `config.changed` |
 | bg → content | `issue.next` | the `next-issue` hotkey: the innermost focused frame opens a focused card (Phase 3, OVL-15) |
@@ -500,7 +502,8 @@ Tasks
   - Options → Your writing (English variety, style profile with examples), Live checking (types, "Also likely mistakes", pause length, the badge) and Models (effort for checks and rewrites). The check cache key now holds the effort too, so a change to anything that shapes the model's answer is asked again at the next check, and filters (types, confidence, dictionary) apply at once from the cache (USR-06).
 - [x] 4.5 Budget: daily and monthly caps, a warning at 80%, hard stop (live checks pause; a rewrite asks for confirmation or is blocked).
   - Options → Budget shows today's and this month's spend against the caps and edits them. Both roll over by your local calendar (NET-10). From 80% of either cap the toolbar icon shows an amber "$", red once a cap is reached; the popup shows both lines.
-- [ ] 4.6 Usage dashboard: per day and per model tokens, estimated cost, requests, accepted and dismissed counts (no text).
+- [x] 4.6 Usage dashboard: per day and per model tokens, estimated cost, requests, accepted and dismissed counts (no text).
+  - Options → Usage, by month (summary, by model, by day). Usage storage version 2 (`src/shared/usage.ts`) adds per-model stats, checks and rewrites, accepted and dismissed counts; version 1 days still read. Days before last month fold into their month, and 24 months are kept, so the store stays a few tens of kilobytes (EXT-11).
 - [ ] 4.7 Diagnostics page: the last 200 events (metadata only), with a "Copy diagnostics" button for bug reports.
 - [ ] 4.8 Export and import settings as JSON (key excluded unless ticked), with schema validation on import.
 - [ ] 4.9 "Hide browser spellcheck while Nib is active" option (off by default).

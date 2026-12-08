@@ -5,6 +5,7 @@ import { ERROR_CODES, NibError, type ErrorCode } from './errors';
 import { isOrigin } from './guards';
 import { COMMAND_NAMES, LOG_EVENTS } from './log';
 import { CATEGORIES, FORMALITIES } from './settings';
+import { usageStoreSchema } from './usage';
 
 /**
  * The message protocol (docs/PLAN.md section 3.5). Every message is a
@@ -119,6 +120,10 @@ export const requestSchema = z.discriminatedUnion('type', [
   /** Stop checks of a field, waiting or running: it was sent, cleared or removed (TIM-09, FLD-13). */
   z.object({ type: z.literal('check.cancel'), fieldKey: z.string().min(1).max(200) }),
   z.object({ type: z.literal('budget.status') }),
+  /** Suggestions you accepted in a field (Accept or Fix all): a count only (task 4.6). */
+  z.object({ type: z.literal('usage.accepted'), count: z.number().int().min(1).max(1_000) }),
+  /** The usage dashboard (task 4.6): numbers and model IDs only. */
+  z.object({ type: z.literal('usage.get') }),
   /** "Add to dictionary" on a card (USR-03). Stored in your settings, never logged. */
   z.object({ type: z.literal('dictionary.add'), word: dictionaryWordSchema }),
   /** "Dismiss" on a card: kept for 30 days by its key, a hash (task 3.10, USR-02). */
@@ -152,6 +157,8 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'check.request': 'any',
   'check.cancel': 'any',
   'budget.status': 'any',
+  'usage.accepted': 'any',
+  'usage.get': 'extension-page',
   // You pressed the card's button; the content script sends nothing else.
   'dictionary.add': 'any',
   'dismiss.add': 'any',
@@ -211,6 +218,8 @@ export const responseSchemas = {
     state: z.enum(['ok', 'warn', 'stop']),
     limit: z.enum(['day', 'month']),
   }),
+  'usage.accepted': z.object({ recorded: z.literal(true) }),
+  'usage.get': usageStoreSchema,
   'content.config': z
     .object({
       /** Nib's content script is registered for this site, or this is one of Nib's own pages. */

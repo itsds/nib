@@ -21,7 +21,7 @@ export interface HandlerDeps {
   /** Called after the key or its state changes (updates the toolbar badge). */
   onKeyStateChange?: (state: KeyState) => Promise<void>;
   sites?: SiteRegistry;
-  budget?: Pick<Budget, 'status'>;
+  budget?: Pick<Budget, 'status' | 'count' | 'usage'>;
   openOptions?: () => Promise<void>;
   now?: () => number;
   /** Developer builds only: reads the debug overlay switch (task 2.12). */
@@ -182,6 +182,18 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     'budget.status': async () => {
       if (!deps.budget) throw new Error('no budget');
       return deps.budget.status();
+    },
+
+    // The usage dashboard (task 4.6): counts and numbers only, never text.
+    'usage.accepted': async ({ count }) => {
+      if (!deps.budget) throw new Error('no budget');
+      await deps.budget.count('accepted', count);
+      return { recorded: true as const };
+    },
+
+    'usage.get': async () => {
+      if (!deps.budget) throw new Error('no budget');
+      return deps.budget.usage();
     },
 
     'diag.event': async ({ event, meta }) => {

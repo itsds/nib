@@ -65,6 +65,8 @@ export interface LiveFieldOptions {
    * (USR-02, USR-03). Applied to every answer and to what is shown.
    */
   hidden?: (issue: LiveIssue) => boolean;
+  /** A suggestion went into the text (the usage dashboard counts them, task 4.6). */
+  onAccepted?: () => void;
   replyTimeoutMs?: number;
 }
 
@@ -434,6 +436,7 @@ export function createLiveField(options: LiveFieldOptions): LiveField {
       const result = await adapter.replace(issue.start, issue.end, fix, {
         expect: issue.original,
       });
+      if (result.status === 'applied') options.onAccepted?.();
       if (result.status === 'applied' && !dead()) {
         // The edit moves the other issues and drops this one.
         syncText();

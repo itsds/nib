@@ -44,7 +44,7 @@ export interface CheckDeps {
   /** Dismissed suggestions (task 3.10). */
   dismissed: DismissStore;
   queue: CheckQueue;
-  budget: Pick<Budget, 'status' | 'record'>;
+  budget: Pick<Budget, 'status' | 'record' | 'count'>;
   log: Logger;
   isOnline: () => boolean;
   now?: () => number;
@@ -106,7 +106,7 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
 
   async function record(billed: Usage[]): Promise<void> {
     try {
-      await budget.record(billed);
+      await budget.record(billed, 'check');
     } catch {
       log.warn('diag', { kind: 'budget.record', ok: false });
     }
@@ -311,6 +311,8 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
     'dismiss.add': async ({ key }) => {
       const result = await dismissed.add(key);
       log.info('diag', { kind: `dismiss.${result}` });
+      // The usage dashboard counts it (task 4.6); a failed count changes nothing else.
+      await budget.count('dismissed').catch(() => undefined);
       return { result };
     },
   };
