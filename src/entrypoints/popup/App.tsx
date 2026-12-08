@@ -8,6 +8,7 @@ import { type KeyState, type ResponseOf, sendRequest } from '../../shared/messag
 import { connectRewrite } from '../../shared/rewrite-client';
 import { type Settings, createSettingsStore } from '../../shared/settings';
 import { PRACTICE_PAGE, describeSite, originPattern } from '../../shared/sites';
+import { tabAddress } from '../../shared/tab-address';
 
 /**
  * The toolbar popup (docs/PLAN.md task 1.11): the site you're on, pause,
@@ -21,10 +22,12 @@ const SHORTCUTS_URL = 'chrome://extensions/shortcuts';
 
 async function currentTabUrl(tabId: number | null): Promise<string | undefined> {
   try {
-    if (tabId !== null) return (await browser.tabs.get(tabId)).url;
     // Clicking Nib's button grants activeTab, so the tab's address is readable.
-    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-    return tab?.url;
+    const tab =
+      tabId !== null
+        ? await browser.tabs.get(tabId)
+        : (await browser.tabs.query({ active: true, currentWindow: true }))[0];
+    return tab ? await tabAddress(tab) : undefined;
   } catch {
     return undefined;
   }
