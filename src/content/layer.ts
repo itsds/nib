@@ -39,14 +39,31 @@ function canHold(el: Element): boolean {
   );
 }
 
+const HOST_STYLE = [
+  'all: initial',
+  'display: block',
+  'position: fixed',
+  'top: 0',
+  'left: 0',
+  'width: 0',
+  'height: 0',
+  'margin: 0',
+  'padding: 0',
+  'border: 0',
+  'overflow: visible',
+  'z-index: 2147483647',
+  'pointer-events: none',
+]
+  .map((rule) => `${rule} !important;`)
+  .join(' ');
+
 export function createLayer(options: LayerOptions): Layer {
   const doc = options.doc ?? document;
   const host = doc.createElement(NIB_HOST_TAG);
   // The host takes no space and no clicks; the UI inside positions itself.
-  host.setAttribute(
-    'style',
-    'all: initial; position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 2147483647; pointer-events: none;',
-  );
+  // Each rule is !important: inline !important beats any site rule, even a
+  // `* { … !important }` one that matches the host (OVL-22).
+  host.setAttribute('style', HOST_STYLE);
   const root = host.attachShadow({ mode: options.mode ?? 'closed' });
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(options.css);

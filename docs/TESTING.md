@@ -64,10 +64,10 @@
 **Core scenarios by phase**
 - Phase 1: hotkey → panel → stream → Replace → Ctrl+Z; Cancel aborts; Scratchpad; `activeTab` on a site that isn't enabled; Badge opens the panel; error states (no key, 401, offline, budget); the popup (opened as a tab with `?tabId=`, which only E2E builds read) and the practice page; Nib's life in Chrome: the idle service worker stopped through `chrome://serviceworker-internals` (EXT-01), Nib reloaded from `chrome://extensions` in developer mode (EXT-02), the browser restarted on the same profile (EXT-03) and site access removed (EXT-04).
 - Phase 2: extract → anchor → apply round trip on every fixture; quote and signature exclusion; mentions are opaque; frames and shadow roots; strict CSP; the debug overlay's boxes sit on the text Nib reads; another checker on the page gets a one-time notice.
-- Phase 3: underlines appear after the pause; accept/undo; fuzz (random typing plus late responses: never a wrong underline); IME composition; send clears; Fix all with stale items; layout accuracy (below); hover card doesn't steal Enter.
+- Phase 3: underlines appear after the pause; accept/undo; fuzz (random typing plus late responses: never a wrong underline); IME composition; send clears (Enter, a Send button, a claude.ai-style reset) and route changes; Fix all with stale items; Badge states; dismiss memory across tabs; layout accuracy (below); hover card doesn't steal Enter; Nib's layer against hostile site CSS and top z-index layers; copying underlined text copies text only.
 - Phase 4: onboarding; site add/remove with a permission prompt; dictionary updates open tabs live; budget hard stop; import validation.
 
-**Layout accuracy test:** for each drawn underline, compare its rect with the target word's `Range.getClientRects()`. The tolerance is 2 px, at zoom 67/100/150%, after scrolling the page and the inner container, inside a transformed parent, and after a compose window finishes animating.
+**Layout accuracy test:** for each drawn underline, compare its rect with the target word's `Range.getClientRects()`. The tolerance is 2 px, at zoom 67/100/150% (the test also runs 50% and 200%, OVL-04), after scrolling the page and the inner container, inside a transformed parent, and after a compose window finishes animating.
 
 **Performance tests**
 - Typing at 60 wpm for 300 characters: Nib's input handler p95 under 2 ms (measured with `performance.mark` wrappers in test builds); no long task over 50 ms attributed to Nib (`PerformanceObserver` for `longtask`).

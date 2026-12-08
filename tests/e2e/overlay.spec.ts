@@ -200,7 +200,7 @@ test('OVL-01, OVL-02, OVL-08: underlines follow page and inner scrolling; only v
   }
 });
 
-test('layout accuracy at zoom 67%, 100% and 150%, in a transformed parent and a plain editor', async ({
+test('OVL-04: layout accuracy at zoom 50% to 200%, in a transformed parent and a plain editor', async ({
   context,
   extensionId,
   serviceWorker,
@@ -209,7 +209,7 @@ test('layout accuracy at zoom 67%, 100% and 150%, in a transformed parent and a 
   const t = await torture({ context, extensionId, serviceWorker, setScenario });
   await t.focus('#moved');
   await t.focus('#covered');
-  for (const zoom of [0.67, 1.5, 1]) {
+  for (const zoom of [0.5, 0.67, 1.5, 2, 1]) {
     await setZoom(t.sw, t.page, zoom);
     await t.page.locator('#moved').scrollIntoViewIfNeeded();
     await expect.poll(() => layoutProblems(t, 'moved')).toEqual([]);

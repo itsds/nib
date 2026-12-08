@@ -105,6 +105,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | OVL-19 | Badge collides with site buttons (send, emoji) | Pick a corner by collision check; per-site offset in quirks; can be hidden | 1/3 | E+M |
 | OVL-20 | Field inside a fullscreen element | Put the overlay inside the fullscreen element | 3 | E |
 | OVL-21 | Printing the page | Hide the overlay (`@media print`) | 3 | E |
+| OVL-22 | Site CSS with `!important` that matches Nib's host element (`* { … }`, `html > * { … }`) | The host's inline styles are all `!important`, so it stays a fixed, zero-size layer that takes no clicks | 3 | E |
 
 ## APL — Applying edits safely
 
@@ -243,4 +244,4 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | USR-07 | You press the hotkey twice | Toggle the panel; never open two | 1 | E |
 | USR-08 | Selection spans several fields or non-editable text | Follow RWR-01 | 1 | E |
 | USR-09 | You copy text that has underlines | Copy clean text (the overlay isn't part of the selection) | 3 | E |
-| USR-10 | Screen reader use | Leave the editor's semantics unchanged; Card has ARIA labels | 3/5 | M |
+| USR-10 | Screen reader use | Leave the editor's semantics unchanged; Card has ARIA labels | 3/5 | E+M |
