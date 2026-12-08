@@ -1,4 +1,5 @@
-import type { Commands, CommandTab, NextResult, OpenResult } from './commands';
+import type { Commands, CommandTab, NextResult, OpenResult, ToggleResult } from './commands';
+import type { DictionaryMenuResult, createDictionaryMenu } from './dictionary-menu';
 
 /**
  * E2E builds only (`wxt build --mode e2e`). Playwright's key presses don't
@@ -10,9 +11,15 @@ import type { Commands, CommandTab, NextResult, OpenResult } from './commands';
 
 export interface NibTestHook {
   /** Run a command on the first tab whose URL starts with `urlPrefix`. */
-  command(name: string, urlPrefix: string): Promise<OpenResult | NextResult | null>;
+  command(name: string, urlPrefix: string): Promise<OpenResult | NextResult | ToggleResult | null>;
   /** Click "Rewrite with Nib" in `frameId` (0 = top frame) of that tab. */
   menu(urlPrefix: string, frameId?: number): Promise<OpenResult>;
+  /** Click "Add to Nib's dictionary" with `selection` selected in that tab (task 4.3). */
+  dictionaryMenu(
+    urlPrefix: string,
+    selection: string,
+    frameId?: number,
+  ): Promise<DictionaryMenuResult>;
   /**
    * Call `op` on the content script's E2E hook (src/content/test-hook.ts) in
    * every frame of that tab that runs Nib. One entry per frame that answered.
@@ -40,6 +47,7 @@ export function createTestHook(
   commands: Commands,
   queryTabs: () => Promise<CommandTab[]>,
   scripting: HookScripting,
+  dictionaryMenu?: ReturnType<typeof createDictionaryMenu>,
 ): NibTestHook {
   async function find(urlPrefix: string): Promise<CommandTab> {
     const tabs = await queryTabs();
@@ -56,6 +64,10 @@ export function createTestHook(
     command: async (name, urlPrefix) => commands.onCommand(name, await find(urlPrefix)),
     menu: async (urlPrefix, frameId = 0) =>
       commands.openPanel(await find(urlPrefix), 'menu', frameId),
+    async dictionaryMenu(urlPrefix, selection, frameId = 0) {
+      if (!dictionaryMenu) throw new Error('nibTest: no dictionary menu');
+      return dictionaryMenu.onClick(selection, await find(urlPrefix), frameId);
+    },
     async content(urlPrefix, op, ...args) {
       const tab = await find(urlPrefix);
       if (tab.id === undefined) throw new Error('nibTest: the tab has no id');

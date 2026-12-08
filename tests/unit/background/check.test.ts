@@ -177,6 +177,45 @@ describe('check.request', () => {
     });
   });
 
+  it('PRV-08: the engine gets the units the page sent, your dictionary and style profile, and switches; nothing else of yours', async () => {
+    const { request, check, settings } = await setup();
+    await settings.update((s) => ({
+      ...s,
+      dictionary: ['Kubernetes'],
+      styleProfile: 'Short sentences.',
+    }));
+    await request(checkRequest([{ id: 'a', text: TEXT_A, contextBefore: 'Earlier.' }]));
+    const sent = check.mock.calls[0]?.[0];
+    expect(Object.keys(sent ?? {}).sort()).toEqual([
+      'apiKey',
+      'dialect',
+      'dictionary',
+      'effort',
+      'formality',
+      'model',
+      'paragraphs',
+      'signal',
+      'styleProfile',
+    ]);
+    expect(sent?.paragraphs).toEqual([{ id: 'a', text: TEXT_A, contextBefore: 'Earlier.' }]);
+    expect(sent?.dictionary).toEqual(['Kubernetes']);
+    expect(sent?.styleProfile).toBe('Short sentences.');
+    // Not the site, the page or the field.
+    expect(JSON.stringify(sent)).not.toContain('claude.ai');
+    expect(JSON.stringify(sent)).not.toContain('f1');
+  });
+
+  it('EXT-05, PRV-04: a check leaves no text on disk: answers are kept in storage.session only (incognito tabs too)', async () => {
+    const { request, mem, session } = await setup();
+    await request(checkRequest([{ id: 'a', text: TEXT_A }]), {
+      ...page,
+      sender: { ...page.sender, tab: { id: 8, incognito: true } },
+    });
+    const local = JSON.stringify([...mem.data.entries()]);
+    for (const word of ['going', 'park', 'tomorrow', 'Their']) expect(local).not.toContain(word);
+    expect(JSON.stringify([...session.data.entries()])).toContain('Their');
+  });
+
   it('PRV-01: a site without live checking gets nothing, and nothing is sent', async () => {
     const { request, failure, check } = await setup({ live: false });
     expect(await failure(request())).toBe('FORBIDDEN');
@@ -485,6 +524,35 @@ describe('check.cancel', () => {
         { ...page, sender: { ...page.sender, frameId: 3 } },
       ),
     ).toEqual({ cancelled: 0 });
+  });
+});
+
+describe('TIM-09: a cancel while the request is still being prepared', () => {
+  it('stops it before it reaches the engine; the next request goes ahead', async () => {
+    const { handlers, request, failure, check, settings } = await setup();
+    // The request is still reading the settings when the cancel arrives.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const get = settings.get.bind(settings);
+    const slow = vi.spyOn(settings, 'get').mockImplementationOnce(async () => {
+      await held;
+      return get();
+    });
+    const pending = failure(request());
+    expect(await handlers['check.cancel']({ type: 'check.cancel', fieldKey: 'f1' }, page)).toEqual({
+      cancelled: 0,
+    });
+    release();
+    expect(await pending).toBe('ABORTED');
+    expect(check).not.toHaveBeenCalled();
+    slow.mockRestore();
+
+    // A later request on the same field is not affected; nor is another field.
+    const reply = await request();
+    expect(reply.results).toHaveLength(2);
+    expect(check).toHaveBeenCalledTimes(1);
+    await handlers['check.cancel']({ type: 'check.cancel', fieldKey: 'f1' }, page);
+    expect((await request({ ...checkRequest(), fieldKey: 'f2' })).results).toHaveLength(2);
   });
 });
 

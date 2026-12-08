@@ -1,12 +1,14 @@
 import { isPaused } from '../core/pause';
 import type { Engine } from '../engine/engine';
-import { MAX_DICTIONARY_ENTRIES } from '../shared/constants';
+import { addWords } from '../shared/dictionary';
 import { type Logger, sanitizeMeta } from '../shared/log';
 import type { KeyState } from '../shared/messages';
 import type { SettingsStore } from '../shared/settings';
+import { buildSettingsFile, describeRefusal, parseSettingsFile } from '../shared/settings-file';
 import { isOriginEnabled, originOf } from '../shared/sites';
 import type { KeyStatusStore } from './key-status';
 import type { Budget } from './budget';
+import type { Diagnostics } from './diagnostics';
 import type { Handlers } from './router';
 import type { SecretStore } from './secrets';
 import type { SiteRegistry } from './sites';
@@ -21,11 +23,13 @@ export interface HandlerDeps {
   /** Called after the key or its state changes (updates the toolbar badge). */
   onKeyStateChange?: (state: KeyState) => Promise<void>;
   sites?: SiteRegistry;
-  budget?: Pick<Budget, 'status'>;
+  budget?: Pick<Budget, 'status' | 'count' | 'usage'>;
   openOptions?: () => Promise<void>;
   now?: () => number;
   /** Developer builds only: reads the debug overlay switch (task 2.12). */
   debugOverlay?: () => Promise<boolean>;
+  /** Saves the diagnostics buffer (task 4.7). */
+  diagnostics?: Pick<Diagnostics, 'flush'>;
 }
 
 export async function currentKeyState(
@@ -122,6 +126,7 @@ export function createHandlers(deps: HandlerDeps): Handlers {
                 pausedUntil: current.pausedUntil,
                 debounceMs: current.ui.debounceMs,
                 hoverDelayMs: current.ui.hoverDelayMs,
+                hideSpellcheck: current.ui.hideNativeSpellcheck,
               },
             }
           : {}),
@@ -151,18 +156,11 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     // A card's "Add to dictionary" (USR-03). Every open page hears about it
     // through `config.changed`. The word is never logged.
     'dictionary.add': async ({ word }) => {
-      const lower = word.toLocaleLowerCase();
       let result: 'added' | 'exists' | 'full' = 'added';
       await settings.update((current) => {
-        if (current.dictionary.some((entry) => entry.toLocaleLowerCase() === lower)) {
-          result = 'exists';
-          return current;
-        }
-        if (current.dictionary.length >= MAX_DICTIONARY_ENTRIES) {
-          result = 'full';
-          return current;
-        }
-        return { ...current, dictionary: [...current.dictionary, word] };
+        const out = addWords(current.dictionary, [word]);
+        result = out.added ? 'added' : out.full ? 'full' : 'exists';
+        return out.added ? { ...current, dictionary: out.dictionary } : current;
       });
       log.info('diag', { kind: `dictionary.${result}` });
       return { result };
@@ -191,9 +189,82 @@ export function createHandlers(deps: HandlerDeps): Handlers {
       return deps.budget.status();
     },
 
+    // The usage dashboard (task 4.6): counts and numbers only, never text.
+    'usage.accepted': async ({ count }) => {
+      if (!deps.budget) throw new Error('no budget');
+      await deps.budget.count('accepted', count);
+      return { recorded: true as const };
+    },
+
+    'usage.get': async () => {
+      if (!deps.budget) throw new Error('no budget');
+      return deps.budget.usage();
+    },
+
     'diag.event': async ({ event, meta }) => {
       log.info(event, sanitizeMeta(meta));
       return Promise.resolve({ recorded: true });
+    },
+
+    // Export (task 4.8): the key leaves the background only when you ticked it.
+    'settings.export': async ({ includeKey }) => {
+      const key = includeKey ? await secrets.get() : null;
+      const text = buildSettingsFile(await settings.get(), now(), key ?? undefined);
+      log.info('diag', { kind: 'settings.export', ok: true });
+      return { text, withKey: key !== null };
+    },
+
+    // Import (task 4.8, EXT-06): all or nothing. The options page asked Chrome
+    // for the sites' access first; sites without it are left out.
+    'settings.import': async ({ text }) => {
+      const file = parseSettingsFile(text);
+      if (!file.ok) {
+        log.warn('diag', { kind: `settings.import.${file.reason}`, ok: false });
+        return { result: 'refused' as const, message: describeRefusal(file) };
+      }
+      const before = await settings.get();
+      const incoming = Object.keys(file.settings.sites);
+      if (deps.sites) {
+        for (const origin of Object.keys(before.sites)) {
+          if (!incoming.includes(origin)) await deps.sites.disable(origin);
+        }
+      }
+      await settings.update((current) => ({
+        ...file.settings,
+        // A pause belongs to this browser; an imported profile is set up.
+        pausedUntil: current.pausedUntil,
+        onboarded: true,
+      }));
+      let enabled = incoming;
+      if (deps.sites) {
+        // Sites without Chrome's access leave the settings here (EXT-04).
+        await deps.sites.sync();
+        const after = await settings.get();
+        enabled = incoming.filter((origin) => Object.hasOwn(after.sites, origin));
+        await deps.sites.injectIntoOpenTabs(enabled);
+      }
+      if (file.apiKey) {
+        await secrets.set(file.apiKey);
+        await keyStatus.set('unknown');
+        log.info('key.saved');
+        await changed();
+      }
+      log.info('diag', { kind: 'settings.import', ok: true, count: enabled.length });
+      return {
+        result: 'imported' as const,
+        sites: enabled.length,
+        needAccess: incoming.filter((origin) => !enabled.includes(origin)),
+        key: file.apiKey !== undefined,
+      };
+    },
+
+    // The diagnostics page (task 4.7): metadata only, by construction (shared/log.ts).
+    'diag.list': async () => Promise.resolve({ entries: log.entries().map((e) => ({ ...e })) }),
+
+    'diag.clear': async () => {
+      log.clear();
+      await deps.diagnostics?.flush();
+      return { cleared: true as const };
     },
   };
 }

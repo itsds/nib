@@ -25,7 +25,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | FLD-14 | Several fields or compose windows on one page | Keep separate state per field; check only fields that are focused or recently edited | 3 | E |
 | FLD-15 | An editable element inside another editable element | Attach to the outermost editing host | 2 | E |
 | FLD-16 | `contenteditable=false` islands (mentions, chips, attachments, inline images) | Treat each as one opaque character; never edit across one | 2 | U+E |
-| FLD-17 | `spellcheck="false"` on a field | Respect it on `<input>`; ignore it for the main editor on enabled sites | 1 | E |
+| FLD-17 | `spellcheck="false"` on a field | Respect it on `<input>`; ignore it for the main editor on enabled sites. "Hide browser spellcheck" never overrides the site's own value | 1/4 | E |
 | FLD-18 | Canvas editors (Google Docs, Sheets) | Show "This editor isn't supported — use the Scratchpad" in the popup | 1 | M |
 | FLD-19 | Field with more than 50,000 characters | Turn live check off for that field (tooltip explains why); rewriting a selection still works | 2 | E |
 | FLD-20 | Grammarly or another checker is also active | Show a one-time notice suggesting you disable one per site; keep working | 2 | E |
@@ -186,7 +186,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | EXT-02 | Nib updated or reloaded while tabs are open | Old content scripts detect the invalidated context and remove their UI silently; re-inject into open enabled tabs on install/update | 1 | E |
 | EXT-03 | Browser restart | Registrations and settings survive; caches are cleared | 1 | E |
 | EXT-04 | Site permission removed in `chrome://extensions` | Update the registry; show the site as disabled | 1/4 | E |
-| EXT-05 | Incognito | Off by default; if you allow it, same allowlist and no persistent cache | 4 | M |
+| EXT-05 | Incognito | Off by default; if you allow it, same allowlist and no persistent cache | 4 | U+M |
 | EXT-06 | Several Chrome profiles | Separate installs; copy settings with export/import | 4 | M |
 | EXT-07 | `chrome://` pages, the Web Store, the PDF viewer, `view-source:` | Content scripts can't run; the popup says "Not available on this page" | 1 | M |
 | EXT-08 | The unpacked folder is moved or deleted | Nib stops working; USAGE.md warns to keep the folder in one place | 1 | Docs |
@@ -194,6 +194,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | EXT-10 | Hotkey conflicts with a site or the OS | Rebind at `chrome://extensions/shortcuts`; options page links there | 1/4 | M |
 | EXT-11 | Storage quota | Stay within the default `storage.local` limit; compact usage stats monthly | 4 | U |
 | EXT-12 | Settings schema upgrade | Migrations run on startup; never wipe the dictionary | 0/4 | U |
+| EXT-13 | Chrome won't assign a default hotkey because it is one of Chrome's own (Alt+Shift+N in Chrome 158) | Default keys Chrome leaves free (next underline is Alt+Shift+J); a test checks Chrome assigns every one. Options lists each hotkey as Chrome has it, "Not set" otherwise, with the link to choose one | 4 | E |
 
 ## PRV — Privacy and security
 
@@ -206,8 +207,8 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | PRV-05 | Model output | Render as text only (`textContent`) | 1 | Lint+E |
 | PRV-06 | Messages from the page (`window.postMessage`) | Ignore them; validate runtime messages and check the sender | 0 | U |
 | PRV-07 | Trusted Types or strict CSP pages (Gmail, GitHub) | No `innerHTML`; use constructable stylesheets; pass on the strict fixture | 2 | E |
-| PRV-08 | What is sent to Anthropic | Only the paragraphs being checked, plus dictionary and style profile; documented in USAGE.md | 4 | Docs |
-| PRV-09 | Shared computer | USAGE.md explains where the key is stored; recommend a Console spend limit and revoking the key if needed | 4 | Docs |
+| PRV-08 | What is sent to Anthropic | Only the paragraphs being checked, plus dictionary and style profile; documented in USAGE.md | 4 | U+Docs |
+| PRV-09 | Shared computer | USAGE.md explains where the key is stored; recommend a Console spend limit and revoking the key if needed | 4 | U+Docs |
 
 ## SITE — Site-specific behaviour (confirm in Phase 2, re-check in Phase 5)
 

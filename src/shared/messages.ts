@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { browser } from 'wxt/browser';
-import { MAX_BATCH, MAX_REWRITE_CHARS } from './constants';
+import { MAX_BATCH, MAX_DICTIONARY_WORD, MAX_REWRITE_CHARS } from './constants';
 import { ERROR_CODES, NibError, type ErrorCode } from './errors';
 import { isOrigin } from './guards';
-import { COMMAND_NAMES, LOG_EVENTS } from './log';
+import { COMMAND_NAMES, LOG_EVENTS, LOG_LEVELS } from './log';
 import { CATEGORIES, FORMALITIES } from './settings';
+import { usageStoreSchema } from './usage';
 
 /**
  * The message protocol (docs/PLAN.md section 3.5). Every message is a
@@ -84,8 +85,8 @@ export type Usage = z.infer<typeof usageSchema>;
 // ---------------------------------------------------------------------------
 
 /** A word or short phrase for the dictionary: one line, as you typed it. */
-export const MAX_DICTIONARY_WORD = 64;
-const dictionaryWordSchema = z
+export { MAX_DICTIONARY_WORD };
+export const dictionaryWordSchema = z
   .string()
   .trim()
   .min(1)
@@ -119,6 +120,10 @@ export const requestSchema = z.discriminatedUnion('type', [
   /** Stop checks of a field, waiting or running: it was sent, cleared or removed (TIM-09, FLD-13). */
   z.object({ type: z.literal('check.cancel'), fieldKey: z.string().min(1).max(200) }),
   z.object({ type: z.literal('budget.status') }),
+  /** Suggestions you accepted in a field (Accept or Fix all): a count only (task 4.6). */
+  z.object({ type: z.literal('usage.accepted'), count: z.number().int().min(1).max(1_000) }),
+  /** The usage dashboard (task 4.6): numbers and model IDs only. */
+  z.object({ type: z.literal('usage.get') }),
   /** "Add to dictionary" on a card (USR-03). Stored in your settings, never logged. */
   z.object({ type: z.literal('dictionary.add'), word: dictionaryWordSchema }),
   /** "Dismiss" on a card: kept for 30 days by its key, a hash (task 3.10, USR-02). */
@@ -137,6 +142,13 @@ export const requestSchema = z.discriminatedUnion('type', [
     event: z.enum(LOG_EVENTS),
     meta: z.record(z.string(), z.unknown()).optional(),
   }),
+  /** Export settings (task 4.8): the key only if you ticked it. Built in the background. */
+  z.object({ type: z.literal('settings.export'), includeKey: z.boolean() }),
+  /** Import a settings file (task 4.8): checked whole in the background; refused if anything is wrong. */
+  z.object({ type: z.literal('settings.import'), text: z.string().max(2_000_000) }),
+  /** The diagnostics page (task 4.7): the last events, metadata only. */
+  z.object({ type: z.literal('diag.list') }),
+  z.object({ type: z.literal('diag.clear') }),
 ]);
 
 export type Request = z.infer<typeof requestSchema>;
@@ -152,6 +164,8 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'check.request': 'any',
   'check.cancel': 'any',
   'budget.status': 'any',
+  'usage.accepted': 'any',
+  'usage.get': 'extension-page',
   // You pressed the card's button; the content script sends nothing else.
   'dictionary.add': 'any',
   'dismiss.add': 'any',
@@ -162,6 +176,10 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'pause.set': 'extension-page',
   'notice.shown': 'any',
   'diag.event': 'any',
+  'settings.export': 'extension-page',
+  'settings.import': 'extension-page',
+  'diag.list': 'extension-page',
+  'diag.clear': 'extension-page',
 };
 
 /** `missing`: no key saved. `unknown`: saved but not tested yet. */
@@ -177,6 +195,8 @@ export const liveConfigSchema = z
     pausedUntil: z.number().nullable(),
     debounceMs: z.number().int().positive(),
     hoverDelayMs: z.number().int().nonnegative(),
+    /** Hide the browser's own spelling underlines in the fields Nib checks (task 4.9). */
+    hideSpellcheck: z.boolean(),
   })
   .strict();
 export type LiveConfigMessage = z.infer<typeof liveConfigSchema>;
@@ -206,8 +226,13 @@ export const responseSchemas = {
   'budget.status': z.object({
     spentTodayUsd: z.number().nonnegative(),
     capUsd: z.number().nonnegative(),
+    spentMonthUsd: z.number().nonnegative(),
+    monthlyCapUsd: z.number().nonnegative(),
     state: z.enum(['ok', 'warn', 'stop']),
+    limit: z.enum(['day', 'month']),
   }),
+  'usage.accepted': z.object({ recorded: z.literal(true) }),
+  'usage.get': usageStoreSchema,
   'content.config': z
     .object({
       /** Nib's content script is registered for this site, or this is one of Nib's own pages. */
@@ -232,6 +257,29 @@ export const responseSchemas = {
   'pause.set': z.object({ pausedUntil: z.number().nullable() }),
   'notice.shown': z.object({ recorded: z.literal(true) }),
   'diag.event': z.object({ recorded: z.boolean() }),
+  'settings.export': z.object({ text: z.string(), withKey: z.boolean() }),
+  'settings.import': z.discriminatedUnion('result', [
+    z.object({
+      result: z.literal('imported'),
+      /** Sites now on. */
+      sites: z.number().int().nonnegative(),
+      /** Sites in the file that Chrome gave no access to: left out. */
+      needAccess: z.array(z.string()),
+      key: z.boolean(),
+    }),
+    z.object({ result: z.literal('refused'), message: z.string() }),
+  ]),
+  'diag.list': z.object({
+    entries: z.array(
+      z.object({
+        t: z.number(),
+        level: z.enum(LOG_LEVELS),
+        event: z.enum(LOG_EVENTS),
+        meta: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+      }),
+    ),
+  }),
+  'diag.clear': z.object({ cleared: z.literal(true) }),
 } satisfies Record<RequestType, z.ZodType>;
 
 export type ResponseOf<T extends RequestType> = z.infer<(typeof responseSchemas)[T]>;
@@ -268,6 +316,16 @@ export const pushSchema = z.discriminatedUnion('type', [
    * focused card on the next underline after the caret.
    */
   z.object({ type: z.literal('issue.next') }),
+  /**
+   * The context menu's "Add to Nib's dictionary" (task 4.3): how it went, for
+   * a toast in the frame you right-clicked. Never the word.
+   */
+  z.object({
+    type: z.literal('dictionary.result'),
+    result: z.enum(['added', 'exists', 'full', 'invalid']),
+  }),
+  /** The `toggle-site` hotkey (task 4.10) turned live checking on or off here: a toast in the top frame. */
+  z.object({ type: z.literal('live.toggled'), on: z.boolean() }),
 ]);
 export type Push = z.infer<typeof pushSchema>;
 

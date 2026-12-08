@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LOG_BUFFER_SIZE } from '../../../src/shared/constants';
-import { createLogger, log, sanitizeMeta, type LogMeta } from '../../../src/shared/log';
+import {
+  createLogger,
+  log,
+  parseLogEntry,
+  sanitizeMeta,
+  type LogMeta,
+} from '../../../src/shared/log';
 
 const KEY = 'sk-ant-api03-SECRETSECRETSECRET_abc-123';
 
@@ -106,5 +112,62 @@ describe('sanitizeMeta', () => {
     logger.info('key.tested', { model: 'sk-ant-short' });
     logger.info('key.tested', { kind: 'sk-ant-key' });
     expect(JSON.stringify(logger.entries())).not.toContain('sk-ant');
+  });
+});
+
+describe('restore and subscribe (task 4.7)', () => {
+  it('puts saved entries back before the new ones, within the capacity', () => {
+    let t = 100;
+    const logger = createLogger({ capacity: 4, now: () => ++t });
+    logger.info('startup');
+    logger.restore([
+      { t: 1, level: 'info', event: 'diag', meta: { count: 1 } },
+      { t: 2, level: 'warn', event: 'engine.error', meta: { code: 'TIMEOUT' } },
+      { t: 3, level: 'info', event: 'diag', meta: { count: 3 } },
+    ]);
+    expect(logger.entries().map((e) => e.t)).toEqual([1, 2, 3, 101]);
+    logger.info('diag', { count: 9 });
+    // Full: the oldest goes first.
+    expect(logger.entries().map((e) => e.t)).toEqual([2, 3, 101, 102]);
+  });
+
+  it('PRV-04: restored entries are checked again; text and keys are dropped', () => {
+    const logger = createLogger();
+    logger.restore([
+      { t: 1, level: 'info', event: 'diag', meta: { kind: 'ok', text: 'Dear Sam, I quit.' } },
+      { t: 2, level: 'info', event: 'diag', meta: { kind: KEY, model: KEY, count: 2 } },
+      { t: 3, level: 'loud', event: 'diag', meta: {} },
+      { t: 4, level: 'info', event: 'typed: hello', meta: {} },
+      { t: 'now', level: 'info', event: 'diag', meta: {} },
+      'Dear Sam',
+      null,
+    ]);
+    expect(logger.entries()).toEqual([
+      { t: 1, level: 'info', event: 'diag', meta: { kind: 'ok' } },
+      { t: 2, level: 'info', event: 'diag', meta: { count: 2 } },
+    ]);
+    expect(JSON.stringify(logger.entries())).not.toMatch(/Dear Sam|sk-ant/);
+    logger.restore('not a list');
+    logger.restore([]);
+    expect(logger.entries()).toHaveLength(2);
+    expect(parseLogEntry({ t: 1, level: 'info', event: 'diag' })).toEqual({
+      t: 1,
+      level: 'info',
+      event: 'diag',
+      meta: {},
+    });
+  });
+
+  it('tells subscribers of every write, restore and clear', () => {
+    const logger = createLogger();
+    const listener = vi.fn();
+    const stop = logger.subscribe(listener);
+    logger.info('startup');
+    logger.restore([{ t: 1, level: 'info', event: 'diag', meta: {} }]);
+    logger.clear();
+    expect(listener).toHaveBeenCalledTimes(3);
+    stop();
+    logger.info('startup');
+    expect(listener).toHaveBeenCalledTimes(3);
   });
 });

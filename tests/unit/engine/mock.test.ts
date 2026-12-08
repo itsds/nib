@@ -261,8 +261,31 @@ describe('storageScenario', () => {
     const engine = new MockEngine(storageScenario(mem.area, () => 5));
     await engine.check(checkRequest);
     expect(mem.data.get(MOCK_CALLS_KEY)).toBeUndefined();
-    expect(mem.data.get(MOCK_CHECKS_KEY)).toEqual([{ method: 'check', at: 5, paragraphs: 1 }]);
+    expect(mem.data.get(MOCK_CHECKS_KEY)).toEqual([
+      expect.objectContaining({ method: 'check', at: 5, paragraphs: 1 }),
+    ]);
     expect(JSON.stringify(mem.data.get(MOCK_CHECKS_KEY))).not.toContain('Their');
+  });
+
+  it('records what a check was sent with, as switches and counts, never text', async () => {
+    const source = staticScenario();
+    await new MockEngine(source).check({
+      ...checkRequest,
+      dictionary: ['Kubernetes', 'Anthropic'],
+      styleProfile: 'Short sentences.',
+    });
+    expect(source.calls[0]).toEqual({
+      method: 'check',
+      at: expect.any(Number) as number,
+      paragraphs: 1,
+      model: checkRequest.model,
+      effort: checkRequest.effort,
+      dialect: checkRequest.dialect,
+      formality: checkRequest.formality,
+      dictionaryWords: 2,
+      styleChars: 16,
+    });
+    expect(JSON.stringify(source.calls)).not.toMatch(/Kubernetes|Short|Their/);
   });
 
   it('TIM-09: records a cancelled check in the check log', async () => {
@@ -278,6 +301,20 @@ describe('storageScenario', () => {
       'check.abort',
     ]);
     expect(mem.data.get(MOCK_CALLS_KEY)).toBeUndefined();
+  });
+
+  it('TIM-09: a check cancelled before its wait began is still recorded as cancelled', async () => {
+    const mem = memoryStorage({ [MOCK_SCENARIO_KEY]: { check: { delayMs: 1_000 } } });
+    const engine = new MockEngine(storageScenario(mem.area, () => 5));
+    const controller = new AbortController();
+    controller.abort();
+    await expect(engine.check({ ...checkRequest, signal: controller.signal })).rejects.toEqual(
+      new NibError('ABORTED'),
+    );
+    expect((mem.data.get(MOCK_CHECKS_KEY) as { method: string }[]).map((c) => c.method)).toEqual([
+      'check',
+      'check.abort',
+    ]);
   });
 
   it('uses chrome.storage.local by default', async () => {

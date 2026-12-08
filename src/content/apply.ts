@@ -524,3 +524,36 @@ export function selectTarget(target: ApplyTarget, how: ApplyHow): void {
   target.host.focus({ preventScroll: true });
   selectRange(range);
 }
+
+// ---------------------------------------------------------------------------
+// The browser's spellcheck (task 4.9): the one attribute Nib sets on an editor
+// ---------------------------------------------------------------------------
+
+function putBack(field: HTMLElement, value: string | null): void {
+  if (value === null) field.removeAttribute('spellcheck');
+  else field.setAttribute('spellcheck', value);
+}
+
+/**
+ * Hide Chrome's own spelling underlines in a field Nib checks (an option,
+ * off by default). Sets `spellcheck="false"` and reads it back. The function
+ * returned puts back exactly what was there before: no attribute, "true" or
+ * "". A field that says "false" already (the site's choice, FLD-17) is left
+ * alone, and so is a value the site sets while Nib's is on: the site wins.
+ * Null when nothing was changed.
+ */
+export function hideSpellcheck(field: HTMLElement): (() => void) | null {
+  const before = field.getAttribute('spellcheck');
+  if (before?.trim().toLowerCase() === 'false') return null;
+  field.setAttribute('spellcheck', 'false');
+  if (field.getAttribute('spellcheck') !== 'false' || field.spellcheck) {
+    putBack(field, before);
+    return null;
+  }
+  let restored = false;
+  return () => {
+    if (restored) return;
+    restored = true;
+    if (field.getAttribute('spellcheck') === 'false') putBack(field, before);
+  };
+}

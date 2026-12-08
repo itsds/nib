@@ -84,7 +84,8 @@ export const ERROR_INFO: Readonly<Record<ErrorCode, ErrorInfo>> = {
   TIMEOUT: { message: 'Claude took too long to answer. Try again.', action: 'retry' },
   ABORTED: { message: 'Cancelled.', action: 'none' },
   BUDGET_EXCEEDED: {
-    message: "You've reached your spending cap. Raise it in Options, or wait for tomorrow.",
+    message:
+      "You've reached your spending cap. Raise it in Options → Budget, or wait until it resets.",
     action: 'raise-budget',
   },
   REFUSED: { message: "Claude couldn't help with this text.", action: 'retry' },

@@ -9,6 +9,7 @@ import {
   crossesFormatting,
   currentText,
   findSpan,
+  hideSpellcheck,
   prepareText,
   rangeOf,
   selectTarget,
@@ -485,5 +486,52 @@ describe('selectTarget', () => {
     expect(document.getSelection()?.isCollapsed).toBe(true);
     selectTarget({ kind: 'range', host, range: wholeFieldRange(host) }, 'replace');
     expect(document.getSelection()?.toString()).toBe('abc');
+  });
+});
+
+describe("the browser's spellcheck (task 4.9)", () => {
+  function field(attribute: string | null): HTMLTextAreaElement {
+    const el = document.createElement('textarea');
+    if (attribute !== null) el.setAttribute('spellcheck', attribute);
+    document.body.append(el);
+    return el;
+  }
+
+  it.each([null, 'true', ''])('hides it and puts back exactly what was there (%j)', (before) => {
+    const el = field(before);
+    const restore = hideSpellcheck(el);
+    expect(el.getAttribute('spellcheck')).toBe('false');
+    restore?.();
+    expect(el.getAttribute('spellcheck')).toBe(before);
+    // Twice is the same as once.
+    el.setAttribute('spellcheck', 'false');
+    restore?.();
+    expect(el.getAttribute('spellcheck')).toBe('false');
+  });
+
+  it('FLD-17: a field the site set to spellcheck="false" is left as it is', () => {
+    for (const value of ['false', 'FALSE', ' false ']) {
+      const el = field(value);
+      expect(hideSpellcheck(el)).toBeNull();
+      expect(el.getAttribute('spellcheck')).toBe(value);
+    }
+  });
+
+  it('a value the site sets while Nib hides it wins', () => {
+    const el = field(null);
+    const restore = hideSpellcheck(el);
+    el.setAttribute('spellcheck', 'true');
+    restore?.();
+    expect(el.getAttribute('spellcheck')).toBe('true');
+  });
+
+  it('a field that refuses the attribute is left as it was', () => {
+    const el = field('true');
+    const set = el.setAttribute.bind(el);
+    el.setAttribute = (name: string, value: string) => {
+      if (name !== 'spellcheck' || value !== 'false') set(name, value);
+    };
+    expect(hideSpellcheck(el)).toBeNull();
+    expect(el.getAttribute('spellcheck')).toBe('true');
   });
 });

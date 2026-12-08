@@ -2,12 +2,17 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { copyText } from '../../content/clipboard';
 import { RewritePanel } from '../../content/ui/RewritePanel';
-import { formatUsd } from '../../core/cost';
+import { type BudgetState, budgetState, formatUsd } from '../../core/cost';
 import { DebugToggle } from '../../debug/DebugToggle';
 import { pauseEnd, pauseLabel, pauseState } from '../../core/pause';
 import { type KeyState, type ResponseOf, sendRequest } from '../../shared/messages';
 import { connectRewrite } from '../../shared/rewrite-client';
-import { type Settings, createSettingsStore } from '../../shared/settings';
+import {
+  FORMALITIES,
+  type Formality,
+  type Settings,
+  createSettingsStore,
+} from '../../shared/settings';
 import { PRACTICE_PAGE, describeSite, originPattern } from '../../shared/sites';
 import { tabAddress } from '../../shared/tab-address';
 
@@ -18,6 +23,12 @@ import { tabAddress } from '../../shared/tab-address';
  */
 
 type BudgetStatus = ResponseOf<'budget.status'>;
+
+/** NET-07: the warning from 80% of a cap (task 4.5). */
+function capNote(state: BudgetState, cap: 'daily' | 'monthly'): string {
+  if (state === 'warn') return ` — over 80% of your ${cap} cap`;
+  return state === 'stop' ? ` — ${cap} cap reached` : '';
+}
 
 const SHORTCUTS_URL = 'chrome://extensions/shortcuts';
 
@@ -36,6 +47,48 @@ async function currentTabUrl(tabId: number | null): Promise<string | undefined> 
 
 function openOptions(): void {
   void sendRequest({ type: 'options.open' }).finally(() => window.close());
+}
+
+const FORMALITY_LABEL: Record<Formality, string> = {
+  casual: 'Casual',
+  neutral: 'Neutral',
+  formal: 'Formal',
+};
+
+/** Live checking and formality for the site you're on (task 4.2). */
+function SiteControls({
+  site,
+  onChange,
+}: {
+  site: Settings['sites'][string] | undefined;
+  onChange: (next: Settings['sites'][string]) => void;
+}) {
+  if (!site) return null;
+  return (
+    <div class="site-controls" data-testid="nib-popup-site-controls">
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={site.live}
+          onChange={(e) => onChange({ ...site, live: e.currentTarget.checked })}
+        />
+        Check as I type
+      </label>
+      <label class="inline">
+        Formality{' '}
+        <select
+          value={site.formality}
+          onChange={(e) => onChange({ ...site, formality: e.currentTarget.value as Formality })}
+        >
+          {FORMALITIES.map((f) => (
+            <option key={f} value={f}>
+              {FORMALITY_LABEL[f]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
 }
 
 export function App({ tabId }: { tabId: number | null }) {
@@ -151,6 +204,18 @@ export function App({ tabId }: { tabId: number | null }) {
             <p>
               Nib is <strong>on</strong> for {site.host}.
             </p>
+            <SiteControls
+              site={settings.sites[site.origin]}
+              onChange={(next) =>
+                void store
+                  .update((current) =>
+                    Object.hasOwn(current.sites, site.origin)
+                      ? { ...current, sites: { ...current.sites, [site.origin]: next } }
+                      : current,
+                  )
+                  .catch(() => setProblem('Something went wrong. Try again.'))
+              }
+            />
             <button
               type="button"
               class="secondary"
@@ -210,10 +275,13 @@ export function App({ tabId }: { tabId: number | null }) {
 
       {budget && (
         <section class="card" data-testid="nib-popup-spend" data-state={budget.state}>
-          <p>
+          <p data-testid="nib-popup-spend-day">
             Today: {formatUsd(budget.spentTodayUsd)} of {formatUsd(budget.capUsd)}
-            {budget.state === 'warn' && ' — over 80% of your daily cap'}
-            {budget.state === 'stop' && ' — daily cap reached'}
+            {capNote(budgetState(budget.spentTodayUsd, budget.capUsd), 'daily')}
+          </p>
+          <p data-testid="nib-popup-spend-month">
+            This month: {formatUsd(budget.spentMonthUsd)} of {formatUsd(budget.monthlyCapUsd)}
+            {capNote(budgetState(budget.spentMonthUsd, budget.monthlyCapUsd), 'monthly')}
           </p>
         </section>
       )}

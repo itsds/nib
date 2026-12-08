@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { issueKey } from '../../../src/core/issues';
+import { createBudget } from '../../../src/background/budget';
 import { createHandlers, type HandlerDeps } from '../../../src/background/handlers';
 import { createKeyStatusStore } from '../../../src/background/key-status';
 import type { Handler } from '../../../src/background/router';
@@ -20,6 +21,7 @@ import { memoryStorage } from '../../helpers/memory-storage';
 const GOOD = 'sk-ant-api03-GOODKEYGOODKEY_123';
 const BAD = 'sk-ant-api03-BADKEYBADKEY_456';
 const ctx = { sender: { id: 'x' }, fromExtensionPage: true };
+const NOW_DEC_7 = new Date(2026, 11, 7, 12).getTime();
 
 function setup(
   options: { online?: boolean; result?: (key: string) => TestKeyResult; savedKey?: string } = {},
@@ -185,6 +187,14 @@ describe('key handlers', () => {
     expect(states).toEqual(['unknown', 'missing']);
   });
 
+  it('PRV-09: "Remove saved key" leaves no trace of the key in storage', async () => {
+    const { call, mem } = setup();
+    await call('key.set', { apiKey: GOOD });
+    expect(JSON.stringify([...mem.data.entries()])).toContain(GOOD);
+    await call('key.clear');
+    expect(JSON.stringify([...mem.data.entries()])).not.toContain(GOOD);
+  });
+
   it('PRV-03: no response, log entry or settings value ever contains the key', async () => {
     const { call, log, settings, ready } = setup({ savedKey: GOOD });
     await ready;
@@ -213,6 +223,16 @@ describe('key handlers', () => {
     });
     expect(log.entries().at(-1)).toMatchObject({ event: 'command', meta: { ms: 5 } });
     expect(JSON.stringify(log.entries())).not.toContain('hello');
+  });
+
+  it('PRV-04: diag.list returns the events, metadata only; diag.clear empties them (task 4.7)', async () => {
+    const { call, log } = setup();
+    await call('diag.event', { event: 'command', meta: { ms: 5, text: 'Dear Sam' } });
+    const listed = (await call('diag.list', {})) as { entries: { event: string }[] };
+    expect(listed.entries.at(-1)).toMatchObject({ event: 'command', meta: { ms: 5 } });
+    expect(JSON.stringify(listed)).not.toContain('Dear Sam');
+    expect(await call('diag.clear', {})).toEqual({ cleared: true });
+    expect(log.entries()).toEqual([]);
   });
 
   it('works without a key-state listener', async () => {
@@ -272,8 +292,20 @@ describe('content and popup handlers', () => {
       log: createLogger(),
       isOnline: () => true,
     };
-    const status = { spentTodayUsd: 0.85, capUsd: 1, state: 'warn' as const };
-    const handlers = createHandlers({ ...base, budget: { status: () => Promise.resolve(status) } });
+    const status = {
+      spentTodayUsd: 0.85,
+      capUsd: 1,
+      spentMonthUsd: 2,
+      monthlyCapUsd: 10,
+      state: 'warn' as const,
+      limit: 'day' as const,
+    };
+    const budget = {
+      status: () => Promise.resolve(status),
+      count: vi.fn(() => Promise.resolve()),
+      usage: () => Promise.resolve({ days: {}, months: {} }),
+    };
+    const handlers = createHandlers({ ...base, budget });
     expect(
       await handlers['budget.status']?.({ type: 'budget.status' }, fromPage('https://a.test/')),
     ).toEqual(status);
@@ -283,6 +315,29 @@ describe('content and popup handlers', () => {
         fromPage('https://a.test/'),
       ),
     ).rejects.toThrow('no budget');
+  });
+
+  it('task 4.6: usage.accepted adds a count; usage.get returns the stored numbers', async () => {
+    const mem = memoryStorage();
+    const settings = createSettingsStore(mem.area, mem.changes);
+    const budget = createBudget({ settings, area: mem.area, now: () => NOW_DEC_7 });
+    const handlers = createHandlers({
+      secrets: createSecretStore(mem.area),
+      keyStatus: createKeyStatusStore(mem.area),
+      settings,
+      engine: {} as Engine,
+      log: createLogger(),
+      isOnline: () => true,
+      budget,
+    });
+    expect(
+      await handlers['usage.accepted']?.(
+        { type: 'usage.accepted', count: 3 },
+        fromPage('https://a.test/'),
+      ),
+    ).toEqual({ recorded: true });
+    const usage = await handlers['usage.get']?.({ type: 'usage.get' }, fromPage('https://a.test/'));
+    expect(usage?.days['2026-12-07']).toMatchObject({ accepted: 3, usd: 0, checks: 0 });
   });
 
   it('PRV-01: content.config tells a content script on a site that is not enabled', async () => {
@@ -353,6 +408,7 @@ describe('content and popup handlers', () => {
       pausedUntil: NOW + 1000,
       debounceMs: 800,
       hoverDelayMs: 250,
+      hideSpellcheck: false,
     });
     const mail = await handlers['content.config']?.(
       { type: 'content.config' },
@@ -543,5 +599,128 @@ describe('card settings (task 3.8)', () => {
     expect(parse(`i${'a'.repeat(17)}`)).toBe(false);
     expect(parse('IABC')).toBe(false);
     expect(REQUEST_ACCESS['dismiss.add']).toBe('any');
+  });
+});
+
+describe('settings.export and settings.import (task 4.8, EXT-06)', () => {
+  const GMAIL = 'https://mail.google.com';
+  const NOTION = 'https://www.notion.so';
+  const OLD = 'https://old.example.com';
+
+  function transfer(granted: string[] = [GMAIL]) {
+    const mem = memoryStorage();
+    const settings = createSettingsStore(mem.area, mem.changes);
+    const secrets = createSecretStore(mem.area);
+    const keyStatus = createKeyStatusStore(mem.area);
+    const states: KeyState[] = [];
+    const disable = vi.fn((origin: string) =>
+      settings
+        .update((s) => {
+          const sites = { ...s.sites };
+          delete sites[origin];
+          return { ...s, sites };
+        })
+        .then(() => undefined),
+    );
+    // Like the registry: sites without Chrome's access leave the settings.
+    const sync = vi.fn(async () => {
+      await settings.update((s) => ({
+        ...s,
+        sites: Object.fromEntries(Object.entries(s.sites).filter(([o]) => granted.includes(o))),
+      }));
+      return { registered: [], removed: [] };
+    });
+    const injectIntoOpenTabs = vi.fn(() => Promise.resolve(0));
+    const handlers = createHandlers({
+      secrets,
+      keyStatus,
+      settings,
+      engine: {} as Engine,
+      log: createLogger(),
+      isOnline: () => true,
+      sites: { disable, sync, injectIntoOpenTabs } as unknown as SiteRegistry,
+      onKeyStateChange: (state) => {
+        states.push(state);
+        return Promise.resolve();
+      },
+      now: () => Date.UTC(2026, 11, 8),
+    });
+    const call = <T extends RequestType>(type: T, extra: Record<string, unknown> = {}) =>
+      (handlers[type] as Handler<T>)({ type, ...extra } as never, ctx);
+    return { call, settings, secrets, keyStatus, states, disable, sync, injectIntoOpenTabs };
+  }
+
+  it('PRV-03: the key is in the export only when you tick it', async () => {
+    const { call, secrets, settings } = transfer();
+    await secrets.set(GOOD);
+    await settings.update((s) => ({ ...s, dictionary: ['Kubernetes'] }));
+    const plain = await call('settings.export', { includeKey: false });
+    expect(plain.withKey).toBe(false);
+    expect(plain.text).not.toContain('GOODKEY');
+    expect(plain.text).toContain('Kubernetes');
+    const withKey = await call('settings.export', { includeKey: true });
+    expect(withKey.withKey).toBe(true);
+    expect((JSON.parse(withKey.text) as { apiKey?: string }).apiKey).toBe(GOOD);
+  });
+
+  it('EXT-06: an import replaces the settings; sites without access are left out; the key is saved untested', async () => {
+    const source = transfer();
+    await source.secrets.set(GOOD);
+    await source.settings.update((s) => ({
+      ...s,
+      dialect: 'en-GB',
+      dictionary: ['Kubernetes'],
+      sites: {
+        [GMAIL]: { live: true, formality: 'formal' },
+        [NOTION]: { live: false, formality: 'neutral' },
+      },
+    }));
+    const { text } = (await source.call('settings.export', { includeKey: true })) as {
+      text: string;
+    };
+
+    const target = transfer([GMAIL, OLD]);
+    await target.settings.update((s) => ({
+      ...s,
+      pausedUntil: 123,
+      sites: { [OLD]: { live: true, formality: 'neutral' } },
+    }));
+    expect(await target.call('settings.import', { text })).toEqual({
+      result: 'imported',
+      sites: 1,
+      needAccess: [NOTION],
+      key: true,
+    });
+    const after = await target.settings.get();
+    expect(after).toMatchObject({
+      dialect: 'en-GB',
+      dictionary: ['Kubernetes'],
+      onboarded: true,
+      pausedUntil: 123,
+      sites: { [GMAIL]: { live: true, formality: 'formal' } },
+    });
+    // A site that isn't in the file is turned off, with its access given back.
+    expect(target.disable).toHaveBeenCalledWith(OLD);
+    expect(target.injectIntoOpenTabs).toHaveBeenCalledWith([GMAIL]);
+    expect(await target.secrets.get()).toBe(GOOD);
+    expect(await target.keyStatus.get()).toBe('unknown');
+    expect(target.states).toEqual(['unknown']);
+  });
+
+  it('an invalid file changes nothing and says why', async () => {
+    const { call, settings, secrets, disable } = transfer();
+    await settings.update((s) => ({ ...s, dictionary: ['Mine'] }));
+    const before = await settings.get();
+    const result = (await call('settings.import', { text: '{"format":"nib-settings"' })) as {
+      result: string;
+      message: string;
+    };
+    expect(result).toEqual({
+      result: 'refused',
+      message: "This isn't a Nib settings file. Nothing was changed.",
+    });
+    expect(await settings.get()).toEqual(before);
+    expect(await secrets.get()).toBeNull();
+    expect(disable).not.toHaveBeenCalled();
   });
 });

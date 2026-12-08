@@ -1,11 +1,13 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
-import { showKeyState } from '../background/badge';
-import { MENU_ID, createCommands, createMenus } from '../background/commands';
+import { createToolbar } from '../background/badge';
+import { DICTIONARY_MENU_ID, MENU_ID, createCommands, createMenus } from '../background/commands';
+import { createDictionaryMenu } from '../background/dictionary-menu';
 import { createEngine } from '../background/engine-factory';
 import { createBudget } from '../background/budget';
 import { createCheckCache } from '../background/cache';
 import { createCheckHandlers, ownerOf } from '../background/check';
+import { createDiagnostics } from '../background/diagnostics';
 import { createDismissStore } from '../background/dismissed';
 import { createHandlers, currentKeyState } from '../background/handlers';
 import { createKeyStatusStore } from '../background/key-status';
@@ -40,8 +42,10 @@ export default defineBackground(() => {
   });
   // The toolbar shows the key's state, and open pages hear of it: live checks
   // start once a key works and stop when it is rejected (NET-01, NET-02).
-  const onKeyStateChange = async (state: Parameters<typeof showKeyState>[1]) => {
-    await showKeyState(browser.action, state);
+  // From 80% of a budget cap it shows "$" (task 4.5).
+  const toolbar = createToolbar(browser.action);
+  const onKeyStateChange = async (state: Parameters<typeof toolbar.setKey>[0]) => {
+    await toolbar.setKey(state);
     await sites.broadcast({ type: 'config.changed' });
   };
 
@@ -50,8 +54,10 @@ export default defineBackground(() => {
     scripting: browser.scripting as unknown as Parameters<typeof createCommands>[0]['scripting'],
     openPopup: (windowId) => browser.action.openPopup(windowId === undefined ? {} : { windowId }),
     extensionOrigin: browser.runtime.getURL('/'),
+    settings,
     log,
   });
+  const dictionaryMenu = createDictionaryMenu({ settings, tabs: browser.tabs, log });
   if (import.meta.env.MODE === 'e2e') {
     // Chrome can leave Nib's own pages (the practice page) out of what tabs.query
     // says, so the hook also lists them from runtime.getContexts.
@@ -68,12 +74,17 @@ export default defineBackground(() => {
         commands,
         allTabs,
         browser.scripting as unknown as Parameters<typeof createTestHook>[2],
+        dictionaryMenu,
       ),
     });
   }
 
+  // The diagnostics page's buffer outlives a service worker restart (task 4.7).
+  const diagnostics = createDiagnostics({ log, area: sessionArea() });
+  void diagnostics.load();
+
   const engine = createEngine();
-  const budget = createBudget({ settings });
+  const budget = createBudget({ settings, onStatus: (status) => void toolbar.setBudget(status) });
   // Live checks (Phase 3): one queue for every tab, and the answers cache in storage.session.
   const checkQueue = createCheckQueue();
   const router = createRouter({
@@ -91,6 +102,7 @@ export default defineBackground(() => {
         onKeyStateChange,
         sites,
         budget,
+        diagnostics,
         openOptions: () => browser.runtime.openOptionsPage(),
         // Developer builds only (task 2.12): production builds drop the overlay.
         ...(import.meta.env.MODE !== 'production' ? { debugOverlay: readDebugOverlay } : {}),
@@ -115,6 +127,7 @@ export default defineBackground(() => {
     if (changed) log.info('settings.migrated');
     log.info('startup');
     await onKeyStateChange(await currentKeyState(secrets, keyStatus));
+    await budget.status().catch(() => undefined);
     // Registrations survive restarts; this repairs any drift (EXT-03, EXT-04).
     await sites.sync();
   }
@@ -144,8 +157,10 @@ export default defineBackground(() => {
       },
     });
     void startup().then(async () => {
-      // NET-01: first run asks for the API key.
-      if (reason === 'install') await browser.runtime.openOptionsPage();
+      // NET-01: first run opens setup, which starts with the API key (task 4.1).
+      if (reason === 'install') {
+        await browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}#welcome` });
+      }
       // EXT-02: tabs opened before this install or update get the new content script.
       await sites.injectIntoOpenTabs();
     });
@@ -168,6 +183,8 @@ export default defineBackground(() => {
   // Open pages fetch `content.config` again when settings change.
   settings.subscribe(() => {
     void sites.broadcast({ type: 'config.changed' });
+    // New caps may lift or raise the toolbar's budget warning.
+    void budget.status().catch(() => undefined);
   });
   if (import.meta.env.MODE !== 'production') {
     onDebugOverlayChange(() => {
@@ -181,5 +198,8 @@ export default defineBackground(() => {
   });
   browser.contextMenus.onClicked.addListener((info, tab) => {
     if (info.menuItemId === MENU_ID && tab) void commands.openPanel(tab, 'menu', info.frameId);
+    if (info.menuItemId === DICTIONARY_MENU_ID) {
+      void dictionaryMenu.onClick(info.selectionText, tab, info.frameId);
+    }
   });
 });

@@ -1,6 +1,7 @@
 import type { Logger } from '../shared/log';
 import type { Push } from '../shared/messages';
-import { pageSupport } from '../shared/sites';
+import type { SettingsStore } from '../shared/settings';
+import { isOriginEnabled, originOf, pageSupport } from '../shared/sites';
 import { CONTENT_SCRIPT_FILE } from './sites';
 
 /**
@@ -22,6 +23,12 @@ export type PanelSource = 'command' | 'menu';
 export type OpenResult = 'opened' | 'injected' | 'popup' | 'failed';
 /** `next-issue`: a frame opened a card, or none had an underline to show. */
 export type NextResult = 'shown' | 'none';
+/**
+ * `toggle-site` (task 4.10): live checking is now on or off for the site, or
+ * the popup opened because Nib isn't on this site yet (Chrome asks for a site
+ * only from a click in Nib's own pages).
+ */
+export type ToggleResult = 'on' | 'off' | 'popup' | 'failed';
 
 export interface CommandTab {
   id?: number | undefined;
@@ -44,13 +51,25 @@ export interface CommandsDeps {
   openPopup(windowId: number | undefined): Promise<void>;
   /** `chrome.runtime.getURL('/')`: Nib's own pages start with it. */
   extensionOrigin?: string;
+  /** Your settings, for `toggle-site`. Without them the hotkey only logs. */
+  settings?: Pick<SettingsStore, 'get' | 'update'>;
   log: Logger;
 }
 
+export type MenuContext = 'editable' | 'selection';
+
 export interface MenusApi {
   removeAll(): Promise<void>;
-  create(properties: { id: string; title: string; contexts: ['editable', 'selection'] }): void;
+  create(properties: {
+    id: string;
+    title: string;
+    contexts: [MenuContext, ...MenuContext[]];
+  }): void;
 }
+
+/** "Add to Nib's dictionary" for selected text (task 4.3). `%s` is Chrome's placeholder for the selection. */
+export const DICTIONARY_MENU_ID = 'nib-dictionary';
+export const DICTIONARY_MENU_TITLE = 'Add “%s” to Nib’s dictionary';
 
 function isHandled(reply: unknown): boolean {
   return (
@@ -160,27 +179,61 @@ export function createCommands(deps: CommandsDeps) {
     return result;
   }
 
-  /** `chrome.commands.onCommand`. `toggle-site` acts in Phase 4. */
+  /**
+   * The `toggle-site` hotkey (task 4.10, no key until you choose one): turn
+   * live checking on or off for the site you're on. Open tabs hear of it
+   * through `config.changed` (USR-04: off removes the underlines at once and
+   * cancels checks), and the page shows a toast. On a site Nib isn't on yet,
+   * the popup opens with "Enable on this site".
+   */
+  async function toggleSite(tab: CommandTab): Promise<ToggleResult> {
+    const { settings } = deps;
+    const origin = pageSupport(tab.url) === 'ok' ? originOf(tab.url) : null;
+    let result: ToggleResult = 'failed';
+    if (settings && origin && isOriginEnabled(await settings.get(), origin)) {
+      const after = await settings.update((current) => {
+        const site = current.sites[origin];
+        if (!site) return current;
+        return { ...current, sites: { ...current.sites, [origin]: { ...site, live: !site.live } } };
+      });
+      const site = after.sites[origin];
+      if (site) result = site.live ? 'on' : 'off';
+    }
+    if (result !== 'failed') {
+      if (tab.id !== undefined) {
+        const message: Push = { type: 'live.toggled', on: result === 'on' };
+        await tabs.sendMessage(tab.id, message, { frameId: 0 }).catch(() => undefined);
+      }
+    } else if (settings) {
+      result = (await popup(tab.windowId)) === 'popup' ? 'popup' : 'failed';
+    }
+    log.info('command', { kind: `toggle-site.${result}` });
+    return result;
+  }
+
+  /** `chrome.commands.onCommand`. */
   async function onCommand(
     name: string,
     tab?: CommandTab,
-  ): Promise<OpenResult | NextResult | null> {
-    if (name !== 'open-panel' && name !== 'next-issue') {
+  ): Promise<OpenResult | NextResult | ToggleResult | null> {
+    if (name !== 'open-panel' && name !== 'next-issue' && name !== 'toggle-site') {
       log.info('command', { kind: name });
       return null;
     }
     const target = tab ?? (await tabs.query({ active: true, lastFocusedWindow: true }))[0];
     if (name === 'next-issue') return nextIssue(target ?? {});
+    if (name === 'toggle-site') return toggleSite(target ?? {});
     return openPanel(target ?? {}, 'command');
   }
 
-  return { openPanel, onCommand, nextIssue };
+  return { openPanel, onCommand, nextIssue, toggleSite };
 }
 
 export type Commands = ReturnType<typeof createCommands>;
 
-/** The context menu item, created on install and update. */
+/** The context menu items, created on install and update. */
 export async function createMenus(menus: MenusApi): Promise<void> {
   await menus.removeAll();
   menus.create({ id: MENU_ID, title: MENU_TITLE, contexts: ['editable', 'selection'] });
+  menus.create({ id: DICTIONARY_MENU_ID, title: DICTIONARY_MENU_TITLE, contexts: ['selection'] });
 }

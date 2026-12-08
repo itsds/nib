@@ -97,7 +97,8 @@ function outcomeIsOk(outcome: Outcome): boolean {
   return true;
 }
 
-export function KeySection() {
+/** `embedded`: inside first-run setup, without its own card and heading. */
+export function KeySection({ embedded = false }: { embedded?: boolean } = {}) {
   const [state, setState] = useState<KeyState | null>(null);
   const [draft, setDraft] = useState('');
   const [visible, setVisible] = useState(false);
@@ -195,9 +196,8 @@ export function KeySection() {
     'aria-invalid': formatError !== null,
   } as const;
 
-  return (
-    <section class="card" aria-labelledby="key-heading">
-      <h2 id="key-heading">Anthropic API key</h2>
+  const body = (
+    <>
       <p class="state" data-testid="key-state" data-state={state ?? 'loading'}>
         {state ? STATE_TEXT[state] : 'Checking…'}
       </p>
@@ -269,6 +269,14 @@ export function KeySection() {
         in this browser profile and sends it only to api.anthropic.com. Set a monthly spend limit in
         the Console as a safety net.
       </p>
+    </>
+  );
+
+  if (embedded) return <div class="key-step">{body}</div>;
+  return (
+    <section class="card" id="key" aria-labelledby="key-heading">
+      <h2 id="key-heading">Anthropic API key</h2>
+      {body}
     </section>
   );
 }

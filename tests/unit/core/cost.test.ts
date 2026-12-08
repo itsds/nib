@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  parseUsd,
   PRICES,
   UNKNOWN_PRICE,
   budgetState,
@@ -71,5 +72,23 @@ describe('formatUsd', () => {
     expect(formatUsd(0)).toBe('$0.00');
     expect(formatUsd(0.004)).toBe('$0.004');
     expect(formatUsd(1.5)).toBe('$1.50');
+  });
+});
+
+describe('parseUsd', () => {
+  it('reads dollars and cents, with or without a $', () => {
+    expect(parseUsd('2', 100)).toBe(2);
+    expect(parseUsd(' 2.50 ', 100)).toBe(2.5);
+    expect(parseUsd('$3', 100)).toBe(3);
+    expect(parseUsd('0', 100)).toBe(0);
+  });
+
+  it('refuses anything else, and amounts over the maximum', () => {
+    expect(parseUsd('', 100)).toBe('Enter an amount in dollars, such as 1 or 2.50.');
+    expect(parseUsd('abc', 100)).toBe('Enter an amount in dollars, such as 1 or 2.50.');
+    expect(parseUsd('-1', 100)).toBe('Enter an amount in dollars, such as 1 or 2.50.');
+    expect(parseUsd('1.234', 100)).toBe('Enter an amount in dollars, such as 1 or 2.50.');
+    expect(parseUsd('1e3', 100_000)).toBe('Enter an amount in dollars, such as 1 or 2.50.');
+    expect(parseUsd('10001', 10_000)).toBe('At most $10,000.');
   });
 });

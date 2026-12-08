@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { showKeyState, type BadgeApi } from '../../../src/background/badge';
+import { type BadgeApi, createToolbar, showToolbar } from '../../../src/background/badge';
 import { createKeyStatusStore } from '../../../src/background/key-status';
 import { createSecretStore } from '../../../src/background/secrets';
 import { memoryStorage } from '../../helpers/memory-storage';
@@ -69,14 +69,14 @@ describe('toolbar badge', () => {
 
   it('NET-01: shows "!" and asks for a key when none is saved', async () => {
     const { action, calls } = fakeAction();
-    await showKeyState(action, 'missing');
+    await showToolbar(action, { key: 'missing', budget: { state: 'stop', limit: 'day' } });
     expect(calls).toContainEqual({ text: '!' });
     expect(calls).toContainEqual({ title: 'Nib: add your API key' });
   });
 
   it('NET-02: shows "!" when the key was rejected', async () => {
     const { action, calls } = fakeAction();
-    await showKeyState(action, 'invalid');
+    await showToolbar(action, { key: 'invalid' });
     expect(calls).toContainEqual({ text: '!' });
     expect(calls).toContainEqual({ title: 'Nib: your API key was rejected' });
   });
@@ -84,9 +84,41 @@ describe('toolbar badge', () => {
   it('clears the badge for a working or untested key', async () => {
     for (const state of ['valid', 'unknown'] as const) {
       const { action, calls } = fakeAction();
-      await showKeyState(action, state);
+      await showToolbar(action, { key: state, budget: { state: 'ok', limit: 'day' } });
       expect(calls).toContainEqual({ text: '' });
       expect(calls.some((c) => c.color !== undefined)).toBe(false);
     }
+  });
+
+  it('NET-07: shows "$" in amber from 80% of a cap and in red once it is reached', async () => {
+    const warn = fakeAction();
+    await showToolbar(warn.action, { key: 'valid', budget: { state: 'warn', limit: 'day' } });
+    expect(warn.calls).toEqual([
+      { color: '#b26a00' },
+      { text: '$' },
+      { title: "Nib: over 80% of today's budget used" },
+    ]);
+    const stop = fakeAction();
+    await showToolbar(stop.action, { key: 'unknown', budget: { state: 'stop', limit: 'month' } });
+    expect(stop.calls).toEqual([
+      { color: '#c62828' },
+      { text: '$' },
+      { title: "Nib: this month's budget is used up" },
+    ]);
+  });
+
+  it('repaints only when the key or the budget state changes', async () => {
+    const { action, calls } = fakeAction();
+    const toolbar = createToolbar(action);
+    await toolbar.setKey('valid');
+    await toolbar.setBudget({ state: 'ok', limit: 'day' });
+    const painted = calls.length;
+    await toolbar.setBudget({ state: 'ok', limit: 'day' });
+    await toolbar.setKey('valid');
+    expect(calls).toHaveLength(painted);
+    await toolbar.setBudget({ state: 'warn', limit: 'month' });
+    expect(calls.at(-1)).toEqual({ title: "Nib: over 80% of this month's budget used" });
+    await toolbar.setKey('missing');
+    expect(calls.at(-1)).toEqual({ title: 'Nib: add your API key' });
   });
 });

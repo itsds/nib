@@ -38,11 +38,19 @@ check(
   manifest.commands?.['open-panel']?.suggested_key?.default === 'Ctrl+Shift+Space',
   'open-panel defaults to Ctrl+Shift+Space',
 );
+// EXT-13: Chrome 158 keeps Alt+Shift+N for itself and leaves the command without a key.
 check(
-  manifest.commands?.['next-issue']?.suggested_key?.default === 'Alt+Shift+N',
-  'next-issue defaults to Alt+Shift+N',
+  manifest.commands?.['next-issue']?.suggested_key?.default === 'Alt+Shift+J',
+  'next-issue defaults to Alt+Shift+J',
 );
 check(!manifest.commands?.['toggle-site']?.suggested_key, 'toggle-site has no default key');
+// EXT-05: Chrome's default. Off in incognito until you allow it; then one Nib
+// (one background, one set of settings) serves both, and the check cache
+// lives in memory only (storage.session).
+check(
+  manifest.incognito === undefined || manifest.incognito === 'spanning',
+  'EXT-05: incognito stays spanning (one Nib, nothing kept on disk from incognito text)',
+);
 
 async function* files(root) {
   for (const entry of await readdir(root, { withFileTypes: true })) {

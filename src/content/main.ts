@@ -7,6 +7,7 @@ import { type LiveIssue, type ResponseOf, pushSchema, sendRequest } from '../sha
 import { connectRewrite } from '../shared/rewrite-client';
 import type { Adapter } from './adapters/adapter';
 import { createAdapterRegistry } from './adapters/registry';
+import { hideSpellcheck } from './apply';
 import { type ApplySession, createApplySession } from './apply-session';
 import { CARD_MESSAGES, type Cards, type HideHandle, createCards } from './cards';
 import { BADGE_SIZE } from './ui/Badge';
@@ -57,11 +58,24 @@ export interface NibContent {
 }
 
 const TOAST_MS = 5_000;
+/** What the context menu's "Add to Nib's dictionary" did (task 4.3). */
+const DICTIONARY_TOAST = {
+  added: "Added to Nib's dictionary. Nib won't flag it again.",
+  exists: "It's already in Nib's dictionary.",
+  full: "Nib's dictionary is full (5,000 entries). Remove some in Options.",
+  invalid: 'Select one word or a short phrase (up to 64 characters, one line).',
+} as const;
+const LIVE_TOAST = {
+  on: 'Nib checks as you type on this site.',
+  off: 'Nib stopped checking as you type on this site. Rewrites still work.',
+} as const;
 /** The one-time notice stays longer: it is a few sentences (FLD-20). */
 const NOTICE_MS = 12_000;
 /** When to look for another checker again after the first focus (FLD-20). */
 const OTHER_CHECKER_RECHECK_MS = 1_500;
 const BLUR_GRACE_MS = 150;
+/** Accepted suggestions are counted in one message this long after the last (task 4.6). */
+const ACCEPTED_FLUSH_MS = 1_000;
 /** Until the background's settings arrive (PLAN 3.3, step 2). */
 const DEFAULT_DEBOUNCE_MS = 800;
 /** The Badge's tooltip for a field too long to check while you type (FLD-19). */
@@ -193,9 +207,10 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     budgetStopUntil = 0;
     if (config.siteEnabled) {
       if (attachTo(watcher.current())) lookForOtherChecker();
-      for (const live of lives.values()) {
+      for (const [adapter, live] of lives) {
         if (config.live?.on) live.request(0);
         else live.clear();
+        syncSpellcheck(adapter);
       }
     } else {
       adapters.destroyAll();
@@ -240,6 +255,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     const adapter = adapters.attach(field, field.liveCheck === false ? { liveCheck: false } : {});
     debug?.follow(adapter);
     liveFor(adapter);
+    syncSpellcheck(adapter);
     return adapter;
   }
 
@@ -323,6 +339,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       visibleKeys: (units) => visibleUnits(adapter, units),
       onUpdate: onLiveUpdate,
       hidden: isHidden,
+      onAccepted: countAccepted,
     });
     lives.set(adapter, live);
     ensureOverlay().add(live);
@@ -331,12 +348,60 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       () => {
         lives.delete(adapter);
         overlay?.remove(live);
+        showSpellcheck(adapter);
       },
       { once: true },
     );
     // Text already in the field is checked too, after the usual pause.
     live.request();
     return live;
+  }
+
+  /**
+   * Task 4.9: with "Hide browser spellcheck" on, the browser's own red
+   * underlines are off in a field while Nib checks it as you type: the
+   * site's live switch is on, Nib isn't paused and the field is one Nib
+   * checks live. Looked at when you focus a field and when settings change;
+   * the field gets its own value back the moment Nib stops (a pause, the
+   * site or the option turned off, the field gone, Nib updated).
+   */
+  const spellchecks = new Map<Adapter, () => void>();
+  function hidesSpellcheck(adapter: Adapter): boolean {
+    const live = config.live;
+    if (!config.siteEnabled || !live?.on || !live.hideSpellcheck || config.paused) return false;
+    if (live.pausedUntil !== null && live.pausedUntil > Date.now()) return false;
+    return lives.has(adapter) && !adapter.destroyed && adapter.liveCheck().on;
+  }
+  function syncSpellcheck(adapter: Adapter): void {
+    if (!hidesSpellcheck(adapter)) {
+      showSpellcheck(adapter);
+      return;
+    }
+    if (spellchecks.has(adapter)) return;
+    // The only change Nib makes to an editor outside an edit, through the Applier.
+    const restore = hideSpellcheck(adapter.el);
+    if (restore) spellchecks.set(adapter, restore);
+  }
+  function showSpellcheck(adapter: Adapter): void {
+    spellchecks.get(adapter)?.();
+    spellchecks.delete(adapter);
+  }
+
+  /**
+   * Accepted suggestions, sent as one count a moment after the last (Fix all
+   * accepts several). A number only (task 4.6, PRV-04).
+   */
+  let acceptedPending = 0;
+  let acceptedTimer: ReturnType<typeof setTimeout> | null = null;
+  function countAccepted(): void {
+    acceptedPending += 1;
+    if (acceptedTimer !== null) return;
+    acceptedTimer = setTimeout(() => {
+      const count = acceptedPending;
+      acceptedPending = 0;
+      acceptedTimer = null;
+      void sendRequest({ type: 'usage.accepted', count }).catch(() => invalid());
+    }, ACCEPTED_FLUSH_MS);
   }
 
   /** A field's issues or status changed: underlines, the Badge and the panel follow. */
@@ -503,6 +568,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         live.destroy();
         lives.delete(adapter);
         overlay?.remove(live);
+        showSpellcheck(adapter);
       }
       scheduleBadge();
     });
@@ -789,6 +855,16 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         // OVL-15: the hotkey goes to the field you are in.
         if (!isFocusedFrame() || !config.siteEnabled) return undefined;
         sendResponse({ handled: cards.next() });
+        return undefined;
+      case 'dictionary.result':
+        // The context menu's "Add to Nib's dictionary" (task 4.3).
+        toast(DICTIONARY_TOAST[push.result], push.result === 'added' || push.result === 'exists');
+        sendResponse({ handled: true });
+        return undefined;
+      case 'live.toggled':
+        // The `toggle-site` hotkey (task 4.10). Underlines go with config.changed.
+        toast(push.on ? LIVE_TOAST.on : LIVE_TOAST.off, true);
+        sendResponse({ handled: true });
         return undefined;
       default:
         return undefined;

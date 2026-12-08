@@ -110,6 +110,29 @@ export interface Logger {
   /** Oldest first. */
   entries(): LogEntry[];
   clear(): void;
+  /**
+   * Put back entries kept elsewhere (the background keeps its buffer in
+   * storage.session across service worker restarts, task 4.7), before the
+   * ones written since. Each is checked again: anything not an entry is dropped.
+   */
+  restore(entries: unknown): void;
+  /** Called after every entry written or restored, and after clear. Returns an unsubscribe. */
+  subscribe(listener: () => void): () => void;
+}
+
+/** One stored entry, checked field by field; null when it isn't one. */
+export function parseLogEntry(value: unknown): LogEntry | null {
+  if (!isRecord(value)) return null;
+  const { t, level, event, meta } = value;
+  if (typeof t !== 'number' || !Number.isFinite(t)) return null;
+  if (typeof level !== 'string' || !(LOG_LEVELS as readonly string[]).includes(level)) return null;
+  if (!isLogEvent(event)) return null;
+  return Object.freeze({
+    t,
+    level: level as LogLevel,
+    event,
+    meta: Object.freeze(sanitizeMeta(meta)),
+  });
 }
 
 export interface LoggerOptions {
@@ -124,8 +147,12 @@ export function createLogger(options: LoggerOptions = {}): Logger {
   const capacity = Math.max(1, options.capacity ?? LOG_BUFFER_SIZE);
   const minRank = LOG_LEVELS.indexOf(options.minLevel ?? 'debug');
   const now = options.now ?? Date.now;
-  const ring: LogEntry[] = [];
+  let ring: LogEntry[] = [];
   let next = 0;
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
 
   function write(level: LogLevel, event: LogEvent, meta?: LogMeta): void {
     if (LOG_LEVELS.indexOf(level) < minRank || !isLogEvent(event)) return;
@@ -139,6 +166,11 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     else ring[next] = entry;
     next = (next + 1) % capacity;
     if (options.echo) console[level === 'debug' ? 'debug' : level](`[nib] ${event}`, entry.meta);
+    notify();
+  }
+
+  function entries(): LogEntry[] {
+    return ring.length < capacity ? [...ring] : [...ring.slice(next), ...ring.slice(0, next)];
   }
 
   return {
@@ -146,11 +178,23 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     info: (event, meta) => write('info', event, meta),
     warn: (event, meta) => write('warn', event, meta),
     error: (event, meta) => write('error', event, meta),
-    entries: () =>
-      ring.length < capacity ? [...ring] : [...ring.slice(next), ...ring.slice(0, next)],
+    entries,
     clear: () => {
-      ring.length = 0;
+      ring = [];
       next = 0;
+      notify();
+    },
+    restore: (stored) => {
+      if (!Array.isArray(stored)) return;
+      const kept = stored.map(parseLogEntry).filter((e): e is LogEntry => e !== null);
+      if (kept.length === 0) return;
+      ring = [...kept, ...entries()].slice(-capacity);
+      next = ring.length % capacity;
+      notify();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
   };
 }

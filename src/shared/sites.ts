@@ -124,3 +124,29 @@ export function describeSite(
   if (pageSupport(url) === 'canvas') return { kind: 'canvas', origin, host };
   return { kind: isOriginEnabled(settings, origin) ? 'enabled' : 'off', origin, host };
 }
+
+/**
+ * What you typed into "Add a site" (task 4.2): `notion.so`,
+ * `https://www.notion.so/some/page` or `http://localhost:3000`, as an origin.
+ * A bare name gets https. Returns null for anything Nib can't run on.
+ */
+export function parseSiteInput(text: string): string | null {
+  const trimmed = text.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const origin = originOf(withScheme);
+  if (!origin) return null;
+  const { hostname } = new URL(origin);
+  // A host name needs a dot (example.com), except localhost.
+  if (hostname !== 'localhost' && !/^[^.]+(\.[^.]+)+$/.test(hostname)) return null;
+  if (pageSupport(origin) !== 'ok') return null;
+  return origin;
+}
+
+/** A site's name for lists: its preset's name, otherwise its host. */
+export function siteLabel(origin: string): string {
+  const preset = presetFor(origin);
+  const host = new URL(origin).host;
+  if (!preset) return host;
+  return preset.origins.length > 1 ? `${preset.name} — ${host}` : preset.name;
+}

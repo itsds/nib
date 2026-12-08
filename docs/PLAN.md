@@ -179,12 +179,18 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 | content → bg | `check.cancel` | `fieldKey` → `{cancelled}`: stops that field's waiting and running checks (TIM-09, FLD-13) |
 | Port `rewrite` → bg | `start` · `cancel` | `mode`, `text`, `instruction?`, `site` |
 | bg → Port `rewrite` | `thinking` · `delta` · `done` · `error` | `text` · `fullText`, `usage`, `stopReason` · `code`, `message` |
-| content → bg | `budget.status` | → `{spentTodayUsd, capUsd, state}` |
+| content → bg | `budget.status` | → `{spentTodayUsd, capUsd, spentMonthUsd, monthlyCapUsd, state, limit}`: `state` is the worse of the two caps, `limit` says which (task 4.5) |
+| content → bg | `usage.accepted` | `{count}`: suggestions accepted in a field (Accept or Fix all), sent as one count a second after the last (task 4.6) |
+| options → bg | `usage.get` | → `{days, months}`: per day and per model tokens, cost, API calls, checks, rewrites, accepted and dismissed counts; numbers and model IDs only (task 4.6) |
 | content → bg | `dismiss.add` | `key` (the dismiss key: `i` and a base-36 hash, never text) → `{result: added · exists}`: a card's "Dismiss", kept 30 days in `nib.dismissed` and applied by the check pipeline in every tab (Phase 3, USR-02) |
 | content → bg | `dictionary.add` · `category.off` | `word` (one line, ≤ 64 chars) → `{result: added · exists · full}` · `category` → `{off}`: a card's "Add to dictionary" and "Turn off this type" (Phase 3, USR-02, USR-03). Pages hear of it through `config.changed` |
 | bg → content | `issue.next` | the `next-issue` hotkey: the innermost focused frame opens a focused card (Phase 3, OVL-15) |
+| bg → content | `dictionary.result` | `result: added · exists · full · invalid`: the context menu's "Add to Nib's dictionary" went this way; the frame you clicked in shows a toast (Phase 4, task 4.3). Never the word |
+| bg → content | `live.toggled` | `on`: the `toggle-site` hotkey turned checking as you type on or off for this site; the top frame shows a toast (task 4.10). The underlines follow `config.changed` |
 | popup → bg | `site.toggle` · `pause.set` | `origin`, `enabled` · `until` |
 | any | `diag.event` | metadata only: type, origin, timing, tokens, code. Never text |
+| options → bg | `diag.list`, `diag.clear` | The diagnostics page (task 4.7): the background's last 200 events, metadata only, kept in `storage.session` across service worker restarts |
+| options → bg | `settings.export` · `settings.import` | `includeKey` → `{text, withKey}` · `text` → `{result: imported, sites, needAccess, key}` or `{result: refused, message}`: a settings file (task 4.8, EXT-06). The key is in it only when you tick the box; an import is checked whole and refused with the reasons, and changes nothing then |
 | options → bg | `key.status` | → `{state: missing · unknown · valid · invalid}`. Never the key |
 | options → bg | `key.set` · `key.clear` | `apiKey` · nothing |
 | options → bg | `key.test` | `apiKey?` (the saved key if omitted) → `{ok, saved, latencyMs}` or `{ok, code, field, saved}` |
@@ -199,7 +205,8 @@ Every reply is an envelope: `{ok: true, data}` or `{ok: false, code}`. Messages 
 
 ```ts
 interface Settings {
-  schemaVersion: 1;
+  schemaVersion: 2;
+  onboarded: boolean;                     // first-run setup finished or skipped (v2, Phase 4)
   enabled: boolean;                       // global switch
   pausedUntil: number | null;             // epoch ms
   sites: Record<string, SiteSettings>;    // key = origin, e.g. "https://mail.google.com"
@@ -218,7 +225,7 @@ interface SiteSettings { live: boolean; formality: 'casual' | 'neutral' | 'forma
 // The API key is stored separately under its own key and is never part of exports by default.
 ```
 
-Migrations: `migrate(old) -> Settings` runs on every startup. Defaults are deep-merged. Unit tests cover every version step. A migration never wipes the dictionary (`EXT-12`).
+Migrations: `migrate(old) -> Settings` runs on every startup. Defaults are deep-merged. Unit tests cover every version step. A migration never wipes the dictionary (`EXT-12`). Version 2 (Phase 4) adds `onboarded`: settings saved by an earlier version were set up already, so they move to `onboarded: true`; a fresh install starts with `false`.
 
 **Preset sites and their formality:** Gmail (neutral), Outlook web (neutral), LinkedIn (formal), claude.ai (casual), chatgpt.com (casual), Slack web (casual), WhatsApp Web (casual), GitHub (neutral). On first run you tick which ones to enable.
 
@@ -301,7 +308,7 @@ host_permissions:           https://api.anthropic.com/*  + the preset sites you 
 optional_host_permissions:  https://*/*  http://*/*      (requested per site when you enable one)
 content scripts:            none static; registered at runtime per enabled site
                             (allFrames: true, matchOriginAsFallback: true)
-commands:                   open-panel (Ctrl+Shift+Space), next-issue (Alt+Shift+N), toggle-site (no default key)
+commands:                   open-panel (Ctrl+Shift+Space), next-issue (Alt+Shift+J; Chrome 158 keeps Alt+Shift+N for itself, EXT-13), toggle-site (no default key)
 web_accessible_resources:   none (icons are inline SVG)
 ```
 
@@ -488,21 +495,31 @@ Your hands-on check: write a real email, a claude.ai prompt and a LinkedIn post 
 **Goal:** make it yours, keep it private and keep the cost predictable.
 
 Tasks
-- [ ] 4.1 First-run onboarding: key → test → choose sites → budget → open the practice page.
-- [ ] 4.2 Sites manager: list, add the current site (permission prompt), remove, formality per site, live on or off per site.
-- [ ] 4.3 Dictionary manager: add, remove, search, import and export; "Add to dictionary" from the Card and the context menu; applied instantly to open tabs.
-- [ ] 4.4 Style profile editor (max 1,500 characters, with examples); dialect; category toggles; confidence threshold; models and effort; debounce.
-- [ ] 4.5 Budget: daily and monthly caps, a warning at 80%, hard stop (live checks pause; a rewrite asks for confirmation or is blocked).
-- [ ] 4.6 Usage dashboard: per day and per model tokens, estimated cost, requests, accepted and dismissed counts (no text).
-- [ ] 4.7 Diagnostics page: the last 200 events (metadata only), with a "Copy diagnostics" button for bug reports.
-- [ ] 4.8 Export and import settings as JSON (key excluded unless ticked), with schema validation on import.
-- [ ] 4.9 "Hide browser spellcheck while Nib is active" option (off by default).
-- [ ] 4.10 Link to `chrome://extensions/shortcuts` to rebind hotkeys.
+- [x] 4.1 First-run onboarding: key → test → choose sites → budget → open the practice page.
+  - Chrome opens `options.html#welcome` on install. Every step can be skipped; until setup is done, the options page offers it again. Settings version 2 adds `onboarded`.
+- [x] 4.2 Sites manager: list, add the current site (permission prompt), remove, formality per site, live on or off per site.
+  - Options → Sites lists your sites with their live switch and formality, adds one by its address or from the presets (one Chrome prompt) and removes one (Nib gives the access back). The popup adds the site you're on and has its live switch and formality.
+- [x] 4.3 Dictionary manager: add, remove, search, import and export; "Add to dictionary" from the Card and the context menu; applied instantly to open tabs.
+  - Options → Dictionary; a word list is a text file with one entry per line (import adds to what you have). The context menu item "Add “…” to Nib’s dictionary" shows for selected text on any site (you acted, PRV-01) and answers with a toast where Nib runs.
+- [x] 4.4 Style profile editor (max 1,500 characters, with examples); dialect; category toggles; confidence threshold; models and effort; debounce.
+  - Options → Your writing (English variety, style profile with examples), Live checking (types, "Also likely mistakes", pause length, the badge) and Models (effort for checks and rewrites). The check cache key now holds the effort too, so a change to anything that shapes the model's answer is asked again at the next check, and filters (types, confidence, dictionary) apply at once from the cache (USR-06).
+- [x] 4.5 Budget: daily and monthly caps, a warning at 80%, hard stop (live checks pause; a rewrite asks for confirmation or is blocked).
+  - Options → Budget shows today's and this month's spend against the caps and edits them. Both roll over by your local calendar (NET-10). From 80% of either cap the toolbar icon shows an amber "$", red once a cap is reached; the popup shows both lines.
+- [x] 4.6 Usage dashboard: per day and per model tokens, estimated cost, requests, accepted and dismissed counts (no text).
+  - Options → Usage, by month (summary, by model, by day). Usage storage version 2 (`src/shared/usage.ts`) adds per-model stats, checks and rewrites, accepted and dismissed counts; version 1 days still read. Days before last month fold into their month, and 24 months are kept, so the store stays a few tens of kilobytes (EXT-11).
+- [x] 4.7 Diagnostics page: the last 200 events (metadata only), with a "Copy diagnostics" button for bug reports.
+  - Options → Diagnostics, newest first, with Copy diagnostics, Refresh and Clear. The report adds Nib's and Chrome's versions, the key's state and the settings as switches, counts and lengths (no dictionary words, no style text, no site addresses). The buffer lives in `storage.session`, so it survives a service worker restart and is gone when the browser closes.
+- [x] 4.8 Export and import settings as JSON (key excluded unless ticked), with schema validation on import.
+  - Options → Back up and move settings. The file (`nib-settings`, file version 1, `src/shared/settings-file.ts`) holds the settings with their `schemaVersion`; a pause is not carried over. Import shows what the file holds first, asks Chrome once for its sites, then replaces your settings. It is checked strictly (`migrateStrict`): unknown fields, wrong values, a newer Nib or a file that isn't Nib's are refused with up to five reasons, and nothing changes; an older file is migrated (EXT-12).
+- [x] 4.9 "Hide browser spellcheck while Nib is active" option (off by default).
+  - Options → Live checking. A field Nib checks as you type gets `spellcheck="false"` through the Applier (`hideSpellcheck` in `content/apply.ts`, read back), and exactly its own value back when Nib stops: a pause, the site or its live switch off, the option off, the field gone. A site's own `spellcheck="false"`, or a value it sets meanwhile, stays (FLD-17).
+- [x] 4.10 Link to `chrome://extensions/shortcuts` to rebind hotkeys.
+  - Options → Keyboard shortcuts lists each hotkey as Chrome has it now (`chrome.commands.getAll`, read again when you come back), "Not set" otherwise, and opens Chrome's shortcuts page. The `toggle-site` hotkey now acts: it turns checking as you type on or off for the site you're on, with a toast; on a site Nib isn't on, it opens the popup. The next-underline default moved to `Alt+Shift+J`: Chrome 158 keeps `Alt+Shift+N` for itself and leaves the command without a key (EXT-13).
 
 Edge cases: `EXT-04`–`06`, `EXT-11`, `EXT-12`, `NET-07`, `NET-10`, `PRV-08`, `PRV-09`, `USR-02`–`06`.
 
 Exit criteria
-- [ ] Onboarding E2E passes; settings migration tests pass; a revoked permission is handled; a budget hard stop with mocked usage passes; import rejects invalid files.
+- [x] Onboarding E2E passes; settings migration tests pass; a revoked permission is handled; a budget hard stop with mocked usage passes; import rejects invalid files.
 
 Your hands-on check: go through onboarding from scratch in a fresh Chrome profile. Add a word to the dictionary and see underlines for it disappear in an open tab.
 

@@ -82,12 +82,18 @@ test('TIM-09: Enter sends while a check is out: the check is cancelled and nothi
   await expect(badge).toHaveAttribute('data-state', 'checking');
   await c.page.keyboard.press('Enter');
   await expect(c.page.locator('#count')).toHaveText('1');
-  await expect.poll(c.checks).toEqual(['check', 'check.abort']);
+  // Cancelled at the engine, or before it got there if the cancel arrived
+  // while the background was still preparing the request.
+  const settled = async () => {
+    const log = await c.checks();
+    return log.length === 0 || (log.at(-1) === 'check.abort' && log.length === 2) ? log : null;
+  };
+  await expect.poll(settled).not.toBeNull();
   await expect(badge).toHaveAttribute('data-state', 'idle');
-  // Past the time the answer would have come: still nothing.
+  // Past the time the answer would have come: still nothing, and nothing more.
   await c.page.waitForTimeout(2_800);
   expect(await c.drawn('composer')).toEqual([]);
-  expect(await c.checks()).toEqual(['check', 'check.abort']);
+  expect([[], ['check', 'check.abort']]).toContainEqual(await c.checks());
 });
 
 test('TIM-09: a Send button that clears the box later, from script, takes the underlines with it', async ({

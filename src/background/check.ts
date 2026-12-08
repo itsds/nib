@@ -44,7 +44,7 @@ export interface CheckDeps {
   /** Dismissed suggestions (task 3.10). */
   dismissed: DismissStore;
   queue: CheckQueue;
-  budget: Pick<Budget, 'status' | 'record'>;
+  budget: Pick<Budget, 'status' | 'record' | 'count'>;
   log: Logger;
   isOnline: () => boolean;
   now?: () => number;
@@ -91,11 +91,22 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
     formality: RequestOf<'check.request'>['formality'];
     owner: string;
     lane: string;
+    /** The lane's cancel count when the request arrived. */
+    generation: number;
   }
+
+  /**
+   * TIM-09: cancels per lane. A cancel can arrive while its request is still
+   * reading settings and the cache, before the queue holds anything to
+   * cancel; the request sees the count moved and stops before the engine.
+   */
+  const cancels = new Map<string, number>();
+  const generationOf = (lane: string) => cancels.get(lane) ?? 0;
+  const MAX_LANES = 1_000;
 
   async function record(billed: Usage[]): Promise<void> {
     try {
-      await budget.record(billed);
+      await budget.record(billed, 'check');
     } catch {
       log.warn('diag', { kind: 'budget.record', ok: false });
     }
@@ -103,6 +114,7 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
 
   /** One engine request through the queue. */
   async function ask(run: Run, units: readonly Unit[]): Promise<CheckResult> {
+    if (generationOf(run.lane) !== run.generation) throw new NibError('ABORTED');
     const started = now();
     const result = await queue.run({
       owner: run.owner,
@@ -198,6 +210,8 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
 
   return {
     'check.request': async (request, { sender, fromExtensionPage }) => {
+      const lane = laneOf(sender, request.fieldKey);
+      const generation = generationOf(lane);
       const current = await settings.get();
       const origin = originOf(sender.url) ?? originOf(sender.origin);
       const site = origin ? current.sites[origin] : undefined;
@@ -215,6 +229,7 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
       const keyOf = (unit: Unit) =>
         cacheKey({
           model: current.models.check,
+          effort: current.effort.check,
           promptVersion: CHECK_PROMPT_VERSION,
           dialect: current.dialect,
           formality,
@@ -240,7 +255,8 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
           current,
           formality,
           owner: ownerOf(sender),
-          lane: laneOf(sender, request.fieldKey),
+          lane,
+          generation,
         };
         const fresh = await checkUnits(run, misses, true);
         const entries: [string, CachedIssue[]][] = [];
@@ -280,13 +296,23 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
       return { results };
     },
 
-    'check.cancel': async ({ fieldKey }, { sender }) =>
-      Promise.resolve({ cancelled: queue.cancel(laneOf(sender, fieldKey)) }),
+    'check.cancel': async ({ fieldKey }, { sender }) => {
+      const lane = laneOf(sender, fieldKey);
+      const next = generationOf(lane) + 1;
+      // Re-inserted, so the map keeps lanes in order of their last cancel.
+      cancels.delete(lane);
+      cancels.set(lane, next);
+      // Oldest lanes first: a lane is a field in a tab, and tabs come and go.
+      if (cancels.size > MAX_LANES) cancels.delete(cancels.keys().next().value as string);
+      return Promise.resolve({ cancelled: queue.cancel(lane) });
+    },
 
     // A card's "Dismiss" (USR-02): the key is a hash; neither it nor any text is logged.
     'dismiss.add': async ({ key }) => {
       const result = await dismissed.add(key);
       log.info('diag', { kind: `dismiss.${result}` });
+      // The usage dashboard counts it (task 4.6); a failed count changes nothing else.
+      await budget.count('dismissed').catch(() => undefined);
       return { result };
     },
   };

@@ -6,11 +6,15 @@ import {
   MENU_TITLE,
   createCommands,
   createMenus,
+  DICTIONARY_MENU_ID,
+  DICTIONARY_MENU_TITLE,
 } from '../../../src/background/commands';
 import { CONTENT_SCRIPT_FILE } from '../../../src/background/sites';
 import { createTestHook } from '../../../src/background/test-hook';
 import { createLogger } from '../../../src/shared/log';
 import type { Push } from '../../../src/shared/messages';
+import { createSettingsStore } from '../../../src/shared/settings';
+import { memoryStorage } from '../../helpers/memory-storage';
 
 interface Frame {
   nib: boolean;
@@ -19,7 +23,10 @@ interface Frame {
   locked?: boolean;
 }
 
-function setup(frames: Record<number, Frame>, options: { popupFails?: boolean } = {}) {
+function setup(
+  frames: Record<number, Frame>,
+  options: { popupFails?: boolean; settings?: CommandsDeps['settings'] } = {},
+) {
   const sent: { message: Push; frameId: number | undefined }[] = [];
   const injected: number[] = [];
   const popups: (number | undefined)[] = [];
@@ -55,6 +62,7 @@ function setup(frames: Record<number, Frame>, options: { popupFails?: boolean } 
       return options.popupFails ? Promise.reject(new Error('no window')) : Promise.resolve();
     },
     extensionOrigin: 'chrome-extension://nibid/',
+    ...(options.settings ? { settings: options.settings } : {}),
     log,
   };
   return { commands: createCommands(deps), sent, injected, popups, log };
@@ -197,11 +205,11 @@ describe('open-panel command and context menu', () => {
     expect(sent).toHaveLength(2);
   });
 
-  it('onCommand: toggle-site only logs until Phase 4', async () => {
+  it('onCommand: an unknown command only logs', async () => {
     const { commands, sent, log } = setup({ 0: { nib: true, focused: true } });
-    expect(await commands.onCommand('toggle-site', TAB)).toBeNull();
+    expect(await commands.onCommand('something-else', TAB)).toBeNull();
     expect(sent).toEqual([]);
-    expect(log.entries().at(-1)?.meta).toEqual({ kind: 'toggle-site' });
+    expect(log.entries().at(-1)?.meta).toEqual({ kind: 'something-else' });
   });
 
   it('OVL-15: next-issue asks the focused frame for a card and never injects', async () => {
@@ -233,7 +241,7 @@ describe('open-panel command and context menu', () => {
 describe('context menu item', () => {
   it('is recreated cleanly on install and update', async () => {
     const calls: string[] = [];
-    let created: unknown;
+    const created: unknown[] = [];
     await createMenus({
       removeAll: () => {
         calls.push('removeAll');
@@ -241,15 +249,15 @@ describe('context menu item', () => {
       },
       create: (props) => {
         calls.push('create');
-        created = props;
+        created.push(props);
       },
     });
-    expect(calls).toEqual(['removeAll', 'create']);
-    expect(created).toEqual({
-      id: MENU_ID,
-      title: MENU_TITLE,
-      contexts: ['editable', 'selection'],
-    });
+    expect(calls).toEqual(['removeAll', 'create', 'create']);
+    expect(created).toEqual([
+      { id: MENU_ID, title: MENU_TITLE, contexts: ['editable', 'selection'] },
+      // Task 4.3: only for selected text.
+      { id: DICTIONARY_MENU_ID, title: DICTIONARY_MENU_TITLE, contexts: ['selection'] },
+    ]);
   });
 });
 
@@ -304,5 +312,62 @@ describe('E2E test hook', () => {
     ]);
     expect(injected).toEqual([{ tabId: TAB.id, allFrames: true }, ['echo', [42]]]);
     await expect(hook.content('https://x.test/', 'echo')).rejects.toThrow('no id');
+  });
+});
+
+describe('toggle-site command (task 4.10)', () => {
+  async function withSites(sites: Record<string, { live: boolean }>) {
+    const mem = memoryStorage();
+    const settings = createSettingsStore(mem.area, mem.changes);
+    await settings.update((current) => ({
+      ...current,
+      sites: Object.fromEntries(
+        Object.entries(sites).map(([origin, { live }]) => [
+          origin,
+          { live, formality: 'neutral' as const },
+        ]),
+      ),
+    }));
+    return settings;
+  }
+
+  it('USR-04: flips live checking on an enabled site and tells the page', async () => {
+    const settings = await withSites({ 'https://news.test': { live: true } });
+    const { commands, sent, popups, log } = setup({ 0: { nib: true } }, { settings });
+    expect(await commands.onCommand('toggle-site', TAB)).toBe('off');
+    expect((await settings.get()).sites['https://news.test']).toEqual({
+      live: false,
+      formality: 'neutral',
+    });
+    expect(sent).toEqual([{ message: { type: 'live.toggled', on: false }, frameId: 0 }]);
+    expect(log.entries().at(-1)?.meta).toEqual({ kind: 'toggle-site.off' });
+    // The active tab when Chrome gives none; a page without Nib still flips.
+    expect(await commands.onCommand('toggle-site')).toBe('on');
+    expect((await settings.get()).sites['https://news.test']?.live).toBe(true);
+    expect(popups).toEqual([]);
+  });
+
+  it('a site Nib is not on yet, or a page Chrome keeps to itself, opens the popup', async () => {
+    const settings = await withSites({ 'https://mail.test': { live: true } });
+    const { commands, popups, sent, log } = setup({}, { settings });
+    expect(await commands.onCommand('toggle-site', TAB)).toBe('popup');
+    expect(
+      await commands.onCommand('toggle-site', { id: 5, url: 'chrome://settings', windowId: 3 }),
+    ).toBe('popup');
+    expect(popups).toEqual([2, 3]);
+    expect(sent).toEqual([]);
+    expect(log.entries().at(-1)?.meta).toEqual({ kind: 'toggle-site.popup' });
+    expect((await settings.get()).sites).toEqual({
+      'https://mail.test': { live: true, formality: 'neutral' },
+    });
+  });
+
+  it('says so when Chrome will not open the popup; without settings nothing happens', async () => {
+    const settings = await withSites({});
+    const failing = setup({}, { settings, popupFails: true });
+    expect(await failing.commands.onCommand('toggle-site', TAB)).toBe('failed');
+    const bare = setup({});
+    expect(await bare.commands.onCommand('toggle-site', TAB)).toBe('failed');
+    expect(bare.popups).toEqual([]);
   });
 });

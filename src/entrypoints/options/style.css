@@ -9,6 +9,7 @@
   --accent-text: #ffffff;
   --ok: #1b7f3b;
   --problem: #b3261e;
+  --warn: #8a5300;
   --focus: #6d83f2;
   --radius: 10px;
   font-family:
@@ -32,6 +33,7 @@
     --accent-text: #11131a;
     --ok: #6fd391;
     --problem: #ff8a80;
+    --warn: #ffcc80;
     --focus: #b0bcff;
   }
 }
@@ -163,6 +165,7 @@ a {
 .result {
   min-height: 1.5em;
   margin: 8px 0;
+  white-space: pre-line;
 }
 
 .result.ok {
@@ -176,4 +179,266 @@ a {
 
 [hidden] {
   display: none !important;
+}
+
+/* Phase 4: setup, lists, forms */
+
+h3 {
+  margin: 16px 0 8px;
+  font-size: 1rem;
+}
+
+.banner {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-color: var(--accent);
+}
+
+.banner p {
+  margin: 0;
+}
+
+.welcome-nav {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+button.link {
+  background: transparent;
+  border-color: transparent;
+  color: var(--accent);
+  padding: 4px 6px;
+  font-weight: 500;
+  text-decoration: underline;
+}
+
+fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 8px 0;
+  padding: 8px 12px 12px;
+}
+
+legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+
+label.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 400;
+  margin: 6px 0;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+input.money,
+input.short {
+  flex: 0 1 140px;
+  font-family: inherit;
+}
+
+select,
+textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.field-row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.field-row .field {
+  flex: 1 1 200px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+th.num,
+td.num {
+  text-align: right;
+}
+
+.list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+
+.list li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.list li .site-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.list li .site-controls label.check {
+  margin: 0;
+}
+
+.suggestions button {
+  padding: 4px 10px;
+  font-weight: 500;
+}
+
+.spends {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.spend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.spend meter {
+  width: 160px;
+  height: 10px;
+}
+
+.spend .warn {
+  color: var(--warn);
+}
+
+.spend .problem {
+  color: var(--problem);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px 16px;
+  margin: 16px 0;
+}
+
+.stats div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.stats dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.stats dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+table caption {
+  text-align: left;
+  font-weight: 600;
+  padding: 12px 0 4px;
+}
+
+.scroll {
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+}
+
+td.details {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+tr[data-level='warn'] td,
+tr[data-level='error'] td {
+  color: var(--problem);
+}
+
+.preview {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 16px;
+  margin: 12px 0;
+}
+
+.preview ul {
+  margin: 4px 0 8px;
+  padding-left: 20px;
 }

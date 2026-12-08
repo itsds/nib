@@ -46,6 +46,8 @@ export const MAX_DISMISSED = 5_000;
 export const BUDGET_DEFAULTS = { dailyUsd: 1, monthlyUsd: 10, warnAt: 0.8 } as const;
 
 export const MAX_DICTIONARY_ENTRIES = 5_000;
+/** A dictionary entry is a word or short phrase: one line, at most this long. */
+export const MAX_DICTIONARY_WORD = 64;
 export const MAX_STYLE_PROFILE_CHARS = 1_500;
 
 /** Diagnostics keep the most recent events in memory (PLAN 4.7). */
@@ -57,13 +59,10 @@ export const DEFAULT_MODELS = { check: 'claude-haiku-5-5', rewrite: 'claude-opus
 export const STORAGE_KEYS = {
   settings: 'nib.settings',
   keyStatus: 'nib.keyStatus',
-  /** Spend and token counts per local day. Numbers only, never text (PRV-04). */
+  /** Spend, token and suggestion counts per local day and month (src/shared/usage.ts). Numbers only, never text (PRV-04). */
   usage: 'nib.usage',
   /** Dismissed suggestions: hashes and times, never text (task 3.10). */
   dismissed: 'nib.dismissed',
 } as const;
-
-/** Days of usage kept: enough for this month and the last (Phase 4 shows them). */
-export const USAGE_DAYS_KEPT = 62;
 
 export const CONSOLE_URL = 'https://platform.claude.com/';

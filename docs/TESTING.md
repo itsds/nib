@@ -65,7 +65,7 @@
 - Phase 1: hotkey → panel → stream → Replace → Ctrl+Z; Cancel aborts; Scratchpad; `activeTab` on a site that isn't enabled; Badge opens the panel; error states (no key, 401, offline, budget); the popup (opened as a tab with `?tabId=`, which only E2E builds read) and the practice page; Nib's life in Chrome: the idle service worker stopped through `chrome://serviceworker-internals` (EXT-01), Nib reloaded from `chrome://extensions` in developer mode (EXT-02), the browser restarted on the same profile (EXT-03) and site access removed (EXT-04).
 - Phase 2: extract → anchor → apply round trip on every fixture; quote and signature exclusion; mentions are opaque; frames and shadow roots; strict CSP; the debug overlay's boxes sit on the text Nib reads; another checker on the page gets a one-time notice.
 - Phase 3: underlines appear after the pause; accept/undo; fuzz (random typing plus late responses: never a wrong underline); IME composition; send clears (Enter, a Send button, a claude.ai-style reset) and route changes; Fix all with stale items; Badge states; dismiss memory across tabs; layout accuracy (below); hover card doesn't steal Enter; Nib's layer against hostile site CSS and top z-index layers; copying underlined text copies text only.
-- Phase 4: onboarding; site add/remove with a permission prompt; dictionary updates open tabs live; budget hard stop; import validation.
+- Phase 4: onboarding; site add/remove with a permission prompt; dictionary updates open tabs live; writing and checking settings reach open tabs (USR-06); budget caps and hard stop with mocked usage (NET-07); the usage dashboard; diagnostics (copy, restart, clear); settings export with and without the key and import into a second Chrome profile (EXT-06), invalid files refused; hiding the browser's spellcheck and putting it back (FLD-17); the shortcuts list, the `toggle-site` hotkey (USR-04) and Chrome assigning every default hotkey (EXT-13).
 
 **Layout accuracy test:** for each drawn underline, compare its rect with the target word's `Range.getClientRects()`. The tolerance is 2 px, at zoom 67/100/150% (the test also runs 50% and 200%, OVL-04), after scrolling the page and the inner container, inside a transformed parent, and after a compose window finishes animating.
 
@@ -167,6 +167,15 @@ At the end of Phase 2, the check is what Nib reads: load the `npm run build:debu
 | G10 | Popup → disable on this site, then type | No underlines, and diagnostics show no requests |
 | G11 | Type in a password field on the same site | Nothing happens (diagnostics show nothing) |
 | G12 | Typing feels the same as with Nib off | No lag |
+
+**Phase 4 checks (once, in your own Chrome)**
+
+| # | Check | Pass when |
+|---|---|---|
+| P1 | EXT-05: open an enabled site in an incognito window | Nothing from Nib. Then `chrome://extensions` → Nib → Details → Allow in Incognito, reload: underlines and the Badge work as in a normal window |
+| P2 | Options → Live checking → Hide Chrome's own spelling underlines; type a misspelling on an enabled site | Only Nib's underline; untick it and Chrome's red squiggle is back after the next edit |
+| P3 | Export with the key, then import in a new Chrome profile | Chrome asks once for the sites; sites, dictionary, style profile, budget and key are there |
+| P4 | Give `toggle-site` a key at `chrome://extensions/shortcuts`; press it on an enabled site | A toast says checking stopped and the underlines go; pressed again, they come back |
 
 **Site-specific checks:** the `SITE-*` rows in `docs/EDGE-CASES.md` for that site.
 
