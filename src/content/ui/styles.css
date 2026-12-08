@@ -363,11 +363,24 @@ textarea {
   pointer-events: none;
 }
 
+/* The colour is set per underline from live/style.ts (task 3.7, OVL-10). */
 .nib-ul {
   position: absolute;
   pointer-events: none;
   border-radius: 1px;
-  background: #d93025;
+}
+
+/* A new underline fades in, unless you asked for less motion (OVL-18). */
+@media (prefers-reduced-motion: no-preference) {
+  .nib-ul {
+    animation: nib-ul-in 160ms ease-out;
+  }
+}
+
+@keyframes nib-ul-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @media print {

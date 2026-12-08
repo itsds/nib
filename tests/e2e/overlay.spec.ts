@@ -400,3 +400,105 @@ test('OVL-03, OVL-06: a resized window, a growing field and late font metrics: u
   });
   await expect.poll(() => layoutProblems(t, 'moved')).toEqual([]);
 });
+
+/** Each underline's colour, kind and shade, and the background of its field, as Chrome computes them. */
+async function underlineColours(page: Page, field: string) {
+  return page.evaluate((id) => {
+    const root = document.querySelector('nib-root')?.shadowRoot;
+    const nodes = [...(root?.querySelectorAll<HTMLElement>('.nib-ul') ?? [])];
+    let background = 'rgba(0, 0, 0, 0)';
+    for (let el: Element | null = document.getElementById(id); el; el = el.parentElement) {
+      const color = getComputedStyle(el).backgroundColor;
+      if (color !== 'rgba(0, 0, 0, 0)') {
+        background = color;
+        break;
+      }
+    }
+    if (background === 'rgba(0, 0, 0, 0)') background = 'rgb(255, 255, 255)';
+    return nodes.map((n) => ({
+      id: n.dataset.id ?? '',
+      kind: n.dataset.kind,
+      tone: n.dataset.tone,
+      color: getComputedStyle(n).backgroundColor,
+      animation: getComputedStyle(n).animationName,
+      background,
+    }));
+  }, field);
+}
+
+function luminance(css: string): number {
+  const [r, g, b] = (css.match(/\d+(\.\d+)?/g) ?? []).map(Number).map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastOf(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+test('task 3.7, OVL-10: red for correctness, blue for clarity, violet for tone, with 3:1 contrast on light and dark fields', async ({
+  context,
+  extensionId,
+  serviceWorker,
+  setScenario,
+}) => {
+  const clarity: Issue = {
+    ...TEH,
+    original: 'opens',
+    replacements: ['is open'],
+    category: 'clarity',
+  };
+  const tone: Issue = { ...TEH, original: 'covers', replacements: ['hides'], category: 'tone' };
+  const dark: Issue = {
+    ...TEH,
+    original: 'Light text',
+    replacements: ['Pale text'],
+    category: 'word_choice',
+  };
+  const t = await torture({ context, extensionId, serviceWorker, setScenario }, [
+    TEH,
+    clarity,
+    tone,
+    dark,
+  ]);
+  await t.focus('#covered', 3);
+  await expect.poll(async () => (await t.drawn('covered')).length).toBe(3);
+  const light = await underlineColours(t.page, 'covered');
+  expect(light.map((u) => [u.kind, u.tone, u.color]).sort()).toEqual([
+    ['clarity', 'light', 'rgb(26, 115, 232)'],
+    ['correctness', 'light', 'rgb(217, 48, 37)'],
+    ['tone', 'light', 'rgb(142, 36, 170)'],
+  ]);
+  for (const u of light) expect(contrastOf(u.color, u.background)).toBeGreaterThanOrEqual(3);
+
+  await t.focus('#dark', 2);
+  await t.page.locator('#dark').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect.poll(async () => (await t.drawn('dark')).length).toBe(2);
+  const keys = new Set((await t.drawn('dark')).map((d) => d.key));
+  const onDark = (await underlineColours(t.page, 'dark')).filter((u) => keys.has(u.id));
+  expect(onDark.map((u) => [u.kind, u.tone]).sort()).toEqual([
+    ['clarity', 'dark'],
+    ['correctness', 'dark'],
+  ]);
+  for (const u of onDark) {
+    expect(u.background).toBe('rgb(18, 18, 18)');
+    expect(contrastOf(u.color, u.background)).toBeGreaterThanOrEqual(3);
+  }
+});
+
+test("OVL-18: with reduced motion the underlines don't animate", async ({
+  context,
+  extensionId,
+  serviceWorker,
+  setScenario,
+}) => {
+  const t = await torture({ context, extensionId, serviceWorker, setScenario });
+  await t.focus('#moved');
+  await expect.poll(async () => (await t.drawn('moved')).length).toBe(1);
+  expect((await underlineColours(t.page, 'moved'))[0]?.animation).toBe('nib-ul-in');
+  await t.page.emulateMedia({ reducedMotion: 'reduce' });
+  expect((await underlineColours(t.page, 'moved'))[0]?.animation).toBe('none');
+});

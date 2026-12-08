@@ -4,6 +4,7 @@ import type { Adapter } from '../adapters/adapter';
 import type { LiveField, PlacedIssue } from './field';
 import { type Box, anyVisible, intersect, probe, segments, toBox } from './geometry';
 import type { PlannedUnit } from './plan';
+import { type Kind, type Tone, backgroundTone, colorOf } from './style';
 
 /**
  * The underline overlay of one document (docs/PLAN.md section 3.3, step 8;
@@ -36,6 +37,8 @@ export interface Drawn {
   /** The visible part of the issue's text on one line. */
   box: Box;
   key: string;
+  /** The field's background: which shade of the colour is drawn (OVL-10). */
+  tone: Tone;
 }
 
 export interface UnderlineOverlay {
@@ -63,7 +66,7 @@ export interface OverlayOptions {
 }
 
 /** The kind of underline: its colour (task 3.7). */
-export function kindOf(category: Category): 'correctness' | 'clarity' | 'tone' {
+export function kindOf(category: Category): Kind {
   if (isCorrectness(category)) return 'correctness';
   return category === 'tone' ? 'tone' : 'clarity';
 }
@@ -126,6 +129,20 @@ export function visibleUnits(
     if (anyVisible(rects[i] ?? [], area)) visible.add(unit.key);
   });
   return visible;
+}
+
+/** Is the field on a light or a dark background (OVL-10)? Reads computed styles. */
+function fieldTone(el: Element, win: Window): Tone {
+  function* backgrounds(): Generator<string> {
+    for (let node: Element | null = el; node; node = parentOf(node)) {
+      yield win.getComputedStyle(node).backgroundColor;
+    }
+  }
+  const scheme = win.getComputedStyle(el.ownerDocument.documentElement).colorScheme;
+  const darkCanvas =
+    scheme.includes('dark') &&
+    (!scheme.includes('light') || win.matchMedia('(prefers-color-scheme: dark)').matches);
+  return backgroundTone(backgrounds(), darkCanvas);
 }
 
 /** Is the field's own text at this point, not something covering it (OVL-07)? */
@@ -209,13 +226,14 @@ export function createUnderlineOverlay(options: OverlayOptions): UnderlineOverla
       if (!area) continue;
       const rects = live.adapter.spanRects(issues);
       const hit = hitTester(el, host, doc);
+      const tone = fieldTone(el, win);
       issues.forEach((issue, i) => {
         segments(rects[i] ?? [], area).forEach((box, line) => {
           if (probes >= MAX_PROBES) return;
           probes += 1;
           const point = probe(box);
           if (!hit(point.x, point.y)) return;
-          next.push({ live, issue, box, key: `${live.fieldKey}:${issue.id}:${line}` });
+          next.push({ live, issue, box, tone, key: `${live.fieldKey}:${issue.id}:${line}` });
         });
       });
     }
@@ -232,7 +250,7 @@ export function createUnderlineOverlay(options: OverlayOptions): UnderlineOverla
       options.root().append(container);
     }
     const keep = new Set<string>();
-    for (const { issue, box, key } of next) {
+    for (const { issue, box, key, tone } of next) {
       keep.add(key);
       let node = nodes.get(key);
       if (!node) {
@@ -243,10 +261,12 @@ export function createUnderlineOverlay(options: OverlayOptions): UnderlineOverla
         container.append(node);
         nodes.set(key, node);
       }
-      node.dataset.kind = kindOf(issue.category);
+      const kind = kindOf(issue.category);
+      node.dataset.kind = kind;
       node.dataset.category = issue.category;
+      node.dataset.tone = tone;
       const top = box.bottom - UNDERLINE_HEIGHT;
-      node.style.cssText = `left:${box.left}px;top:${top}px;width:${box.right - box.left}px;height:${UNDERLINE_HEIGHT}px`;
+      node.style.cssText = `left:${box.left}px;top:${top}px;width:${box.right - box.left}px;height:${UNDERLINE_HEIGHT}px;background:${colorOf(kind, tone)}`;
     }
     for (const [key, node] of nodes) {
       if (keep.has(key)) continue;

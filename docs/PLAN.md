@@ -455,7 +455,7 @@ Tasks
 - [x] 3.4 Issue pipeline: zod → anchor → mask filter → dictionary and dismissed filter → confidence → overlap resolution → caps.
 - [x] 3.5 Local invalidation on edit; re-anchoring on response; discard by version.
 - [x] 3.6 Overlay: one layer per document in a Shadow DOM; reads batched in `requestAnimationFrame`; clipping to the field and its scroll ancestors; occlusion check with `elementFromPoint`; re-layout triggers (scroll capture, resize, ResizeObserver, MutationObserver, `document.fonts`, `transitionend`/`animationend`, zoom); only visible underlines drawn.
-- [ ] 3.7 Underline styles: red for correctness, blue for clarity and word choice, violet for tone. Dark-mode aware; `prefers-reduced-motion`; hidden when printing.
+- [x] 3.7 Underline styles: red for correctness, blue for clarity and word choice, violet for tone. Dark-mode aware; `prefers-reduced-motion`; hidden when printing.
 - [ ] 3.8 Card: suggestion(s), reason, Accept / Dismiss / Add to dictionary / Turn off this type. A hover card never takes focus; the `next-issue` command opens a focused card (Enter applies, Esc returns the caret).
 - [ ] 3.9 Badge: issue count and states (checking, all good, paused, offline, budget, error). The Badge panel lists issues, offers **Fix all** (correctness with high confidence only, applied from the end backwards) and the rewrite tools.
 - [ ] 3.10 Dismiss memory (key = paragraph context hash + original + replacement, 30 days).
