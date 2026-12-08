@@ -42,6 +42,33 @@ export const issueSchema = z.object({
 });
 export type Issue = z.infer<typeof issueSchema>;
 
+/**
+ * An issue as a content script gets it, after the background's checks
+ * (PLAN 3.3, step 6; core/issues.ts). Offsets are in the text of the unit
+ * that was sent. `key` is the dismiss key: a hash, never text (task 3.10).
+ */
+export const liveIssueSchema = z.object({
+  start: z.number().int().nonnegative(),
+  end: z.number().int().nonnegative(),
+  original: z.string().min(1),
+  replacements: z.array(z.string()).min(1),
+  category: z.enum(CATEGORIES),
+  explanation: z.string(),
+  confidence: z.enum(['high', 'medium']),
+  contextBefore: z.string(),
+  contextAfter: z.string(),
+  key: z.string().min(1).max(64),
+});
+export type LiveIssue = z.infer<typeof liveIssueSchema>;
+
+export const checkResultSchema = z.object({
+  /** One entry per unit sent, in any order. */
+  results: z.array(z.object({ id: z.string(), issues: z.array(liveIssueSchema) })),
+  /** Nib is paused: nothing was checked (USR-05). */
+  paused: z.boolean().optional(),
+});
+export type CheckResultMessage = z.infer<typeof checkResultSchema>;
+
 export const usageSchema = z.object({
   inTokens: z.number().int().nonnegative(),
   outTokens: z.number().int().nonnegative(),

@@ -449,7 +449,7 @@ Your hands-on check: turn on debug mode and open each Tier 1 site. Confirm that 
 
 Tasks
 - [x] 3.1 Scheduler: debounce; pause during IME composition, hidden tabs, offline, pause and budget stop; flush on blur; per-paragraph versions; cancellation.
-- [ ] 3.2 Paragraph diff and two-level cache (content map plus background LRU in `storage.session`).
+- [x] 3.2 Paragraph diff and two-level cache (content map plus background LRU in `storage.session`).
 - [ ] 3.3 `ClaudeEngine.check()`: structured output, batching, visible paragraphs first, concurrency and rate limits, stop-reason handling.
 - [ ] 3.4 Issue pipeline: zod → anchor → mask filter → dictionary and dismissed filter → confidence → overlap resolution → caps.
 - [ ] 3.5 Local invalidation on edit; re-anchoring on response; discard by version.
