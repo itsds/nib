@@ -18,6 +18,9 @@ import { graphemeSegments } from './segment';
  * (TXT-05). `foldForCompare` straightens them only for comparing.
  */
 
+/** Stands for one opaque thing in the text: a mention chip, an image, an attachment (FLD-16, TXT-20). */
+export const OBJECT_CHAR = '\ufffc';
+
 /** Spaces shown as a normal space: nbsp, the U+2000 block, narrow nbsp, math space, ideographic space, tab. */
 const SPECIAL_SPACE = /[\t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/;
 /** Always invisible: zero-width space, word joiner, BOM, soft hyphen, bidi marks and controls. */
@@ -152,6 +155,16 @@ export function foldForCompare(text: string): IndexMap {
     i += 1;
   }
   return builder.keep(run).build();
+}
+
+/**
+ * One character in its compare form: a straight quote, a plain hyphen or a
+ * normal space. Characters that fold to more than one (the ellipsis) stay.
+ */
+export function foldChar(ch: string): string {
+  if (SPECIAL_SPACE.test(ch)) return ' ';
+  const folded = FOLD[ch];
+  return folded?.length === 1 ? folded : ch;
 }
 
 /** `foldForCompare` as a plain string. */

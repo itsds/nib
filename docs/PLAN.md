@@ -422,7 +422,7 @@ Tasks
 - [x] 2.4 `core/segment.ts`: paragraphs with stable IDs; sentence splitting with `Intl.Segmenter`; grapheme-safe boundaries.
 - [x] 2.5 `core/mask.ts`: URLs, emails, inline and fenced code, markdown link targets, @mentions, #hashtags, `{placeholders}`, file paths, XML-like tags.
 - [x] 2.6 `core/anchor.ts`: exact match, then normalised match, then disambiguation by context, otherwise fail safe (drop).
-- [ ] 2.7 `core/minimal-edit.ts`: trim the common prefix and suffix so the smallest span changes.
+- [x] 2.7 `core/minimal-edit.ts`: trim the common prefix and suffix so the smallest span changes.
 - [ ] 2.8 Adapter interface: `getText()`, `getSelection()`, `rangeRects()`, `replace()`, `onChange()`, `onLayoutChange()`, `destroy()`. Implement TextareaAdapter and ContentEditableAdapter.
 - [ ] 2.9 Quirks modules: Gmail, Outlook, ProseMirror, Lexical, Quill, Draft.js, Slate, TinyMCE (iframe), CKEditor 5.
 - [ ] 2.10 Frames and Shadow DOM: `allFrames`, `matchOriginAsFallback`, `composedPath`; graceful skip for closed shadow roots.

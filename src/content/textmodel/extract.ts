@@ -20,10 +20,10 @@
  * keydown handlers (CLAUDE.md performance rule). It changes nothing.
  */
 
+import { OBJECT_CHAR } from '../../core/normalize';
 import { EXCLUDED_SELECTOR } from '../scope';
 
-/** Stands for one opaque thing in the text: a mention chip, an image, an attachment. */
-export const OBJECT_CHAR = '￼';
+export { OBJECT_CHAR };
 
 /** A DOM boundary point: where a Range can start or end. */
 export interface Point {
