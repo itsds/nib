@@ -549,6 +549,58 @@ describe('live field', () => {
     live.sync();
   });
 
+  it('TIM-09, SITE-CL-04: sending empties the field: the underlines go and the check out is cancelled', async () => {
+    const { bg, live, type, pause, updates } = setup();
+    await type('I will recieve teh parcel tomorrow morning.');
+    await pause();
+    await bg.next();
+    expect(live.issues()).toHaveLength(2);
+    await type('I will recieve teh parcel tomorrow evening.');
+    await pause();
+    expect(bg.pending).toHaveLength(1);
+    updates.mockClear();
+    // The chat app sends and clears the box.
+    await type('');
+    expect(live.issues()).toEqual([]);
+    expect(live.status()).toEqual({ state: 'idle' });
+    expect(bg.cancels).toEqual(['f1']);
+    expect(updates).toHaveBeenCalled();
+    // The late answer lands on nothing, and no new check is sent.
+    await bg.next();
+    await pause();
+    expect(live.issues()).toEqual([]);
+    expect(bg.pending).toHaveLength(0);
+    expect(live.status()).toEqual({ state: 'idle' });
+    // Typing again checks again.
+    await type('Did you recieve it?');
+    await pause();
+    expect(bg.pending).toHaveLength(1);
+  });
+
+  it('TIM-09: a box the site cleared from script, with no event, is noticed at the next sync()', async () => {
+    const { bg, field, live, type, pause } = setup();
+    await type('I will recieve teh parcel tomorrow morning.');
+    await pause();
+    await bg.next();
+    expect(live.issues()).toHaveLength(2);
+    // No change event: the adapter sees it when the text is next read.
+    field.text = '\n  ';
+    field.version += 1;
+    live.sync();
+    expect(live.issues()).toEqual([]);
+    expect(live.status()).toEqual({ state: 'idle' });
+    // Nothing was out: nothing to cancel.
+    expect(bg.cancels).toEqual([]);
+  });
+
+  it('TIM-09: an empty field is idle, never "all good", and costs nothing', async () => {
+    const { bg, live, pause } = setup('   ');
+    live.request();
+    await pause();
+    expect(bg.pending).toHaveLength(0);
+    expect(live.status()).toEqual({ state: 'idle' });
+  });
+
   it('TIM-01 (fuzz): random typing while answers arrive late never puts an issue on the wrong text', async () => {
     const words = ['teh', 'cat', 'recieve', 'mail', 'alot', 'the', 'a', 'we'];
     const op = fc.oneof(

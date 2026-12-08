@@ -44,3 +44,24 @@ body {
   margin: 0;
   font-size: 12px;
 }
+
+#top nav {
+  display: flex;
+  gap: 12px;
+  font-size: 14px;
+}
+
+#rich {
+  min-height: 1.5em;
+  max-width: 480px;
+  padding: 4px 8px;
+  border: 1px solid #8a94a6;
+}
+
+#rich p {
+  margin: 0;
+}
+
+#random-view {
+  padding: 0 16px;
+}

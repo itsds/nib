@@ -71,7 +71,7 @@ export const mockScenarioSchema = z.object({
 
 export type MockScenario = z.infer<typeof mockScenarioSchema>;
 export type MockScenarioInput = z.input<typeof mockScenarioSchema>;
-export type MockMethod = 'testKey' | 'check' | 'rewrite' | 'rewrite.abort';
+export type MockMethod = 'testKey' | 'check' | 'check.abort' | 'rewrite' | 'rewrite.abort';
 export interface MockCall {
   method: MockMethod;
   at: number;
@@ -116,7 +116,8 @@ export function storageScenario(
       return parseScenario((await area.get(MOCK_SCENARIO_KEY))[MOCK_SCENARIO_KEY]);
     },
     async record(method, meta) {
-      const key = method === 'check' ? MOCK_CHECKS_KEY : MOCK_CALLS_KEY;
+      // Checks have their own log: live checking runs beside the other calls.
+      const key = method.startsWith('check') ? MOCK_CHECKS_KEY : MOCK_CALLS_KEY;
       const stored = (await area.get(key))[key];
       const calls = Array.isArray(stored) ? (stored as MockCall[]) : [];
       calls.push({ method, at: now(), ...meta });
@@ -167,7 +168,13 @@ export class MockEngine implements Engine {
     await this.#source.record('check', { paragraphs: paragraphs.length });
     const scenario = await this.#source.load();
     const plan = scenario.check;
-    await sleep(plan?.delayMs ?? scenario.delayMs, signal);
+    try {
+      await sleep(plan?.delayMs ?? scenario.delayMs, signal);
+    } catch (error) {
+      // TIM-09, FLD-13: the check was cancelled while it was out.
+      await this.#source.record('check.abort');
+      throw error;
+    }
     if (plan?.error) throw new NibError(plan.error);
     const usage = { inTokens: plan?.inTokens ?? 0, outTokens: plan?.outTokens ?? 0, model };
     const outcome = plan?.outcome ?? 'ok';

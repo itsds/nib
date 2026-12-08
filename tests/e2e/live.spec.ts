@@ -95,7 +95,9 @@ async function liveField(
 async function mockChecks(serviceWorker: Worker): Promise<number> {
   return serviceWorker.evaluate(async () => {
     const stored = (await chrome.storage.local.get('nib.mock.checks'))['nib.mock.checks'];
-    return Array.isArray(stored) ? stored.length : 0;
+    return Array.isArray(stored)
+      ? stored.filter((c: { method: string }) => c.method === 'check').length
+      : 0;
   });
 }
 

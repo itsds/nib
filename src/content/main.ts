@@ -1,7 +1,7 @@
 import { h, render } from 'preact';
 import { browser } from 'wxt/browser';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
-import { HOVER_OPEN_MS } from '../shared/constants';
+import { CLEAR_SWEEP_MS, HOVER_OPEN_MS } from '../shared/constants';
 import { log } from '../shared/log';
 import { type LiveIssue, type ResponseOf, pushSchema, sendRequest } from '../shared/messages';
 import { connectRewrite } from '../shared/rewrite-client';
@@ -450,6 +450,70 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     },
     host: () => layer?.host ?? null,
     signal,
+  });
+
+  // ---------------------------------------------------------------------------
+  // Sent or cleared fields, route changes (task 3.11)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * TIM-09, SITE-CL-04: a chat app sends on Enter or a click, then clears the
+   * box, often from script once its server answers, which fires no event.
+   * After such a moment Nib reads the live fields' text again a few times
+   * (text only, no layout); a field found empty drops its underlines and
+   * cancels its checks (live/field.ts).
+   */
+  let sweepTimers: ReturnType<typeof setTimeout>[] = [];
+  function sweepSoon(): void {
+    if (destroyed || lives.size === 0) return;
+    for (const timer of sweepTimers) clearTimeout(timer);
+    sweepTimers = CLEAR_SWEEP_MS.map((ms) => setTimeout(sweepLive, ms));
+  }
+  function sweepLive(): void {
+    if (destroyed) return;
+    for (const live of lives.values()) live.sync();
+  }
+  const watchSends = { capture: true, passive: true, signal };
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) sweepSoon();
+    },
+    watchSends,
+  );
+  document.addEventListener('click', sweepSoon, watchSends);
+  document.addEventListener('submit', sweepSoon, watchSends);
+
+  /**
+   * TIM-12: the app changed its view without loading a page. Fields of the
+   * old view that left the page are already gone with their adapters
+   * (FLD-13); fields it only hid lose their live state now, and start
+   * afresh when you use them again.
+   */
+  let routeFrame = 0;
+  function onRoute(): void {
+    if (destroyed) return;
+    cards.close();
+    sweepSoon();
+    if (routeFrame) return;
+    routeFrame = requestAnimationFrame(() => {
+      routeFrame = 0;
+      for (const [adapter, live] of [...lives]) {
+        if (adapter.el.isConnected && adapter.el.getClientRects().length > 0) continue;
+        live.destroy();
+        lives.delete(adapter);
+        overlay?.remove(live);
+      }
+      scheduleBadge();
+    });
+  }
+  const navigation = (window as { navigation?: EventTarget }).navigation;
+  navigation?.addEventListener('navigatesuccess', onRoute, { signal });
+  window.addEventListener('popstate', onRoute, { signal });
+  window.addEventListener('hashchange', onRoute, { signal });
+  signal.addEventListener('abort', () => {
+    for (const timer of sweepTimers) clearTimeout(timer);
+    cancelAnimationFrame(routeFrame);
   });
 
   // ---------------------------------------------------------------------------

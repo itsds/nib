@@ -98,7 +98,11 @@ export interface LiveField {
   accept(id: string, choice?: number): Promise<ReplaceResult>;
   /** Apply `hidden` to the issues shown now (USR-03: at once, in every field). */
   refilter(): void;
-  /** Forget every issue and stop checking until the next edit (TIM-09). */
+  /**
+   * Forget every issue and stop checking until the next edit: live checks
+   * turned off (TIM-09). A field that becomes empty, sent or cleared by the
+   * site, does this by itself (task 3.11).
+   */
   clear(): void;
   destroy(): void;
   readonly destroyed: boolean;
@@ -106,6 +110,11 @@ export interface LiveField {
 
 /** Texts kept while a check is out (see `trail`). */
 const MAX_TRAIL = 32;
+
+/** Nothing but white space: a sent or cleared field (TIM-09). */
+function blank(snapshot: Pick<TextSnapshot, 'text'>): boolean {
+  return snapshot.text.trim() === '';
+}
 
 function defaultFrame(fn: () => void): () => void {
   const id = requestAnimationFrame(fn);
@@ -281,7 +290,8 @@ export function createLiveField(options: LiveFieldOptions): LiveField {
   }
 
   async function check(ticket: number, signal: AbortSignal, asked: TextSnapshot): Promise<void> {
-    if (!adapter.liveCheck().on) {
+    // An empty field has nothing to say: idle, not "all good" (TIM-09).
+    if (!adapter.liveCheck().on || blank(asked)) {
       placed = [];
       setStatus({ state: 'idle' });
       return;
@@ -340,6 +350,27 @@ export function createLiveField(options: LiveFieldOptions): LiveField {
     setStatus({ state: 'done' });
   }
 
+  /**
+   * TIM-09, SITE-CL-04: the message was sent, or the site cleared the field.
+   * Its underlines go and every check for it stops: the one waiting, the
+   * one out and the one queued in the background.
+   */
+  function wipe(): void {
+    const busy = scheduler.state();
+    scheduler.cancel();
+    if (busy.running || busy.queued) void cancelChecks(fieldKey, options.send);
+    const changed = placed.length > 0 || status.state !== 'idle';
+    placed = [];
+    status = { state: 'idle' };
+    if (changed) notify();
+  }
+
+  /** Read the text now; an emptied field is wiped. */
+  function syncAndNotice(): void {
+    const snapshot = syncText();
+    if (blank(snapshot)) wipe();
+  }
+
   function onChange(change: Change): void {
     if (destroyed) return;
     composing = change.composing;
@@ -349,7 +380,7 @@ export function createLiveField(options: LiveFieldOptions): LiveField {
     frameQueued = true;
     cancelFrame = frame(() => {
       frameQueued = false;
-      if (!dead()) syncText();
+      if (!dead()) syncAndNotice();
     });
   }
 
@@ -387,7 +418,7 @@ export function createLiveField(options: LiveFieldOptions): LiveField {
     status: () => status,
     composing: () => composing,
     sync() {
-      if (!dead() && !composing) syncText();
+      if (!dead() && !composing) syncAndNotice();
     },
     request: (delayMs) => scheduler.request(delayMs),
     flush: () => scheduler.flush(),
@@ -419,12 +450,7 @@ export function createLiveField(options: LiveFieldOptions): LiveField {
       notify();
     },
     clear() {
-      if (dead()) return;
-      const busy = scheduler.state();
-      scheduler.cancel();
-      placed = [];
-      setStatus({ state: 'idle' });
-      if (busy.running || busy.queued) void cancelChecks(fieldKey, options.send);
+      if (!dead()) wipe();
     },
     destroy,
     get destroyed() {

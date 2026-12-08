@@ -265,6 +265,21 @@ describe('storageScenario', () => {
     expect(JSON.stringify(mem.data.get(MOCK_CHECKS_KEY))).not.toContain('Their');
   });
 
+  it('TIM-09: records a cancelled check in the check log', async () => {
+    const mem = memoryStorage({ [MOCK_SCENARIO_KEY]: { check: { delayMs: 1_000 } } });
+    const engine = new MockEngine(storageScenario(mem.area, () => 5));
+    const controller = new AbortController();
+    const running = engine.check({ ...checkRequest, signal: controller.signal });
+    await vi.waitFor(() => expect(mem.data.get(MOCK_CHECKS_KEY)).toHaveLength(1));
+    controller.abort();
+    await expect(running).rejects.toEqual(new NibError('ABORTED'));
+    expect((mem.data.get(MOCK_CHECKS_KEY) as { method: string }[]).map((c) => c.method)).toEqual([
+      'check',
+      'check.abort',
+    ]);
+    expect(mem.data.get(MOCK_CALLS_KEY)).toBeUndefined();
+  });
+
   it('uses chrome.storage.local by default', async () => {
     const source = storageScenario();
     await source.record('check');

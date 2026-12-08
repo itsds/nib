@@ -44,7 +44,7 @@ cd ~/Apps/nib && npm ci && npm run build
 |---|---|---|
 | Writing an email in Gmail | After you pause, mistakes are underlined: red = spelling and grammar, blue = clarity, violet = tone | Hover → **Accept**. Before sending, press `Ctrl+Shift+Space` → **Polish** → review → **Replace** |
 | Replying in Gmail | The quoted email and your signature are never checked or rewritten | Same as above |
-| Writing a prompt on claude.ai or ChatGPT | Casual mode: only clear mistakes. Code, markdown and tags are left alone. Enter still sends | Fix what's underlined; send as usual |
+| Writing a prompt on claude.ai or ChatGPT | Casual mode: only clear mistakes. Code, markdown and tags are left alone. Enter still sends, and the underlines go with the message | Fix what's underlined; send as usual |
 | Posting on LinkedIn | Formal mode: also clarity and tone suggestions | `Ctrl+Shift+Space` → **Professional** or **Concise** |
 | Chatting on Slack or WhatsApp | Casual mode, so no nagging about informal style | Accept what you like |
 | On any other website | No live checking (privacy) | Select text or click into the box → `Ctrl+Shift+Space`. Or popup → **Enable on this site** |

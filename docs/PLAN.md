@@ -290,6 +290,7 @@ Migrations: `migrate(old) -> Settings` runs on every startup. Defaults are deep-
 | `HOVER_OPEN_MS` / `HOVER_CLOSE_MS` | 250 / 300 | |
 | `DISMISS_TTL_DAYS` | 30 | |
 | `MAX_DISMISSED` | 5,000 | The oldest dismissals go first |
+| `CLEAR_SWEEP_MS` | 0, 250, 1,000, 3,000 | After Enter, a click or a route change, live fields are read again: a site may clear a box from script with no event (TIM-09) |
 | Budget defaults | $1 per day, $10 per month, warning at 80% | |
 
 ### 3.9 Manifest permissions
@@ -463,7 +464,7 @@ Tasks
 - [x] 3.8 Card: suggestion(s), reason, Accept / Dismiss / Add to dictionary / Turn off this type. A hover card never takes focus; the `next-issue` command opens a focused card (Enter applies, Esc returns the caret).
 - [x] 3.9 Badge: issue count and states (checking, all good, paused, offline, budget, error). The Badge panel lists issues, offers **Fix all** (correctness with high confidence only, applied from the end backwards) and the rewrite tools.
 - [x] 3.10 Dismiss memory (key = paragraph context hash + original + replacement, 30 days).
-- [ ] 3.11 Sent or cleared fields: wipe the overlay and cancel requests.
+- [x] 3.11 Sent or cleared fields: wipe the overlay and cancel requests.
 - [ ] 3.12 Eval: build `tests/eval/dataset.jsonl` (about 150 items) and `run-eval.ts`; tune the check prompt until the gates pass.
 
 Edge cases: all `TIM-*`, all `OVL-*`, `LLM-01`–`11`, `USR-01`–`03`, `USR-05`, `USR-09`, `USR-10`, `SITE-*`.
