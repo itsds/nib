@@ -79,18 +79,44 @@ describe('request validation', () => {
     ).toBe(false);
   });
 
-  it('defines the push and rewrite port messages from PLAN 3.5', () => {
+  it('a check answers in its reply, with issues per unit; there is no check push (Phase 3)', () => {
+    const issue = {
+      start: 0,
+      end: 5,
+      original: 'Their',
+      replacements: ["They're"],
+      category: 'grammar',
+      explanation: 'Use "they are" here.',
+      confidence: 'high',
+      contextBefore: '',
+      contextAfter: ' going home.',
+      key: 'iabc',
+    };
+    const reply = responseSchemas['check.request'];
+    expect(reply.safeParse({ results: [{ id: 'p1', issues: [issue] }] }).success).toBe(true);
+    expect(reply.safeParse({ results: [], paused: true }).success).toBe(true);
+    // A drawable issue always has a fix and a key.
     expect(
-      pushSchema.safeParse({
-        type: 'check.result',
-        reqId: 'r',
-        issues: [],
-        usage: { inTokens: 1, outTokens: 2, model: 'claude-haiku-5-5' },
-      }).success,
-    ).toBe(true);
-    expect(pushSchema.safeParse({ type: 'check.error', reqId: 'r', code: 'OFFLINE' }).success).toBe(
-      true,
+      reply.safeParse({ results: [{ id: 'p1', issues: [{ ...issue, replacements: [] }] }] })
+        .success,
+    ).toBe(false);
+    expect(reply.safeParse({ accepted: true }).success).toBe(false);
+    expect(pushSchema.safeParse({ type: 'check.result', reqId: 'r', issues: [] }).success).toBe(
+      false,
     );
+    expect(pushSchema.safeParse({ type: 'check.error', reqId: 'r', code: 'OFFLINE' }).success).toBe(
+      false,
+    );
+  });
+
+  it('TIM-09, FLD-13: check.cancel names a field and may come from a content script', () => {
+    expect(requestSchema.safeParse({ type: 'check.cancel', fieldKey: 'f1' }).success).toBe(true);
+    expect(requestSchema.safeParse({ type: 'check.cancel', fieldKey: '' }).success).toBe(false);
+    expect(REQUEST_ACCESS['check.cancel']).toBe('any');
+    expect(responseSchemas['check.cancel'].safeParse({ cancelled: 2 }).success).toBe(true);
+  });
+
+  it('defines the push and rewrite port messages from PLAN 3.5', () => {
     expect(
       rewriteClientMessageSchema.safeParse({
         type: 'start',

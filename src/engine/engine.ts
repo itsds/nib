@@ -26,15 +26,33 @@ export interface CheckRequest {
   effort: Settings['effort']['check'];
   dialect: Dialect;
   formality: Formality;
-  paragraphs: { id: string; text: string }[];
+  /** Units of text to check (PLAN 3.3, step 4). A split part of a long paragraph carries the text before it. */
+  paragraphs: { id: string; text: string; contextBefore?: string | undefined }[];
   styleProfile: string;
-  dictionary: string[];
+  dictionary: readonly string[];
+  /**
+   * The eval compares thinking off with adaptive thinking (PLAN 3.7). Live
+   * checks leave it out: thinking stays at the model's default.
+   */
+  thinking?: 'off';
   signal?: AbortSignal;
 }
 
+/**
+ * How a check ended. Only `ok` has issues. `refusal` (LLM-08): the model
+ * declined; no retry. `truncated`: the answer hit max_tokens; the caller may
+ * split the batch and retry once. `invalid` (LLM-07): the answer didn't
+ * parse or validate.
+ */
+export type CheckOutcome = 'ok' | 'refusal' | 'truncated' | 'invalid';
+
 export interface CheckResult {
+  /** Validated issues, each with the `paragraph_id` of a paragraph that was sent. */
   issues: Issue[];
   usage: Usage;
+  /** Every billed attempt, each with its own model (a refusal fallback runs a second model). */
+  billed: Usage[];
+  outcome: CheckOutcome;
 }
 
 export interface RewriteRequest {
@@ -69,7 +87,7 @@ export interface Engine {
   readonly kind: 'claude' | 'mock';
   /** A tiny request that proves the key, the account's billing state and the model IDs. */
   testKey(request: TestKeyRequest): Promise<TestKeyResult>;
-  /** Live check (Phase 3). Throws a NibError on failure. */
+  /** Live check (Phase 3). Throws a NibError when no answer came back; see CheckOutcome otherwise. */
   check(request: CheckRequest): Promise<CheckResult>;
   /** Streaming rewrite (Phase 1). Throws a NibError on failure. */
   rewrite(request: RewriteRequest): AsyncIterable<RewriteEvent>;

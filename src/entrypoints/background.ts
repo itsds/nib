@@ -4,8 +4,11 @@ import { showKeyState } from '../background/badge';
 import { MENU_ID, createCommands, createMenus } from '../background/commands';
 import { createEngine } from '../background/engine-factory';
 import { createBudget } from '../background/budget';
+import { createCheckCache } from '../background/cache';
+import { createCheckHandlers, ownerOf } from '../background/check';
 import { createHandlers, currentKeyState } from '../background/handlers';
 import { createKeyStatusStore } from '../background/key-status';
+import { createCheckQueue } from '../background/queue';
 import { createRewritePortHandler } from '../background/rewrite-port';
 import { createRouter } from '../background/router';
 import { createSecretStore } from '../background/secrets';
@@ -13,6 +16,7 @@ import { type ScriptingApi, createSiteRegistry } from '../background/sites';
 import { createTestHook } from '../background/test-hook';
 import { log } from '../shared/log';
 import { createSettingsStore } from '../shared/settings';
+import { sessionArea } from '../shared/storage';
 import { onDebugOverlayChange, readDebugOverlay } from '../debug/flag';
 import { withAddresses } from '../shared/tab-address';
 
@@ -69,24 +73,39 @@ export default defineBackground(() => {
 
   const engine = createEngine();
   const budget = createBudget({ settings });
+  // Live checks (Phase 3): one queue for every tab, and the answers cache in storage.session.
+  const checkQueue = createCheckQueue();
   const router = createRouter({
     runtimeId: browser.runtime.id,
     extensionOrigin: browser.runtime.getURL('/'),
     log,
-    handlers: createHandlers({
-      secrets,
-      keyStatus,
-      settings,
-      engine,
-      log,
-      isOnline: () => navigator.onLine,
-      onKeyStateChange,
-      sites,
-      budget,
-      openOptions: () => browser.runtime.openOptionsPage(),
-      // Developer builds only (task 2.12): production builds drop the overlay.
-      ...(import.meta.env.MODE !== 'production' ? { debugOverlay: readDebugOverlay } : {}),
-    }),
+    handlers: {
+      ...createHandlers({
+        secrets,
+        keyStatus,
+        settings,
+        engine,
+        log,
+        isOnline: () => navigator.onLine,
+        onKeyStateChange,
+        sites,
+        budget,
+        openOptions: () => browser.runtime.openOptionsPage(),
+        // Developer builds only (task 2.12): production builds drop the overlay.
+        ...(import.meta.env.MODE !== 'production' ? { debugOverlay: readDebugOverlay } : {}),
+      }),
+      ...createCheckHandlers({
+        settings,
+        secrets,
+        keyStatus,
+        engine,
+        cache: createCheckCache({ area: sessionArea() }),
+        queue: checkQueue,
+        budget,
+        log,
+        isOnline: () => navigator.onLine,
+      }),
+    },
   });
 
   async function startup(): Promise<void> {
@@ -132,6 +151,11 @@ export default defineBackground(() => {
 
   browser.runtime.onStartup.addListener(() => {
     void startup();
+  });
+
+  // A closed tab's checks stop: waiting ones never start, running ones are aborted.
+  browser.tabs.onRemoved.addListener((tabId) => {
+    checkQueue.cancelOwner(ownerOf({ tab: { id: tabId } }));
   });
 
   // EXT-04: a site permission removed in chrome://extensions disables that site.

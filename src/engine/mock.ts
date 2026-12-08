@@ -22,7 +22,19 @@ import type {
 
 export const MOCK_SCENARIO_KEY = 'nib.mock.scenario';
 export const MOCK_CALLS_KEY = 'nib.mock.calls';
+/**
+ * Live checks are recorded apart from the other calls: they run on their own
+ * whenever you pause typing, so tests that count rewrites and key tests
+ * aren't disturbed by them.
+ */
+export const MOCK_CHECKS_KEY = 'nib.mock.checks';
 const MAX_RECORDED_CALLS = 200;
+
+/**
+ * A scripted issue. Without `paragraph_id` it applies to every paragraph
+ * whose text contains `original` (tests don't know Nib's paragraph IDs).
+ */
+export const mockIssueSchema = issueSchema.extend({ paragraph_id: z.string().optional() });
 
 const failureSchema = z.object({
   ok: z.literal(false),
@@ -34,7 +46,16 @@ export const mockScenarioSchema = z.object({
   delayMs: z.number().int().min(0).max(60_000).default(0),
   testKey: z.union([z.object({ ok: z.literal(true) }), failureSchema]).optional(),
   check: z
-    .object({ issues: z.array(issueSchema).default([]), error: errorCodeSchema.optional() })
+    .object({
+      issues: z.array(mockIssueSchema).default([]),
+      error: errorCodeSchema.optional(),
+      /** Overrides `delayMs` for checks: a late answer (TIM-01). */
+      delayMs: z.number().int().min(0).max(60_000).optional(),
+      outcome: z.enum(['ok', 'refusal', 'truncated', 'invalid']).default('ok'),
+      /** Tokens to report per check, so tests can drive the budget (NET-07). */
+      inTokens: z.number().int().min(0).default(0),
+      outTokens: z.number().int().min(0).default(0),
+    })
     .optional(),
   rewrite: z
     .object({
@@ -54,11 +75,13 @@ export type MockMethod = 'testKey' | 'check' | 'rewrite' | 'rewrite.abort';
 export interface MockCall {
   method: MockMethod;
   at: number;
+  /** Checks only: how many units were sent. Never their text. */
+  paragraphs?: number;
 }
 
 export interface ScenarioSource {
   load(): Promise<MockScenario>;
-  record(method: MockMethod): Promise<void>;
+  record(method: MockMethod, meta?: { paragraphs: number }): Promise<void>;
 }
 
 function parseScenario(value: unknown): MockScenario {
@@ -76,8 +99,8 @@ export function staticScenario(
   return {
     calls,
     load: () => Promise.resolve(scenario),
-    record: (method) => {
-      calls.push({ method, at: now() });
+    record: (method, meta) => {
+      calls.push({ method, at: now(), ...meta });
       return Promise.resolve();
     },
   };
@@ -92,11 +115,12 @@ export function storageScenario(
     async load() {
       return parseScenario((await area.get(MOCK_SCENARIO_KEY))[MOCK_SCENARIO_KEY]);
     },
-    async record(method) {
-      const stored = (await area.get(MOCK_CALLS_KEY))[MOCK_CALLS_KEY];
+    async record(method, meta) {
+      const key = method === 'check' ? MOCK_CHECKS_KEY : MOCK_CALLS_KEY;
+      const stored = (await area.get(key))[key];
       const calls = Array.isArray(stored) ? (stored as MockCall[]) : [];
-      calls.push({ method, at: now() });
-      await area.set({ [MOCK_CALLS_KEY]: calls.slice(-MAX_RECORDED_CALLS) });
+      calls.push({ method, at: now(), ...meta });
+      await area.set({ [key]: calls.slice(-MAX_RECORDED_CALLS) });
     },
   };
 }
@@ -139,12 +163,25 @@ export class MockEngine implements Engine {
       : { ok: false, code: 'BAD_KEY', field: null };
   }
 
-  async check({ model, signal }: CheckRequest): Promise<CheckResult> {
-    await this.#source.record('check');
+  async check({ model, paragraphs, signal }: CheckRequest): Promise<CheckResult> {
+    await this.#source.record('check', { paragraphs: paragraphs.length });
     const scenario = await this.#source.load();
-    await sleep(scenario.delayMs, signal);
-    if (scenario.check?.error) throw new NibError(scenario.check.error);
-    return { issues: scenario.check?.issues ?? [], usage: { inTokens: 0, outTokens: 0, model } };
+    const plan = scenario.check;
+    await sleep(plan?.delayMs ?? scenario.delayMs, signal);
+    if (plan?.error) throw new NibError(plan.error);
+    const usage = { inTokens: plan?.inTokens ?? 0, outTokens: plan?.outTokens ?? 0, model };
+    const outcome = plan?.outcome ?? 'ok';
+    if (outcome !== 'ok') return { issues: [], usage, billed: [usage], outcome };
+    const issues = paragraphs.flatMap((paragraph) =>
+      (plan?.issues ?? [])
+        .filter((issue) =>
+          issue.paragraph_id === undefined
+            ? paragraph.text.includes(issue.original)
+            : issue.paragraph_id === paragraph.id,
+        )
+        .map((issue) => ({ ...issue, paragraph_id: paragraph.id })),
+    );
+    return { issues, usage, billed: [usage], outcome };
   }
 
   async *rewrite({ model, signal }: RewriteRequest): AsyncIterable<RewriteEvent> {

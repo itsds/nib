@@ -17,6 +17,7 @@ export interface Sender {
   /** The frame's origin, as Chrome reports it: also set for about:blank and srcdoc frames. */
   origin?: string | undefined;
   tab?: unknown;
+  frameId?: number | undefined;
 }
 
 export interface HandlerContext {

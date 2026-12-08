@@ -100,6 +100,8 @@ export const requestSchema = z.discriminatedUnion('type', [
     formality: z.enum(FORMALITIES),
     paragraphs: z.array(paragraphSchema).min(1).max(MAX_BATCH.paragraphs),
   }),
+  /** Stop checks of a field, waiting or running: it was sent, cleared or removed (TIM-09, FLD-13). */
+  z.object({ type: z.literal('check.cancel'), fieldKey: z.string().min(1).max(200) }),
   z.object({ type: z.literal('budget.status') }),
   /** What a content script needs to know. Content scripts can't read chrome.storage (PLAN 3.10, rule 1). */
   z.object({ type: z.literal('content.config') }),
@@ -126,6 +128,7 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'key.clear': 'extension-page',
   'key.test': 'extension-page',
   'check.request': 'any',
+  'check.cancel': 'any',
   'budget.status': 'any',
   'content.config': 'any',
   'options.open': 'any',
@@ -170,7 +173,10 @@ export const responseSchemas = {
   'key.set': z.object({ saved: z.literal(true) }),
   'key.clear': z.object({ cleared: z.literal(true) }),
   'key.test': keyTestResultSchema,
-  'check.request': z.object({ accepted: z.literal(true) }),
+  // The answer comes back in the reply: a content script can't be pushed to
+  // after it is gone, and the reply can't reach the wrong frame (TIM-15).
+  'check.request': checkResultSchema,
+  'check.cancel': z.object({ cancelled: z.number().int().nonnegative() }),
   'budget.status': z.object({
     spentTodayUsd: z.number().nonnegative(),
     capUsd: z.number().nonnegative(),
@@ -212,13 +218,6 @@ export type Envelope = { ok: true; data: unknown } | { ok: false; code: ErrorCod
 // ---------------------------------------------------------------------------
 
 export const pushSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('check.result'),
-    reqId: reqIdSchema,
-    issues: z.array(issueSchema),
-    usage: usageSchema,
-  }),
-  z.object({ type: z.literal('check.error'), reqId: reqIdSchema, code: errorCodeSchema }),
   /** Is a Nib content script running in this tab? Answered with `{ pong: true }`. */
   z.object({ type: z.literal('nib.ping') }),
   /**

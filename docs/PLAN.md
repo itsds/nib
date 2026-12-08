@@ -175,9 +175,8 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 
 | Direction | Message | Payload (summary) |
 |---|---|---|
-| content → bg | `check.request` | `reqId`, `fieldKey`, `site`, `formality`, `paragraphs[{id, text, contextBefore?}]` |
-| bg → content | `check.result` | `reqId`, `issues[]`, `usage{inTokens, outTokens, model}` |
-| bg → content | `check.error` | `reqId`, `code` (see error codes) |
+| content → bg | `check.request` | `reqId`, `fieldKey`, `site`, `formality`, `paragraphs[{id, text, contextBefore?}]` → reply `{results[{id, issues[]}], paused?}`, or the envelope's error `code` |
+| content → bg | `check.cancel` | `fieldKey` → `{cancelled}`: stops that field's waiting and running checks (TIM-09, FLD-13) |
 | Port `rewrite` → bg | `start` · `cancel` | `mode`, `text`, `instruction?`, `site` |
 | bg → Port `rewrite` | `thinking` · `delta` · `done` · `error` | `text` · `fullText`, `usage`, `stopReason` · `code`, `message` |
 | content → bg | `budget.status` | → `{spentTodayUsd, capUsd, state}` |
@@ -186,6 +185,8 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 | options → bg | `key.status` | → `{state: missing · unknown · valid · invalid}`. Never the key |
 | options → bg | `key.set` · `key.clear` | `apiKey` · nothing |
 | options → bg | `key.test` | `apiKey?` (the saved key if omitted) → `{ok, saved, latencyMs}` or `{ok, code, field, saved}` |
+
+Phase 3 changed the check messages: the result comes back in the reply to `check.request` instead of a `check.result` or `check.error` push. A reply reaches only the frame that asked and is dropped when that frame is gone (TIM-15), and a closed channel shows that the service worker restarted (TIM-13). Issues in the reply are already anchored, filtered and keyed (`liveIssueSchema`); usage stays in the background, which records it for the budget.
 
 Every reply is an envelope: `{ok: true, data}` or `{ok: false, code}`. Messages that change the key, sites or pause are accepted only from Nib's own extension pages (`sender.url` under `chrome-extension://<id>/`), never from content scripts.
 
@@ -450,7 +451,7 @@ Your hands-on check: turn on debug mode and open each Tier 1 site. Confirm that 
 Tasks
 - [x] 3.1 Scheduler: debounce; pause during IME composition, hidden tabs, offline, pause and budget stop; flush on blur; per-paragraph versions; cancellation.
 - [x] 3.2 Paragraph diff and two-level cache (content map plus background LRU in `storage.session`).
-- [ ] 3.3 `ClaudeEngine.check()`: structured output, batching, visible paragraphs first, concurrency and rate limits, stop-reason handling.
+- [x] 3.3 `ClaudeEngine.check()`: structured output, batching, visible paragraphs first, concurrency and rate limits, stop-reason handling.
 - [ ] 3.4 Issue pipeline: zod → anchor → mask filter → dictionary and dismissed filter → confidence → overlap resolution → caps.
 - [ ] 3.5 Local invalidation on edit; re-anchoring on response; discard by version.
 - [ ] 3.6 Overlay: one layer per document in a Shadow DOM; reads batched in `requestAnimationFrame`; clipping to the field and its scroll ancestors; occlusion check with `elementFromPoint`; re-layout triggers (scroll capture, resize, ResizeObserver, MutationObserver, `document.fonts`, `transitionend`/`animationend`, zoom); only visible underlines drawn.

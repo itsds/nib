@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import {
+  CHECK_TIMEOUT_MS,
   REWRITE_IDLE_TIMEOUT_MS,
   REWRITE_TIMEOUT_MS,
   TEST_KEY_TIMEOUT_MS,
@@ -16,7 +17,9 @@ import type {
   TestKeyResult,
 } from './engine';
 import { toErrorCode } from './errors';
+import { CHECK_MAX_TOKENS, buildCheckPrompt } from './prompts/check';
 import { buildRewritePrompt, rewriteMaxTokens } from './prompts/rewrite';
+import { CHECK_OUTPUT_FORMAT, parseCheckOutput } from './schemas';
 
 /**
  * Models that take server-side refusal fallbacks with `fallbacks: "default"`
@@ -144,8 +147,74 @@ export class ClaudeEngine implements Engine {
     }
   }
 
-  check(_request: CheckRequest): Promise<CheckResult> {
-    return Promise.reject(new Error('ClaudeEngine.check() is built in Phase 3.'));
+  /**
+   * A live check (PLAN 3.7): one non-streaming request with a structured
+   * output (D-07), effort from settings (`low` by default), 2,048 max tokens,
+   * a 15 s timeout and one SDK retry. Paragraph IDs are sent as short `p1`,
+   * `p2`… and mapped back, so the model never copies Nib's long IDs.
+   *
+   * The stop reason is read before the content: a refusal gives no issues and
+   * no retry (LLM-08); max_tokens gives `truncated` for the caller to split
+   * the batch. Invalid JSON gives `invalid`, never a throw (LLM-07). Throws a
+   * NibError only when no answer came back (OFFLINE, ABORTED, TIMEOUT,
+   * RATE_LIMITED…).
+   */
+  async check(request: CheckRequest): Promise<CheckResult> {
+    if (!this.#isOnline()) throw new NibError('OFFLINE');
+    const shortIds = request.paragraphs.map((_, i) => `p${i + 1}`);
+    const prompt = buildCheckPrompt({
+      dialect: request.dialect,
+      formality: request.formality,
+      paragraphs: request.paragraphs.map((p, i) => ({
+        id: shortIds[i] as string,
+        text: p.text,
+        contextBefore: p.contextBefore,
+      })),
+      styleProfile: request.styleProfile,
+      dictionary: request.dictionary,
+    });
+    const client = this.#client(request.apiKey, CHECK_TIMEOUT_MS, 1);
+    const fallbacks = FALLBACK_MODELS.has(request.model)
+      ? { betas: [FALLBACK_BETA], fallbacks: 'default' as const }
+      : {};
+    let message: Anthropic.Beta.BetaMessage;
+    try {
+      message = await client.beta.messages.create(
+        {
+          model: request.model,
+          max_tokens: CHECK_MAX_TOKENS,
+          system: prompt.system,
+          messages: [{ role: 'user', content: prompt.user }],
+          output_config: { effort: request.effort, format: CHECK_OUTPUT_FORMAT },
+          ...(request.thinking === 'off' ? { thinking: { type: 'disabled' as const } } : {}),
+          ...fallbacks,
+        },
+        request.signal ? { signal: request.signal } : undefined,
+      );
+    } catch (error) {
+      throw new NibError(toErrorCode(error, this.#isOnline()));
+    }
+    const usage: Usage = {
+      inTokens: inputTokens(message.usage),
+      outTokens: message.usage.output_tokens,
+      model: message.model,
+    };
+    const billed = billedAttempts(message);
+    // stop_reason before content (CLAUDE.md).
+    if (message.stop_reason === 'refusal') return { issues: [], usage, billed, outcome: 'refusal' };
+    if (message.stop_reason === 'max_tokens') {
+      return { issues: [], usage, billed, outcome: 'truncated' };
+    }
+    const text = message.content.map((block) => (block.type === 'text' ? block.text : '')).join('');
+    const parsed = parseCheckOutput(text);
+    if (parsed === null) return { issues: [], usage, billed, outcome: 'invalid' };
+    const idOf = new Map(shortIds.map((short, i) => [short, request.paragraphs[i]?.id as string]));
+    const issues = parsed.flatMap((issue) => {
+      const id = idOf.get(issue.paragraph_id);
+      // An issue for a paragraph that wasn't sent is dropped.
+      return id === undefined ? [] : [{ ...issue, paragraph_id: id }];
+    });
+    return { issues, usage, billed, outcome: 'ok' };
   }
 
   /**

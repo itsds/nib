@@ -92,10 +92,4 @@ describe('ClaudeEngine.testKey', () => {
     });
     expect(result).toEqual({ ok: false, code: 'ABORTED', field: null });
   });
-
-  it('check is not built yet (Phase 3)', async () => {
-    const engine = new ClaudeEngine();
-    expect(engine.kind).toBe('claude');
-    await expect(engine.check({} as never)).rejects.toThrow('Phase 3');
-  });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CheckRequest, RewriteEvent, RewriteRequest } from '../../../src/engine/engine';
 import {
   MOCK_CALLS_KEY,
+  MOCK_CHECKS_KEY,
   MOCK_SCENARIO_KEY,
   MockEngine,
   staticScenario,
@@ -111,11 +112,56 @@ describe('MockEngine.testKey', () => {
 describe('MockEngine.check', () => {
   it('returns scripted issues', async () => {
     const engine = new MockEngine(staticScenario({ check: { issues: [issue] } }));
+    const usage = { inTokens: 0, outTokens: 0, model: 'claude-haiku-5-5' };
     expect(await engine.check(checkRequest)).toEqual({
       issues: [issue],
-      usage: { inTokens: 0, outTokens: 0, model: 'claude-haiku-5-5' },
+      usage,
+      billed: [usage],
+      outcome: 'ok',
     });
     expect((await new MockEngine().check(checkRequest)).issues).toEqual([]);
+  });
+
+  it('an issue without a paragraph ID applies to every paragraph that contains it', async () => {
+    const anywhere = { ...issue, paragraph_id: undefined };
+    const engine = new MockEngine(staticScenario({ check: { issues: [anywhere] } }));
+    const result = await engine.check({
+      ...checkRequest,
+      paragraphs: [
+        { id: 'a', text: 'Their going home.' },
+        { id: 'b', text: 'Nothing to see here.' },
+        { id: 'c', text: 'And Their car.' },
+      ],
+    });
+    expect(result.issues.map((i) => i.paragraph_id)).toEqual(['a', 'c']);
+  });
+
+  it('follows a scripted outcome, delay and token count', async () => {
+    vi.useFakeTimers();
+    try {
+      const source = staticScenario({
+        delayMs: 5,
+        check: { issues: [issue], outcome: 'refusal', delayMs: 1_000, inTokens: 7, outTokens: 3 },
+      });
+      const pending = new MockEngine(source).check(checkRequest);
+      await vi.advanceTimersByTimeAsync(999);
+      let done = false;
+      void pending.then(() => (done = true));
+      await Promise.resolve();
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await pending).toEqual({
+        issues: [],
+        usage: { inTokens: 7, outTokens: 3, model: 'claude-haiku-5-5' },
+        billed: [{ inTokens: 7, outTokens: 3, model: 'claude-haiku-5-5' }],
+        outcome: 'refusal',
+      });
+      expect(source.calls.map(({ method, paragraphs }) => ({ method, paragraphs }))).toEqual([
+        { method: 'check', paragraphs: 1 },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('throws a scripted error', async () => {
@@ -205,9 +251,18 @@ describe('storageScenario', () => {
   it('keeps at most 200 calls and survives a damaged log', async () => {
     const mem = memoryStorage({ [MOCK_CALLS_KEY]: 'damaged' });
     const source = storageScenario(mem.area, () => 0);
-    for (let i = 0; i < 205; i++) await source.record('check');
+    for (let i = 0; i < 205; i++) await source.record('rewrite');
     expect(mem.data.get(MOCK_CALLS_KEY)).toHaveLength(200);
     expect(await source.load()).toMatchObject({ delayMs: 0 });
+  });
+
+  it('records live checks apart from other calls, with a count and no text', async () => {
+    const mem = memoryStorage();
+    const engine = new MockEngine(storageScenario(mem.area, () => 5));
+    await engine.check(checkRequest);
+    expect(mem.data.get(MOCK_CALLS_KEY)).toBeUndefined();
+    expect(mem.data.get(MOCK_CHECKS_KEY)).toEqual([{ method: 'check', at: 5, paragraphs: 1 }]);
+    expect(JSON.stringify(mem.data.get(MOCK_CHECKS_KEY))).not.toContain('Their');
   });
 
   it('uses chrome.storage.local by default', async () => {
