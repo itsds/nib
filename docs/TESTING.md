@@ -185,6 +185,103 @@ At the end of Phase 2, the check is what Nib reads: load the `npm run build:debu
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Gmail | | | | | | | | | n/a | | | | | |
 
+### 6.1 v1.0 results (Phase 5, task 5.1)
+
+To fill in by hand with the production build (`npm run build`, load `.output/chrome-mv3`) and a real key; a full pass costs a few cents. Write ✓ (passes), ✗ plus a bug number from the table at the end (fails), or n/a. A ✗ is filed with the bug template (section 7) and gets its severity (PLAN section 7). Copy the filled tables into the release PR.
+
+**Setup**
+
+| Item | Value |
+|---|---|
+| Date | |
+| Nib version (popup) | |
+| Chrome version (`chrome://version`) | |
+| Operating system | |
+| Tester | |
+
+**Tier 1: general checks (G1–G12 above)**
+
+G9 is for sites where Enter sends. On LinkedIn and GitHub, check it where it applies (LinkedIn messaging; nowhere on GitHub, where Ctrl+Enter submits a comment and Enter adds a line).
+
+| Site | G1 | G2 | G3 | G4 | G5 | G6 | G7 | G8 | G9 | G10 | G11 | G12 | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Gmail | | | | | | | | | n/a | | | | |
+| claude.ai | | | | | | | | | | | | | |
+| ChatGPT | | | | | | | | | | | | | |
+| LinkedIn | | | | | | | | | | | | | |
+| Slack (web) | | | | | | | | | | | | | |
+| WhatsApp Web | | | | | | | | | | | | | |
+| Outlook (web) | | | | | | | | | n/a | | | | |
+| GitHub | | | | | | | | | n/a | | | | |
+
+**Tier 1: site rows (`SITE-*` in `docs/EDGE-CASES.md`)**
+
+| ID | Check | Result | Notes |
+|---|---|---|---|
+| SITE-GM-01 | Gmail: new email, reply, inline reply and pop-out window all get underlines, cards and the rewrite panel | | |
+| SITE-GM-02 | Gmail: the quoted email and your signature get no underlines, and a whole-message rewrite leaves them out | | |
+| SITE-GM-03 | Gmail: Smart Compose's grey text gets no underline; Tab still accepts it | | |
+| SITE-GM-04 | Gmail: after an Accept or a Replace, "Saving…" / "Draft saved" appears | | |
+| SITE-GM-05 | Gmail: three dots → Plain text mode; checks and rewrites still work | | |
+| SITE-OL-01 | Outlook: compose and reply work; the reply history gets no underlines and isn't rewritten | | |
+| SITE-CL-01 | claude.ai: Enter sends and Shift+Enter adds a line, also while a hover card is showing | | |
+| SITE-CL-02 | claude.ai: markdown, code (inline and fenced) and XML tags such as `<doc>` get no underlines | | |
+| SITE-CL-03 | claude.ai: an attached file or pasted-content chip is never edited across | | |
+| SITE-CL-04 | claude.ai: after sending, the underlines and the Badge count clear | | |
+| SITE-CL-05 | claude.ai: editing an earlier message checks that box on its own | | |
+| SITE-GPT-01 | ChatGPT: SITE-CL-01 to 05 again on chatgpt.com | | |
+| SITE-LI-01 | LinkedIn: the post composer (modal) and comments work; an @mention stays whole after Accept and Replace | | |
+| SITE-SL-01 | Slack: message box, thread reply and editing a message work; a fix never opens the `:` emoji picker | | |
+| SITE-WA-01 | WhatsApp Web: Enter sends; emoji stay whole; a fix lands in the right place | | |
+| SITE-GH-01 | GitHub: comment, issue and PR boxes work; text inside code fences gets no underlines; the Preview tab shows the fixed text | | |
+
+**Once in your own Chrome (P1–P4 above, A1–A3 in section 6.2)**
+
+| # | Result | Notes |
+|---|---|---|
+| P1 | | |
+| P2 | | |
+| P3 | | |
+| P4 | | |
+| A1 | | |
+| A2 | | |
+| A3 | | |
+
+**Pages Nib can't work on**
+
+| ID | Check | Result | Notes |
+|---|---|---|---|
+| FLD-18 | Google Docs: the popup says the editor isn't supported and offers the Scratchpad; the Scratchpad rewrites and copies | | |
+| EXT-07 | `chrome://settings`, the Chrome Web Store and a PDF: the popup says "Not available on this page"; the Scratchpad still works | | |
+| FLD-08 | A code editor (for example github.dev or the CodeSandbox editor): no underlines and no Badge | | |
+
+**Tier 2 (best effort: G1, G2, G3, G7 and G9 where Enter sends)**
+
+| Site | G1 | G2 | G3 | G7 | G9 | Notes |
+|---|---|---|---|---|---|---|
+| X | | | | | | Draft.js: Accept and Replace go through paste (SITE-X-01) |
+| Reddit | | | | | n/a | |
+| Notion | | | | | n/a | |
+| Discord (web) | | | | | | |
+| Telegram (web) | | | | | | |
+| Teams (web) | | | | | | |
+| Gemini | | | | | | |
+| Jira / Confluence | | | | | n/a | |
+
+**Bugs found**
+
+| # | Severity | Site | Summary | Status |
+|---|---|---|---|---|
+| | | | | |
+
+### 6.2 Accessibility checks (once, in your own Chrome)
+
+| # | Check | Pass when |
+|---|---|---|
+| A1 | Keyboard only, on Gmail: Tab into a new email, type two mistakes and pause; `Alt+Shift+J`, then Tab, Enter and Esc in the card; `Ctrl+Shift+Space`, Tab through the panel, Esc | The card opens with focus on Accept; Tab moves between its buttons and stays in the card; Enter applies; Esc puts the caret back where it was. In the panel, Tab reaches every button; Esc cancels and focus is back in the email |
+| A2 | With a screen reader (ChromeVox, NVDA or VoiceOver), on claude.ai: type a mistake, pause, then `Alt+Shift+J` | The prompt box reads as it does with Nib off; the card reads the fix, the reason and each button; the Badge reads "Nib" with its state |
+| A3 | Popup and Options with the keyboard only | Every control can be reached and used; the focus ring is always visible; nothing traps focus |
+
 ## 7. Bug report template (paste into a session)
 
 ```text

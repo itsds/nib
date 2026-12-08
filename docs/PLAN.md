@@ -529,6 +529,7 @@ Your hands-on check: go through onboarding from scratch in a fresh Chrome profil
 
 Tasks
 - [ ] 5.1 The full manual checklist on every Tier 1 site (and Tier 2 as best effort). Record results in `docs/TESTING.md`.
+  - **Open: yours, with a real key.** The results tables are ready in `docs/TESTING.md` section 6.1: G1–G12 per Tier 1 site, every `SITE-*` row, P1–P4, the accessibility checks A1–A3 (section 6.2), the pages Nib can't work on, Tier 2 and a bugs table.
 - [ ] 5.2 Soak test: 4 hours of simulated typing on fixtures. Memory stays flat (under 5 MB growth), with no leaked observers.
 - [ ] 5.3 Stress test: 10 compose windows, a 20,000-character field, pasting 50 paragraphs.
 - [ ] 5.4 Accessibility pass: keyboard only; screen reader labels; focus never trapped or lost.
