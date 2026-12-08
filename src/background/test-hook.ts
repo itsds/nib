@@ -20,9 +20,11 @@ export interface NibTestHook {
   content(urlPrefix: string, op: string, ...args: unknown[]): Promise<FrameResult[]>;
 }
 
+/** One frame's answer: a value, or the error the hook threw there. */
 export interface FrameResult {
   frameId: number;
-  result: unknown;
+  result?: unknown;
+  error?: string;
 }
 
 /** The part of chrome.scripting the hook uses. */
@@ -65,13 +67,24 @@ export function createTestHook(
             globalThis as { nibTestContent?: Record<string, (...a: unknown[]) => unknown> }
           ).nibTestContent;
           const fn = hook?.[name];
-          return fn ? { value: await fn(...values) } : null;
+          if (!fn) return null;
+          try {
+            return { value: await fn(...values) };
+          } catch (error) {
+            return { error: String(error) };
+          }
         },
         args: [op, args],
       });
-      return results
-        .filter((r) => r.result !== null && r.result !== undefined)
-        .map((r) => ({ frameId: r.frameId, result: (r.result as { value: unknown }).value }));
+      return results.flatMap((r) => {
+        const answer = r.result as { value?: unknown; error?: string } | null | undefined;
+        if (!answer) return [];
+        return [
+          answer.error === undefined
+            ? { frameId: r.frameId, result: answer.value }
+            : { frameId: r.frameId, error: answer.error },
+        ];
+      });
     },
   };
 }

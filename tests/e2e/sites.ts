@@ -193,7 +193,9 @@ export async function polish(page: Page, serviceWorker: Worker): Promise<void> {
 
 export interface FrameResult<T> {
   frameId: number;
-  result: T;
+  result?: T;
+  /** The error the hook threw in that frame. */
+  error?: string;
 }
 
 /**
@@ -218,15 +220,27 @@ export async function contentHook<T>(
   return results as FrameResult<T>[];
 }
 
+/** `contentHook` in one frame (0 is the top frame). Throws what the hook threw there. */
+export async function frameHook<T>(
+  serviceWorker: Worker,
+  page: Page,
+  frameId: number,
+  op: string,
+  ...args: unknown[]
+): Promise<T> {
+  const results = await contentHook<T>(serviceWorker, page, op, ...args);
+  const answer = results.find((r) => r.frameId === frameId);
+  if (!answer) throw new Error(`no answer from frame ${frameId} for ${op}`);
+  if (answer.error !== undefined) throw new Error(answer.error);
+  return answer.result as T;
+}
+
 /** `contentHook` in the top frame only. */
-export async function topHook<T>(
+export function topHook<T>(
   serviceWorker: Worker,
   page: Page,
   op: string,
   ...args: unknown[]
 ): Promise<T> {
-  const results = await contentHook<T>(serviceWorker, page, op, ...args);
-  const top = results.find((r) => r.frameId === 0);
-  if (!top) throw new Error(`no answer from the top frame for ${op}`);
-  return top.result;
+  return frameHook<T>(serviceWorker, page, 0, op, ...args);
 }

@@ -97,8 +97,11 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     // The answer holds no text and no key: only switches and the key's state.
     'content.config': async (_request, { sender, fromExtensionPage }) => {
       const current = await settings.get();
+      // An about:blank or srcdoc frame (TinyMCE, CKEditor 4) has no address of
+      // its own: it belongs to the page that made it (FLD-10).
+      const origin = originOf(sender.url) ?? originOf(sender.origin);
       return {
-        siteEnabled: fromExtensionPage || isOriginEnabled(current, originOf(sender.url)),
+        siteEnabled: fromExtensionPage || isOriginEnabled(current, origin),
         showBadge: current.ui.showBadge,
         paused: isPaused(current, now()),
         theme: current.ui.theme,

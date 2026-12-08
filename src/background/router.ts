@@ -14,6 +14,8 @@ import {
 export interface Sender {
   id?: string | undefined;
   url?: string | undefined;
+  /** The frame's origin, as Chrome reports it: also set for about:blank and srcdoc frames. */
+  origin?: string | undefined;
   tab?: unknown;
 }
 

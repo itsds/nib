@@ -28,9 +28,12 @@ mention and a right-to-left line), which the tests import too:
 | `ckeditor5.html` | CKEditor 5's classic editor (GPL build) |
 | `tinymce-iframe.html` | TinyMCE, self-hosted (GPL), whose editor body is inside an iframe (FLD-10) |
 | `gmail-like.html` | A Gmail-style compose dock: `g_editable` bodies with a grey Smart-Compose-style suggestion, a signature and a quoted reply, and windows that open with an animation and close (TXT-12, TXT-13, FLD-07, FLD-13) |
+| `shadow-dom.html` | An open shadow root holding an editor and a textarea (FLD-09, FLD-22), a closed shadow root Nib must skip, and an editor inside another editor (FLD-15) |
+| `frames.html` | Editors in a `srcdoc` frame and a script-built `about:blank` frame (FLD-10), and a frame from `https://other.nib.test` (FLD-11) |
+| `frame-editor.html` | The page that frame loads: one editor |
 
 Two dependency notes, to keep `npm audit` clean: Draft.js pins an old `immutable`, so
 `package.json` overrides it to 3.8.4 (same 3.x API, with the security fixes), and
 Quill is pinned to 2.0.2 because the advisory GHSA-v3m3-f69x-jf25 affects 2.0.3 only.
 
-Still to come in Phase 2: shadow DOM, `srcdoc` iframes and strict CSP.
+Still to come in Phase 2: a page with a strict CSP and Trusted Types (PRV-07).

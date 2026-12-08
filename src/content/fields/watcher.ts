@@ -74,41 +74,63 @@ export function createFieldWatcher(options: WatcherOptions): FieldWatcher {
     }
   }
 
-  doc.addEventListener(
-    'focusin',
-    (event) => {
-      stopWaiting();
-      const host = editingHost(eventTarget(event));
-      if (!host) return;
-      const verdict = eligibility(host, probe);
-      if (verdict.ok) {
-        focus({ el: host, kind: verdict.kind, liveCheck: verdict.liveCheck });
-      } else if (verdict.reason === 'hidden') {
-        waiting = { host, timers: HIDDEN_RECHECK_MS.map((ms) => setTimeout(recheck, ms)) };
-      }
-    },
-    { capture: true, signal },
-  );
+  /**
+   * The same focus event reaches the document and the shadow roots Nib also
+   * listens on; it is handled once.
+   */
+  const seen = new WeakSet<Event>();
+  /** Open shadow roots Nib listens on for focus (FLD-22). */
+  const roots = new WeakSet<ShadowRoot>();
+
+  /**
+   * FLD-22: when focus moves between two fields inside the same shadow root,
+   * the focus events stop at that root and never reach the document. So Nib
+   * also listens on every open shadow root a focused element is in.
+   */
+  function listenInRoots(event: Event): void {
+    for (const node of event.composedPath()) {
+      if (!(node instanceof ShadowRoot) || roots.has(node)) continue;
+      roots.add(node);
+      listen(node);
+    }
+  }
+
+  function onFocusIn(event: Event): void {
+    if (seen.has(event)) return;
+    seen.add(event);
+    listenInRoots(event);
+    stopWaiting();
+    const host = editingHost(eventTarget(event));
+    if (!host) return;
+    const verdict = eligibility(host, probe);
+    if (verdict.ok) {
+      focus({ el: host, kind: verdict.kind, liveCheck: verdict.liveCheck });
+    } else if (verdict.reason === 'hidden') {
+      waiting = { host, timers: HIDDEN_RECHECK_MS.map((ms) => setTimeout(recheck, ms)) };
+    }
+  }
+
+  function onFocusOut(event: Event): void {
+    if (seen.has(event)) return;
+    seen.add(event);
+    const target = eventTarget(event);
+    if (current && target instanceof Node && current.el.contains(target)) {
+      const left = current;
+      current = null;
+      options.onBlur?.(left);
+    }
+  }
+
+  function listen(root: Document | ShadowRoot): void {
+    root.addEventListener('focusin', onFocusIn, { capture: true, signal });
+    root.addEventListener('focusout', onFocusOut, { capture: true, signal });
+  }
+
+  listen(doc);
   for (const type of ['transitionend', 'animationend'] as const) {
     doc.addEventListener(type, recheck, { capture: true, passive: true, signal });
   }
   signal.addEventListener('abort', stopWaiting);
-
-  doc.addEventListener(
-    'focusout',
-    (event) => {
-      if (
-        current &&
-        eventTarget(event) instanceof Node &&
-        current.el.contains(eventTarget(event) as Node)
-      ) {
-        const left = current;
-        current = null;
-        options.onBlur?.(left);
-      }
-    },
-    { capture: true, signal: options.signal },
-  );
 
   function alive(field: Field | null): Field | null {
     if (!field?.el.isConnected) return null;

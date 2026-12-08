@@ -258,16 +258,30 @@ describe('E2E test hook', () => {
         async executeScript(injection) {
           injected.push(injection.target, injection.args);
           // The injected function itself, run against a fake isolated world.
-          Object.assign(globalThis, { nibTestContent: { echo: (v: unknown) => v } });
+          Object.assign(globalThis, {
+            nibTestContent: {
+              echo: (v: unknown) => v,
+              fail: () => {
+                throw new Error('no adapter 3');
+              },
+            },
+          });
           const here = await injection.func(...injection.args);
+          const failed = await injection.func('fail', []);
           Reflect.deleteProperty(globalThis, 'nibTestContent');
           const missing = await injection.func(...injection.args);
-          return [{ frameId: 0, result: here }, { frameId: 3, result: missing }, { frameId: 4 }];
+          return [
+            { frameId: 0, result: here },
+            { frameId: 2, result: failed },
+            { frameId: 3, result: missing },
+            { frameId: 4 },
+          ];
         },
       },
     );
     expect(await hook.content('https://news.test/', 'echo', 42)).toEqual([
       { frameId: 0, result: 42 },
+      { frameId: 2, error: 'Error: no adapter 3' },
     ]);
     expect(injected).toEqual([{ tabId: TAB.id, allFrames: true }, ['echo', [42]]]);
     await expect(hook.content('https://x.test/', 'echo')).rejects.toThrow('no id');

@@ -16,6 +16,9 @@ const pages = [
   'ckeditor5',
   'gmail-like',
   'tinymce-iframe',
+  'shadow-dom',
+  'frames',
+  'frame-editor',
   'lab',
 ];
 

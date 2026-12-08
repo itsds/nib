@@ -30,6 +30,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | FLD-19 | Field with more than 50,000 characters | Turn live check off for that field (tooltip explains why); rewriting a selection still works | 2 | E |
 | FLD-20 | Grammarly or another checker is also active | Show a one-time notice suggesting you disable one per site; keep working | 2 | E |
 | FLD-21 | Site re-creates the editor element while you type (React remount) | Re-attach to the new element and dispose of the old state | 2 | E |
+| FLD-22 | Focus moves between two fields inside the same shadow root (the focus events stop at that root and never reach the document) | Also listen for focus on every open shadow root a focused field is in | 2 | E |
 
 ## TXT — Text model, offsets and mapping
 

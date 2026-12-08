@@ -291,6 +291,44 @@ describe('field watcher', () => {
     vi.useRealTimers();
   });
 
+  it('FLD-22: focus moving between two fields inside one shadow root is seen', () => {
+    const controller = new AbortController();
+    const focused: Field[] = [];
+    const blurred: Field[] = [];
+    const watcher = createFieldWatcher({
+      probe: visible,
+      signal: controller.signal,
+      onFocus: (f) => focused.push(f),
+      onBlur: (f) => blurred.push(f),
+    });
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = host.attachShadow({ mode: 'open' });
+    const editor = document.createElement('div');
+    editor.contentEditable = 'true';
+    const area = document.createElement('textarea');
+    root.append(editor, area);
+
+    // Focus enters the root from outside: the event reaches the document once.
+    editor.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }));
+    expect(watcher.current()?.el).toBe(editor);
+    expect(focused).toHaveLength(1);
+    // Inside the same root, Chrome stops the events at the root: they never reach the document.
+    editor.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, composed: false, relatedTarget: area }),
+    );
+    area.dispatchEvent(
+      new FocusEvent('focusin', { bubbles: true, composed: false, relatedTarget: editor }),
+    );
+    expect(blurred.map((f) => f.el)).toEqual([editor]);
+    expect(watcher.current()?.el).toBe(area);
+    expect(focused.map((f) => f.el)).toEqual([editor, area]);
+    controller.abort();
+    // Aborting removes the root's listeners too.
+    editor.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: false }));
+    expect(focused).toHaveLength(2);
+  });
+
   it('stops listening when aborted', () => {
     const controller = new AbortController();
     const watcher = createFieldWatcher({ probe: visible, signal: controller.signal });

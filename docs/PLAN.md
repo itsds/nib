@@ -425,12 +425,12 @@ Tasks
 - [x] 2.7 `core/minimal-edit.ts`: trim the common prefix and suffix so the smallest span changes.
 - [x] 2.8 Adapter interface: `getText()`, `getSelection()`, `rangeRects()`, `replace()`, `onChange()`, `onLayoutChange()`, `destroy()`. Implement TextareaAdapter and ContentEditableAdapter.
 - [x] 2.9 Quirks modules: Gmail, Outlook, ProseMirror, Lexical, Quill, Draft.js, Slate, TinyMCE (iframe), CKEditor 5.
-- [ ] 2.10 Frames and Shadow DOM: `allFrames`, `matchOriginAsFallback`, `composedPath`; graceful skip for closed shadow roots.
+- [x] 2.10 Frames and Shadow DOM: `allFrames`, `matchOriginAsFallback`, `composedPath`; graceful skip for closed shadow roots.
 - [ ] 2.11 Applier v2: a strategy chain per adapter with verification on every fixture, plus property tests for "no text loss".
 - [ ] 2.12 Developer debug overlay (dev builds only): highlights the extracted paragraphs and shows the model text next to the field.
 - [ ] 2.13 Detect a second checker (Grammarly) and show a one-time notice.
 
-Edge cases: all `TXT-*`, `FLD-09`–`16`, `FLD-19`–`21`, `APL-04`–`07`, `APL-11`–`13`, `PRV-07`.
+Edge cases: all `TXT-*`, `FLD-09`–`16`, `FLD-19`–`22`, `APL-04`–`07`, `APL-11`–`13`, `PRV-07`.
 
 Tests
 - Unit and property tests (fast-check): the index map round-trips for any string; anchoring never returns a span that doesn't equal `original` after normalisation; minimal edit plus apply equals the intended full replacement.
