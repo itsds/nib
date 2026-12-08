@@ -111,6 +111,34 @@ test('TXT-01, TXT-02, TXT-04, TXT-06: a rich editor in Chrome — blocks, nbsp, 
   expect((await call(page, 'span', '#rich', 'café.')).text).toBe('cafe\u0301.');
 });
 
+test('TXT-18, TXT-20: list items and table cells are lines of their own; an emoji image is one character, measured where Chrome draws it', async ({
+  context,
+}) => {
+  const page = await openLab(context);
+  const { model } = await call(page, 'text', '#blocks');
+  expect(model).toBe('first item\nsecond item\na cell\nb cell\nhi \ufffc!');
+
+  const cell = await call(page, 'span', '#blocks', 'b cell');
+  expectClose(cell.rects, await chromeRects(page, '#blocks', 'b cell'));
+
+  // The image is one opaque character, and its box is the image's own.
+  const smile = await call(page, 'span', '#blocks', '\ufffc');
+  const img = await page.locator('#smile').evaluate((el) => {
+    const { left, top, right, bottom } = el.getBoundingClientRect();
+    return { left, top, right, bottom };
+  });
+  expect(smile.rects.length).toBeGreaterThan(0);
+  const box = {
+    left: Math.min(...smile.rects.map((r) => r.left)),
+    top: Math.min(...smile.rects.map((r) => r.top)),
+    right: Math.max(...smile.rects.map((r) => r.right)),
+    bottom: Math.max(...smile.rects.map((r) => r.bottom)),
+  };
+  expect(box.left).toBeLessThanOrEqual(img.left + 2);
+  expect(box.right).toBeGreaterThanOrEqual(img.right - 2);
+  expect(box.right - box.left).toBeLessThan(img.right - img.left + 8);
+});
+
 test('TXT-14: right-to-left and mixed text maps in logical order; each word lands where Chrome draws it', async ({
   context,
 }) => {
