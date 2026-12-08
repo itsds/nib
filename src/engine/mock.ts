@@ -140,6 +140,9 @@ export function storageScenario(
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  // Cancelled before the wait began (while the call was being recorded): an
+  // abort event that already fired would never reach the listener below.
+  if (signal?.aborted) return Promise.reject(new NibError('ABORTED'));
   if (ms <= 0) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const timer = setTimeout(resolve, ms);

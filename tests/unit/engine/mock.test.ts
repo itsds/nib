@@ -303,6 +303,20 @@ describe('storageScenario', () => {
     expect(mem.data.get(MOCK_CALLS_KEY)).toBeUndefined();
   });
 
+  it('TIM-09: a check cancelled before its wait began is still recorded as cancelled', async () => {
+    const mem = memoryStorage({ [MOCK_SCENARIO_KEY]: { check: { delayMs: 1_000 } } });
+    const engine = new MockEngine(storageScenario(mem.area, () => 5));
+    const controller = new AbortController();
+    controller.abort();
+    await expect(engine.check({ ...checkRequest, signal: controller.signal })).rejects.toEqual(
+      new NibError('ABORTED'),
+    );
+    expect((mem.data.get(MOCK_CHECKS_KEY) as { method: string }[]).map((c) => c.method)).toEqual([
+      'check',
+      'check.abort',
+    ]);
+  });
+
   it('uses chrome.storage.local by default', async () => {
     const source = storageScenario();
     await source.record('check');
