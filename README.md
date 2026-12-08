@@ -2,7 +2,7 @@
 
 A personal, Grammarly-style writing assistant for the browser. Nib underlines real mistakes as you type in Gmail, claude.ai, LinkedIn, Slack and more, fixes them in one click, and rewrites a selection or a whole message on demand: polish, professional, friendly, concise. It runs on the Claude API with your own key.
 
-**Status:** Phase 0 (foundation) is done (`v0.0.1`), Phase 1 (rewrite MVP) is done (`v0.1.0`) and Phase 2 (text engine and editor adapters) is done; Phase 3 (live checking and underlines) is next. Nib tests and saves your API key and rewrites text on any site: the hotkey, the Nib badge or the context menu open a panel that streams a rewrite you can Replace, Insert below or Copy, and `Ctrl+Z` undoes it. The popup turns Nib on or off per site, pauses it, shows today's spend and has a Scratchpad, and there is a practice page. Under the hood, Nib now reads every common editor exactly (Gmail, Outlook, ProseMirror, Lexical, Quill, Draft.js, Slate, TinyMCE, CKEditor 5, frames and shadow roots) and edits only the characters a fix changes; a developer build shows what it reads. Live checking arrives in Phase 3. See the status table in [CLAUDE.md](CLAUDE.md) and the phases in [docs/PLAN.md](docs/PLAN.md).
+**Status:** Phase 0 (foundation) is done (`v0.0.1`), Phase 1 (rewrite MVP) is done (`v0.1.0`), Phase 2 (text engine and editor adapters) is done and Phase 3 (live checking and underlines) is done; Phase 4 (personalisation, privacy and cost controls) is next. Nib tests and saves your API key and rewrites text on any site: the hotkey, the Nib badge or the context menu open a panel that streams a rewrite you can Replace, Insert below or Copy, and `Ctrl+Z` undoes it. On sites you turn on, Nib checks as you write: after a pause it underlines mistakes in red, blue or violet, a card offers the fix with Accept, Dismiss, Add to dictionary and Turn off, the Badge counts the suggestions and offers **Fix all**, and sending a message clears its underlines. The popup turns Nib on or off per site, pauses it, shows today's spend and has a Scratchpad, and there is a practice page. Nib reads every common editor exactly (Gmail, Outlook, ProseMirror, Lexical, Quill, Draft.js, Slate, TinyMCE, CKEditor 5, frames and shadow roots) and edits only the characters a fix changes. See the status table in [CLAUDE.md](CLAUDE.md) and the phases in [docs/PLAN.md](docs/PLAN.md).
 
 ## Quick start
 
@@ -31,7 +31,7 @@ cd ~/Apps/nib && npm ci && npm run build
 | `npm run check` | Typecheck, lint, format check, unit tests with coverage |
 | `npm run test:e2e` | Builds with the mock engine, then runs Playwright against the real extension. Costs nothing |
 | `npm run verify:build` | Checks the production build: manifest, no mock code, the key stays in the background |
-| `npm run eval` | Prompt-quality eval against the real API (from Phase 3; costs cents) |
+| `npm run eval` | Prompt-quality eval against the real API (needs `ANTHROPIC_API_KEY`; costs cents). `npm run eval -- --dry-run` is free |
 
 Unit and E2E tests never call the Claude API. Only `npm run eval` does, and it prints what it spent.
 

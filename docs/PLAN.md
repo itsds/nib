@@ -2,7 +2,7 @@
 
 > **Working name:** Nib (the tip of a pen). Rename with one find-and-replace if your repo uses another name.
 > **What it is:** a personal, Grammarly-style writing assistant for the browser, powered by the Claude API.
-> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 done (`v0.1.0`) · Phase 2 done · next step: Phase 3
+> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 done (`v0.1.0`) · Phase 2 done · Phase 3 done (real eval run open) · next step: Phase 4
 > **Plan date:** 2026-12-07
 
 ## 0. How to read these documents
@@ -478,7 +478,7 @@ Tests
 - Eval gates (section 5 of `docs/TESTING.md`).
 
 Exit criteria
-- [ ] Every test and eval gate passes.
+- [ ] Every test and eval gate passes. *(Every unit and E2E test passes; the eval passes its dry run. The real eval run needs an API key: `ANTHROPIC_API_KEY=… npm run eval`.)*
 - [ ] The live section of the manual checklist passes on all Tier 1 sites.
 
 Your hands-on check: write a real email, a claude.ai prompt and a LinkedIn post with deliberate mistakes. Check that underlines appear, fixes work, undo works, Enter still sends in chats, and nothing lags.

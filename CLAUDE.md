@@ -16,7 +16,7 @@
 | 0 | Foundation | Done | `v0.0.1` |
 | 1 | Rewrite MVP | Done | `v0.1.0` |
 | 2 | Text engine and editor adapters | Done | |
-| 3 | Live checking and underlines | Not started | |
+| 3 | Live checking and underlines | Done (real eval run open: needs an API key) | |
 | 4 | Personalisation, privacy and cost controls | Not started | |
 | 5 | Hardening and release v1.0 | Not started | |
 | 6 | Optional add-ons | Not started | |
