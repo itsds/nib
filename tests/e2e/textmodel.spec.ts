@@ -129,8 +129,28 @@ test('mirror: a word in a textarea is measured where Chrome puts the caret, befo
   context,
 }) => {
   const page = await openLab(context);
+  const field = page.locator('#ta');
+  /** The field's content area, in viewport coordinates. */
+  const inner = () =>
+    field.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return { top: rect.top + el.clientTop, bottom: rect.top + el.clientTop + el.clientHeight };
+    });
   const check = async (needle: string) => {
-    const { start, rects } = await call(page, 'mirror', '#ta', needle);
+    let measured = await call(page, 'mirror', '#ta', needle);
+    const box = await inner();
+    const firstTop = (measured.rects[0] as Rect).top;
+    if (firstTop < box.top || (measured.rects.at(-1) as Rect).bottom > box.bottom) {
+      // Off screen with this font: scroll it into view. The mirror follows the scroll.
+      await field.evaluate(
+        (el, dy) => {
+          el.scrollTop += dy;
+        },
+        firstTop - box.top - 2,
+      );
+      measured = await call(page, 'mirror', '#ta', needle);
+    }
+    const { start, rects } = measured;
     expect(rects.length).toBeGreaterThan(0);
     const first = rects[0] as Rect;
     // Just inside the left edge of the first letter: the caret goes before it.
@@ -140,20 +160,20 @@ test('mirror: a word in a textarea is measured where Chrome puts the caret, befo
     // Just inside the right edge of the last letter: the caret goes after it.
     const last = rects.at(-1) as Rect;
     const end = await caretAt(page, last.right - 1, (last.top + last.bottom) / 2);
+    expect(end.id).toBe('ta');
     expect(end.offset).toBe(start + needle.length);
   };
   await check('tomorow');
-  // A word on a wrapped line.
+  // Words further down, on wrapped lines.
   await check('narrow');
-  // Scroll the field: the mirror scrolls with it.
-  await page.locator('#ta').evaluate((el) => {
+  await check('target');
+  // Scrolled to the end: the first line is above the field, as the mirror says.
+  await field.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
-  await check('target');
+  await check('Fifth');
   const top = await call(page, 'mirror', '#ta', 'tomorow');
-  const box = await page.locator('#ta').boundingBox();
-  // The first line is scrolled out of view, above the field.
-  expect((top.rects[0] as Rect).bottom).toBeLessThan(box?.y ?? 0);
+  expect((top.rects[0] as Rect).bottom).toBeLessThan((await inner()).top);
 });
 
 test('mirror: a word in a single-line input, also when the input scrolls sideways', async ({
