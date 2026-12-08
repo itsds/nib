@@ -10,9 +10,10 @@ import type { KeyValueArea } from '../shared/storage';
  * the same paragraph is never paid for twice and its underlines don't
  * flicker between runs (LLM-05).
  *
- * Keys are hashes of everything that shapes the answer: the model, the
- * prompt version, the dialect, the formality, the style profile, the text
- * and its context. Nothing that Nib filters afterwards is part of the key
+ * Keys are hashes of everything that shapes the answer: the model and its
+ * effort, the prompt version, the dialect, the formality, the style profile,
+ * the text and its context. So a change to any of them in Options means the
+ * next check asks the model again with the new values (USR-06). Nothing that Nib filters afterwards is part of the key
  * (categories, confidence, dictionary, dismissed issues), so changing those
  * costs nothing: the next request is answered from here.
  *
@@ -33,6 +34,7 @@ const storedSchema = z.array(z.tuple([z.string(), z.array(cachedIssueSchema)]));
 
 export interface CacheKeyParts {
   model: string;
+  effort: string;
   promptVersion: string;
   dialect: string;
   formality: string;
@@ -45,6 +47,7 @@ export function cacheKey(parts: CacheKeyParts): string {
   return `c${hashText(
     JSON.stringify([
       parts.model,
+      parts.effort,
       parts.promptVersion,
       parts.dialect,
       parts.formality,

@@ -496,7 +496,8 @@ Tasks
   - Options → Sites lists your sites with their live switch and formality, adds one by its address or from the presets (one Chrome prompt) and removes one (Nib gives the access back). The popup adds the site you're on and has its live switch and formality.
 - [x] 4.3 Dictionary manager: add, remove, search, import and export; "Add to dictionary" from the Card and the context menu; applied instantly to open tabs.
   - Options → Dictionary; a word list is a text file with one entry per line (import adds to what you have). The context menu item "Add “…” to Nib’s dictionary" shows for selected text on any site (you acted, PRV-01) and answers with a toast where Nib runs.
-- [ ] 4.4 Style profile editor (max 1,500 characters, with examples); dialect; category toggles; confidence threshold; models and effort; debounce.
+- [x] 4.4 Style profile editor (max 1,500 characters, with examples); dialect; category toggles; confidence threshold; models and effort; debounce.
+  - Options → Your writing (English variety, style profile with examples), Live checking (types, "Also likely mistakes", pause length, the badge) and Models (effort for checks and rewrites). The check cache key now holds the effort too, so a change to anything that shapes the model's answer is asked again at the next check, and filters (types, confidence, dictionary) apply at once from the cache (USR-06).
 - [ ] 4.5 Budget: daily and monthly caps, a warning at 80%, hard stop (live checks pause; a rewrite asks for confirmation or is blocked).
 - [ ] 4.6 Usage dashboard: per day and per model tokens, estimated cost, requests, accepted and dismissed counts (no text).
 - [ ] 4.7 Diagnostics page: the last 200 events (metadata only), with a "Copy diagnostics" button for bug reports.

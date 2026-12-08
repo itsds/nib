@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
+import { CheckingSection } from './CheckingSection';
 import { DictionarySection } from './DictionarySection';
 import { KeySection } from './KeySection';
 import { ModelsSection } from './ModelsSection';
 import { ShortcutSection } from './ShortcutSection';
 import { SitesSection } from './SitesSection';
 import { Welcome } from './Welcome';
+import { WritingSection } from './WritingSection';
 import { useSettings } from './useSettings';
 
 /** `options.html#welcome` shows first-run setup (task 4.1); anything else, every setting. */
@@ -56,6 +58,8 @@ export function App() {
           <KeySection />
           <SitesSection handle={handle} />
           <DictionarySection handle={handle} />
+          <WritingSection handle={handle} />
+          <CheckingSection handle={handle} />
           <ModelsSection />
           <ShortcutSection />
         </>

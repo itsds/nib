@@ -215,6 +215,7 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
       const keyOf = (unit: Unit) =>
         cacheKey({
           model: current.models.check,
+          effort: current.effort.check,
           promptVersion: CHECK_PROMPT_VERSION,
           dialect: current.dialect,
           formality,

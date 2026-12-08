@@ -19,6 +19,7 @@ const ISSUE: CachedIssue = {
 
 const PARTS = {
   model: 'claude-haiku-5-5',
+  effort: 'low',
   promptVersion: 'check-1',
   dialect: 'en-US',
   formality: 'neutral',
@@ -27,11 +28,12 @@ const PARTS = {
 };
 
 describe('cacheKey', () => {
-  it('changes with everything that shapes the answer, and holds no text (PLAN 3.10)', () => {
+  it('USR-06: changes with everything that shapes the answer, and holds no text (PLAN 3.10)', () => {
     const base = cacheKey(PARTS);
     expect(base).not.toContain('cat');
     for (const patch of [
       { model: 'claude-sonnet-5-5' },
+      { effort: 'medium' },
       { promptVersion: 'check-2' },
       { dialect: 'en-GB' },
       { formality: 'casual' },
