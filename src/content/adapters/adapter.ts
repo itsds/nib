@@ -3,7 +3,7 @@ import { MAX_FIELD_CHARS_LIVE } from '../../shared/constants';
 import { type ApplyResult } from '../apply';
 import { deepActiveElement } from '../fields/detect';
 import { type FieldKind, type IneligibleReason, eligibility } from '../fields/eligibility';
-import type { ExtractOptions } from '../textmodel/extract';
+import type { Quirk } from './quirks';
 import { valueOffsets } from '../textmodel/ranges';
 
 /**
@@ -62,6 +62,7 @@ export interface ReplaceOptions {
 export interface Adapter {
   readonly el: HTMLElement;
   readonly kind: FieldKind;
+  readonly quirk: Quirk | null;
   /** Aborted when the adapter is destroyed: cancels its pending work (FLD-13). */
   readonly signal: AbortSignal;
   readonly destroyed: boolean;
@@ -92,8 +93,8 @@ export interface AdapterOptions {
   mirrorHost: () => HTMLElement;
   /** From eligibility: false for search boxes (FLD-02). Default true. */
   liveCheck?: boolean;
-  /** Site quirks: extra hidden, excluded and opaque parts (task 2.9). */
-  extract?: ExtractOptions;
+  /** What Nib knows about this editor or site (task 2.9). */
+  quirk?: Quirk;
 }
 
 /** Change and layout tracking shared by every adapter. */
@@ -124,6 +125,10 @@ export abstract class BaseAdapter implements Adapter {
       },
       { signal },
     );
+  }
+
+  get quirk(): Quirk | null {
+    return this.options.quirk ?? null;
   }
 
   get signal(): AbortSignal {

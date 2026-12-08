@@ -15,4 +15,22 @@ Phase 1 has:
 | `contenteditable.html` | Plain, multi-paragraph and rich editors, `plaintext-only`, `role="textbox"`, and a Gmail-style compose box with a signature and a quoted reply (SITE-GM-01) |
 | `prosemirror.html` | A claude.ai-style ProseMirror editor where Enter sends and clears (SITE-CL-01) |
 
-Phase 2 adds Lexical, Slate, Quill, Draft.js, shadow DOM, iframes and strict CSP.
+Phase 2 adds editors built with the real libraries from npm. Each starts with the
+text in `sample.ts` (a mistake, an emoji, a repeated word, a no-break space, a
+mention and a right-to-left line), which the tests import too:
+
+| Fixture | Simulates |
+|---|---|
+| `lexical.html` | WhatsApp Web style: Lexical with rich text, history and a mention decorator node |
+| `quill.html` | LinkedIn and Slack style: Quill 2 with a mention embed |
+| `draft.html` | X style: Draft.js under React, with @mentions as styled text |
+| `slate.html` | Discord style: Slate under React, with a mention as an inline void |
+| `ckeditor5.html` | CKEditor 5's classic editor (GPL build) |
+| `tinymce-iframe.html` | TinyMCE, self-hosted (GPL), whose editor body is inside an iframe (FLD-10) |
+| `gmail-like.html` | A Gmail-style compose dock: `g_editable` bodies with a grey Smart-Compose-style suggestion, a signature and a quoted reply, and windows that open with an animation and close (TXT-12, TXT-13, FLD-07, FLD-13) |
+
+Two dependency notes, to keep `npm audit` clean: Draft.js pins an old `immutable`, so
+`package.json` overrides it to 3.8.4 (same 3.x API, with the security fixes), and
+Quill is pinned to 2.0.2 because the advisory GHSA-v3m3-f69x-jf25 affects 2.0.3 only.
+
+Still to come in Phase 2: shadow DOM, `srcdoc` iframes and strict CSP.

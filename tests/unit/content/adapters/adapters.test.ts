@@ -180,8 +180,9 @@ describe('ContentEditableAdapter', () => {
     );
     const adapter = new ContentEditableAdapter(host, {
       ...options,
-      extract: { hidden: '.ghost', exclude: '.sig' },
+      quirk: { name: 'test', matches: () => true, extract: { hidden: '.ghost', exclude: '.sig' } },
     });
+    expect(adapter.quirk?.name).toBe('test');
     expect(adapter.getText().text).toBe('Hi');
   });
 

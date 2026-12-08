@@ -1,6 +1,7 @@
 import type { Field } from '../fields/eligibility';
 import type { Adapter, AdapterOptions } from './adapter';
 import { ContentEditableAdapter } from './contenteditable';
+import { quirkFor } from './quirks';
 import { TextareaAdapter } from './textarea';
 
 /**
@@ -18,7 +19,7 @@ import { TextareaAdapter } from './textarea';
  * adapters there are; it reads no text and no layout.
  */
 
-export type AttachOptions = Omit<AdapterOptions, 'mirrorHost'>;
+export type AttachOptions = Pick<AdapterOptions, 'liveCheck'>;
 
 export interface AdapterRegistry {
   /** The field's adapter: the existing one, or a new one. */
@@ -74,10 +75,16 @@ export function createAdapterRegistry(options: RegistryOptions): AdapterRegistry
       const existing = byElement.get(field.el);
       if (existing && !existing.destroyed) return existing;
       const adapterOptions: AdapterOptions = { mirrorHost: options.mirrorHost, ...attach };
-      const adapter =
-        field.el instanceof HTMLTextAreaElement || field.el instanceof HTMLInputElement
-          ? new TextareaAdapter(field.el, adapterOptions)
-          : new ContentEditableAdapter(field.el, adapterOptions);
+      let adapter: Adapter;
+      if (field.el instanceof HTMLTextAreaElement || field.el instanceof HTMLInputElement) {
+        adapter = new TextareaAdapter(field.el, adapterOptions);
+      } else {
+        const quirk = quirkFor(field.el);
+        adapter = new ContentEditableAdapter(
+          field.el,
+          quirk ? { ...adapterOptions, quirk } : adapterOptions,
+        );
+      }
       byElement.set(field.el, adapter);
       live.add(adapter);
       watch(doc);

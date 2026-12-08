@@ -17,6 +17,7 @@ export interface AdapterInfo {
   kind: Adapter['kind'];
   /** The field's `id` attribute, for finding it in a test. */
   id: string;
+  quirk: string | null;
   destroyed: boolean;
   watching: number;
 }
@@ -35,6 +36,7 @@ export function installContentTestHook(): (adapter: Adapter) => void {
     index,
     kind: adapter.kind,
     id: adapter.el.id,
+    quirk: adapter.quirk?.name ?? null,
     destroyed: adapter.destroyed,
     watching: adapter.watching(),
   });
@@ -45,11 +47,11 @@ export function installContentTestHook(): (adapter: Adapter) => void {
   };
   const api = {
     history: () => history.map(info),
-    /** The newest live adapter for the field with this `id`. */
-    find(id: string): AdapterInfo | null {
+    /** The newest live adapter for a field that matches this CSS selector. */
+    find(selector: string): AdapterInfo | null {
       for (let i = history.length - 1; i >= 0; i -= 1) {
         const adapter = history[i] as Adapter;
-        if (adapter.el.id === id && !adapter.destroyed) return info(adapter, i);
+        if (!adapter.destroyed && adapter.el.matches(selector)) return info(adapter, i);
       }
       return null;
     },

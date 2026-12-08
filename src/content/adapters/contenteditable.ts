@@ -43,7 +43,7 @@ export class ContentEditableAdapter extends BaseAdapter {
   }
 
   protected read(): Omit<RichSnapshot, 'version'> {
-    const extraction = extract(this.el, this.options.extract);
+    const extraction = extract(this.el, this.options.quirk?.extract);
     const { text, map } = normalizeText(extraction.text);
     // A block's `\n` is kept as it is, so it maps to exactly one model offset.
     const blockBreaks = extraction.blockBreaks.map((at) => map.toTarget(at, 'start'));

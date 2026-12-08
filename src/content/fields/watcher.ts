@@ -32,24 +32,67 @@ export function fieldFor(target: EventTarget | null, probe: LayoutProbe = domPro
   return verdict.ok ? { el: host, kind: verdict.kind, liveCheck: verdict.liveCheck } : null;
 }
 
+/** When to look again at a focused field that was hidden (FLD-07), besides transition and animation ends. */
+export const HIDDEN_RECHECK_MS = [250, 1_000] as const;
+
 export function createFieldWatcher(options: WatcherOptions): FieldWatcher {
   const doc = options.doc ?? document;
   const probe = options.probe ?? domProbe;
+  const { signal } = options;
   let current: Field | null = null;
   let last: Field | null = null;
+  /**
+   * FLD-07: a field that has focus but is hidden, transparent or tiny, such
+   * as a compose window that takes focus while its open animation runs. It
+   * is looked at again when a transition or animation ends, and on two
+   * timers, for as long as it keeps focus.
+   */
+  let waiting: { host: HTMLElement; timers: ReturnType<typeof setTimeout>[] } | null = null;
+
+  function focus(field: Field): void {
+    current = field;
+    last = field;
+    options.onFocus?.(field);
+  }
+
+  function stopWaiting(): void {
+    for (const timer of waiting?.timers ?? []) clearTimeout(timer);
+    waiting = null;
+  }
+
+  function recheck(): void {
+    if (!waiting) return;
+    const active = deepActiveElement(doc);
+    if (editingHost(active) !== waiting.host) {
+      stopWaiting();
+      return;
+    }
+    const field = fieldFor(active, probe);
+    if (field) {
+      stopWaiting();
+      focus(field);
+    }
+  }
 
   doc.addEventListener(
     'focusin',
     (event) => {
-      const field = fieldFor(eventTarget(event), probe);
-      if (field) {
-        current = field;
-        last = field;
-        options.onFocus?.(field);
+      stopWaiting();
+      const host = editingHost(eventTarget(event));
+      if (!host) return;
+      const verdict = eligibility(host, probe);
+      if (verdict.ok) {
+        focus({ el: host, kind: verdict.kind, liveCheck: verdict.liveCheck });
+      } else if (verdict.reason === 'hidden') {
+        waiting = { host, timers: HIDDEN_RECHECK_MS.map((ms) => setTimeout(recheck, ms)) };
       }
     },
-    { capture: true, signal: options.signal },
+    { capture: true, signal },
   );
+  for (const type of ['transitionend', 'animationend'] as const) {
+    doc.addEventListener(type, recheck, { capture: true, passive: true, signal });
+  }
+  signal.addEventListener('abort', stopWaiting);
 
   doc.addEventListener(
     'focusout',

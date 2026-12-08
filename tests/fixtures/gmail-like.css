@@ -1,0 +1,38 @@
+#dock {
+  display: flex;
+  gap: 16px;
+  align-items: flex-end;
+}
+.compose {
+  width: 340px;
+  border: 1px solid #888;
+  border-radius: 8px 8px 0 0;
+  background: #fff;
+  transition:
+    transform 200ms ease-out,
+    opacity 200ms ease-out;
+}
+.compose.opening {
+  transform: translateY(40px);
+  opacity: 0;
+}
+.compose header {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 8px;
+  background: #404040;
+  color: #fff;
+}
+.compose [g_editable] {
+  min-height: 160px;
+  margin: 0;
+  border: 0;
+}
+.ghost {
+  color: #999;
+}
+.gmail_quote {
+  color: #555;
+  border-left: 2px solid #ccc;
+  padding-left: 8px;
+}

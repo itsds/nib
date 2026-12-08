@@ -16,12 +16,16 @@ test.beforeEach(async ({ context }) => {
   await serveFixtures(context);
 });
 
-/** The live adapter for the field with this id, once Nib has attached one. */
-async function adapterFor(serviceWorker: Worker, page: Page, id: string): Promise<AdapterInfo> {
+/** The live adapter for the field matching `selector`, once Nib has attached one. */
+async function adapterFor(
+  serviceWorker: Worker,
+  page: Page,
+  selector: string,
+): Promise<AdapterInfo> {
   let found: AdapterInfo | null = null;
   await expect
     .poll(async () => {
-      found = await topHook<AdapterInfo | null>(serviceWorker, page, 'find', id);
+      found = await topHook<AdapterInfo | null>(serviceWorker, page, 'find', selector);
       return found !== null;
     })
     .toBe(true);
@@ -43,7 +47,7 @@ test('a textarea adapter reads the value, gives the selection, measures a word a
   const page = await openSite({ context, extensionId, serviceWorker, setScenario }, 'textarea', []);
   const field = page.locator('#ta');
   await field.click();
-  const { index, kind } = await adapterFor(serviceWorker, page, 'ta');
+  const { index, kind } = await adapterFor(serviceWorker, page, '#ta');
   expect(kind).toBe('textarea');
   const text = await topHook<AdapterText>(serviceWorker, page, 'text', index);
   expect(text.text).toBe('i has a apple. Their going to the park at 5 pm on May 3.');
@@ -79,7 +83,7 @@ test('FLD-16: a contenteditable adapter measures a word where Chrome draws it an
   );
   const field = page.locator('#rich');
   await field.click();
-  const { index } = await adapterFor(serviceWorker, page, 'rich');
+  const { index } = await adapterFor(serviceWorker, page, '#rich');
   const text = await topHook<AdapterText>(serviceWorker, page, 'text', index);
   // The @sam mention chip is one opaque character.
   expect(text.text).toContain(`ping ${String.fromCharCode(0xfffc)}.`);
@@ -142,7 +146,7 @@ test('FLD-13: closing a compose window destroys its adapter and disconnects its 
     [],
   );
   await page.locator('#mail').click();
-  const { index } = await adapterFor(serviceWorker, page, 'mail');
+  const { index } = await adapterFor(serviceWorker, page, '#mail');
   const text = await topHook<AdapterText>(serviceWorker, page, 'text', index);
   // Quotes and signatures are not part of what Nib reads (TXT-13).
   expect(text.text).toBe('hi sam, can we meet tomorow?');
@@ -151,7 +155,7 @@ test('FLD-13: closing a compose window destroys its adapter and disconnects its 
   await expect
     .poll(async () => (await topHook<AdapterInfo[]>(serviceWorker, page, 'history'))[index])
     .toMatchObject({ destroyed: true, watching: 0 });
-  expect(await topHook(serviceWorker, page, 'find', 'mail')).toBeNull();
+  expect(await topHook(serviceWorker, page, 'find', '#mail')).toBeNull();
   await expect(page.getByTestId('nib-badge')).toHaveCount(0);
 });
 
@@ -163,13 +167,13 @@ test('FLD-21: an editor that is re-created while you type gets a new adapter; th
 }) => {
   const page = await openSite({ context, extensionId, serviceWorker, setScenario }, 'textarea', []);
   await page.locator('#remount').click();
-  const first = await adapterFor(serviceWorker, page, 'remount');
+  const first = await adapterFor(serviceWorker, page, '#remount');
   await page.keyboard.press('End');
   await page.keyboard.type('!');
   await expect
     .poll(
       async () =>
-        (await topHook<AdapterInfo | null>(serviceWorker, page, 'find', 'remount'))?.index,
+        (await topHook<AdapterInfo | null>(serviceWorker, page, 'find', '#remount'))?.index,
     )
     .toBeGreaterThan(first.index);
   await page.keyboard.type('?');
@@ -184,7 +188,7 @@ test('FLD-21: an editor that is re-created while you type gets a new adapter; th
       };
     })
     .toEqual({ live: 1, leaks: 0 });
-  const current = await adapterFor(serviceWorker, page, 'remount');
+  const current = await adapterFor(serviceWorker, page, '#remount');
   const text = await topHook<AdapterText>(serviceWorker, page, 'text', current.index);
   expect(text.text).toBe('She dont know.!?');
   // The Badge follows the new element.
@@ -202,7 +206,7 @@ test('FLD-19: a field over 50,000 characters is not checked live, says why, and 
   ]);
   const field = page.locator('#long');
   await field.click();
-  const { index } = await adapterFor(serviceWorker, page, 'long');
+  const { index } = await adapterFor(serviceWorker, page, '#long');
   const text = await topHook<AdapterText>(serviceWorker, page, 'text', index);
   expect(text.dom.length).toBeGreaterThan(50_000);
   expect(text.liveCheck).toEqual({ on: false, reason: 'too-long' });

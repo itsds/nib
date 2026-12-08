@@ -25,12 +25,14 @@ describe('adapter registry', () => {
     expect(registry.get(document.body)).toBeNull();
   });
 
-  it('passes live-check and quirk options on', () => {
-    const adapter = registry.attach(
-      { el: textarea('q'), kind: 'input' },
-      { liveCheck: false, extract: { hidden: '.x' } },
-    );
+  it('passes the live-check option on, and finds the quirk of a rich editor', () => {
+    const adapter = registry.attach({ el: textarea('q'), kind: 'input' }, { liveCheck: false });
     expect(adapter.liveCheck()).toEqual({ on: false, reason: 'search' });
+    expect(adapter.quirk).toBeNull();
+    const host = editable('<p>x</p>');
+    host.classList.add('ql-editor');
+    expect(registry.attach({ el: host, kind: 'contenteditable' }).quirk?.name).toBe('quill');
+    expect(registry.attach({ el: editable('y'), kind: 'contenteditable' }).quirk).toBeNull();
   });
 
   it('FLD-13: a field that leaves the page has its adapter destroyed', async () => {
