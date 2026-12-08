@@ -4,7 +4,7 @@ import { defineConfig } from 'vite';
 // Builds the fixture pages into .output/fixtures. E2E tests serve them at
 // https://<name>.nib.test/ through Playwright routing (tests/e2e/serve.ts).
 const root = import.meta.dirname;
-const pages = ['textarea', 'react-textarea', 'contenteditable', 'prosemirror'];
+const pages = ['textarea', 'react-textarea', 'contenteditable', 'prosemirror', 'lab'];
 
 export default defineConfig({
   root,

@@ -19,6 +19,7 @@ export default defineConfig({
         'src/**/*.tsx',
         'src/content/main.ts',
         'src/content/layer.ts',
+        'src/content/textmodel/mirror.ts',
         'src/content/clipboard.ts',
         'src/content/ui/useRewrite.ts',
         'src/shared/rewrite-client.ts',

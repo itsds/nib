@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Text model lab</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./fixture.css" />
+  </head>
+  <body>
+    <h1>Text model lab</h1>
+    <p>
+      Runs Nib's text model code (extract, normalise, ranges, mirror) directly in the page, so tests
+      can compare it with the browser's own layout.
+    </p>
+    <label
+      >Textarea
+      <textarea id="ta" rows="3" cols="30">
+First line has a typo: tomorow we meet.
+Second line is here, and it is long enough to wrap onto another line in this narrow box.
+Third line.
+Fourth line has the word target near its end.
+Fifth line.</textarea>
+    </label>
+    <label
+      >Input
+      <input
+        id="in"
+        type="text"
+        size="30"
+        value="meeting tomorow at noon, a long subject line that scrolls"
+    /></label>
+    <div id="rtl" contenteditable="true" dir="auto">
+      Hello שלום world مرحبا end. <span lang="he">עברית</span> mixed 123.
+    </div>
+    <div id="rich" contenteditable="true">
+      <p>i has a <b>apple</b>.&nbsp;Their going</p>
+      <p>Emoji 👍🏽 and 👨&#x200d;👩&#x200d;👧 family, café and cafe&#x301;.</p>
+    </div>
+    <script type="module" src="./lab.ts"></script>
+  </body>
+</html>
