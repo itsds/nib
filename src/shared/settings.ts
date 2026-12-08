@@ -151,6 +151,41 @@ export function storedVersion(raw: unknown): number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0;
 }
 
+/** Run the migration steps from the version `raw` claims to the current one. */
+function upgrade(raw: RawSettings): RawSettings {
+  let obj: RawSettings = { ...raw };
+  for (let version = storedVersion(raw); version < SETTINGS_VERSION; version += 1) {
+    const step = MIGRATIONS[version];
+    if (step) obj = step(obj);
+  }
+  return obj;
+}
+
+export type StrictResult =
+  | { ok: true; settings: Settings }
+  | { ok: false; reason: 'newer' }
+  | { ok: false; reason: 'invalid'; problems: string[] };
+
+/**
+ * Settings from an imported file (task 4.8): migrated like stored settings,
+ * then checked whole. Nothing falls back to a default: one bad or unknown
+ * field and the file is refused, with where the problems are.
+ */
+export function migrateStrict(raw: unknown): StrictResult {
+  if (!isRecord(raw))
+    return { ok: false, reason: 'invalid', problems: ['settings: not an object'] };
+  if (storedVersion(raw) > SETTINGS_VERSION) return { ok: false, reason: 'newer' };
+  const parsed = settingsSchema.strict().safeParse(upgrade(raw));
+  if (parsed.success) return { ok: true, settings: parsed.data };
+  return {
+    ok: false,
+    reason: 'invalid',
+    problems: parsed.error.issues.map((issue) =>
+      ['settings', ...issue.path.map(String)].join('.').concat(`: ${issue.message}`),
+    ),
+  };
+}
+
 /**
  * Turn anything found in storage into valid Settings. Runs on every startup
  * and on every read. Unknown or invalid fields fall back to their defaults one
@@ -160,12 +195,7 @@ export function storedVersion(raw: unknown): number {
 export function migrate(raw: unknown): Settings {
   // Nothing stored (a fresh install) or nothing usable: the defaults, setup not done.
   if (!isRecord(raw)) return defaultSettings();
-  let obj: RawSettings = { ...raw };
-  for (let version = storedVersion(raw); version < SETTINGS_VERSION; version += 1) {
-    const step = MIGRATIONS[version];
-    if (step) obj = step(obj);
-  }
-  return sanitize(obj);
+  return sanitize(upgrade(raw));
 }
 
 function pick<T>(schema: z.ZodType<T>, value: unknown, fallback: T): T {

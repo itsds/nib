@@ -189,6 +189,7 @@ Every message is a discriminated union validated with zod on arrival. The backgr
 | popup → bg | `site.toggle` · `pause.set` | `origin`, `enabled` · `until` |
 | any | `diag.event` | metadata only: type, origin, timing, tokens, code. Never text |
 | options → bg | `diag.list`, `diag.clear` | The diagnostics page (task 4.7): the background's last 200 events, metadata only, kept in `storage.session` across service worker restarts |
+| options → bg | `settings.export` · `settings.import` | `includeKey` → `{text, withKey}` · `text` → `{result: imported, sites, needAccess, key}` or `{result: refused, message}`: a settings file (task 4.8, EXT-06). The key is in it only when you tick the box; an import is checked whole and refused with the reasons, and changes nothing then |
 | options → bg | `key.status` | → `{state: missing · unknown · valid · invalid}`. Never the key |
 | options → bg | `key.set` · `key.clear` | `apiKey` · nothing |
 | options → bg | `key.test` | `apiKey?` (the saved key if omitted) → `{ok, saved, latencyMs}` or `{ok, code, field, saved}` |
@@ -507,7 +508,8 @@ Tasks
   - Options → Usage, by month (summary, by model, by day). Usage storage version 2 (`src/shared/usage.ts`) adds per-model stats, checks and rewrites, accepted and dismissed counts; version 1 days still read. Days before last month fold into their month, and 24 months are kept, so the store stays a few tens of kilobytes (EXT-11).
 - [x] 4.7 Diagnostics page: the last 200 events (metadata only), with a "Copy diagnostics" button for bug reports.
   - Options → Diagnostics, newest first, with Copy diagnostics, Refresh and Clear. The report adds Nib's and Chrome's versions, the key's state and the settings as switches, counts and lengths (no dictionary words, no style text, no site addresses). The buffer lives in `storage.session`, so it survives a service worker restart and is gone when the browser closes.
-- [ ] 4.8 Export and import settings as JSON (key excluded unless ticked), with schema validation on import.
+- [x] 4.8 Export and import settings as JSON (key excluded unless ticked), with schema validation on import.
+  - Options → Back up and move settings. The file (`nib-settings`, file version 1, `src/shared/settings-file.ts`) holds the settings with their `schemaVersion`; a pause is not carried over. Import shows what the file holds first, asks Chrome once for its sites, then replaces your settings. It is checked strictly (`migrateStrict`): unknown fields, wrong values, a newer Nib or a file that isn't Nib's are refused with up to five reasons, and nothing changes; an older file is migrated (EXT-12).
 - [ ] 4.9 "Hide browser spellcheck while Nib is active" option (off by default).
 - [ ] 4.10 Link to `chrome://extensions/shortcuts` to rebind hotkeys.
 

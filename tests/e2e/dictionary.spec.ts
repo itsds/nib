@@ -113,7 +113,7 @@ test('the dictionary can be searched, imported from a word list and exported', a
   await expect(options.getByText('No entries match.')).toBeVisible();
 
   const download = options.waitForEvent('download');
-  await options.getByRole('button', { name: 'Export' }).click();
+  await options.locator('#dictionary').getByRole('button', { name: 'Export' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('nib-dictionary.txt');
   expect(await readFile(await file.path(), 'utf8')).toBe('Anthropic\nkubectl\nKubernetes\n');

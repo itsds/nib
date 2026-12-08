@@ -592,3 +592,126 @@ describe('card settings (task 3.8)', () => {
     expect(REQUEST_ACCESS['dismiss.add']).toBe('any');
   });
 });
+
+describe('settings.export and settings.import (task 4.8, EXT-06)', () => {
+  const GMAIL = 'https://mail.google.com';
+  const NOTION = 'https://www.notion.so';
+  const OLD = 'https://old.example.com';
+
+  function transfer(granted: string[] = [GMAIL]) {
+    const mem = memoryStorage();
+    const settings = createSettingsStore(mem.area, mem.changes);
+    const secrets = createSecretStore(mem.area);
+    const keyStatus = createKeyStatusStore(mem.area);
+    const states: KeyState[] = [];
+    const disable = vi.fn((origin: string) =>
+      settings
+        .update((s) => {
+          const sites = { ...s.sites };
+          delete sites[origin];
+          return { ...s, sites };
+        })
+        .then(() => undefined),
+    );
+    // Like the registry: sites without Chrome's access leave the settings.
+    const sync = vi.fn(async () => {
+      await settings.update((s) => ({
+        ...s,
+        sites: Object.fromEntries(Object.entries(s.sites).filter(([o]) => granted.includes(o))),
+      }));
+      return { registered: [], removed: [] };
+    });
+    const injectIntoOpenTabs = vi.fn(() => Promise.resolve(0));
+    const handlers = createHandlers({
+      secrets,
+      keyStatus,
+      settings,
+      engine: {} as Engine,
+      log: createLogger(),
+      isOnline: () => true,
+      sites: { disable, sync, injectIntoOpenTabs } as unknown as SiteRegistry,
+      onKeyStateChange: (state) => {
+        states.push(state);
+        return Promise.resolve();
+      },
+      now: () => Date.UTC(2026, 11, 8),
+    });
+    const call = <T extends RequestType>(type: T, extra: Record<string, unknown> = {}) =>
+      (handlers[type] as Handler<T>)({ type, ...extra } as never, ctx);
+    return { call, settings, secrets, keyStatus, states, disable, sync, injectIntoOpenTabs };
+  }
+
+  it('PRV-03: the key is in the export only when you tick it', async () => {
+    const { call, secrets, settings } = transfer();
+    await secrets.set(GOOD);
+    await settings.update((s) => ({ ...s, dictionary: ['Kubernetes'] }));
+    const plain = await call('settings.export', { includeKey: false });
+    expect(plain.withKey).toBe(false);
+    expect(plain.text).not.toContain('GOODKEY');
+    expect(plain.text).toContain('Kubernetes');
+    const withKey = await call('settings.export', { includeKey: true });
+    expect(withKey.withKey).toBe(true);
+    expect((JSON.parse(withKey.text) as { apiKey?: string }).apiKey).toBe(GOOD);
+  });
+
+  it('EXT-06: an import replaces the settings; sites without access are left out; the key is saved untested', async () => {
+    const source = transfer();
+    await source.secrets.set(GOOD);
+    await source.settings.update((s) => ({
+      ...s,
+      dialect: 'en-GB',
+      dictionary: ['Kubernetes'],
+      sites: {
+        [GMAIL]: { live: true, formality: 'formal' },
+        [NOTION]: { live: false, formality: 'neutral' },
+      },
+    }));
+    const { text } = (await source.call('settings.export', { includeKey: true })) as {
+      text: string;
+    };
+
+    const target = transfer([GMAIL, OLD]);
+    await target.settings.update((s) => ({
+      ...s,
+      pausedUntil: 123,
+      sites: { [OLD]: { live: true, formality: 'neutral' } },
+    }));
+    expect(await target.call('settings.import', { text })).toEqual({
+      result: 'imported',
+      sites: 1,
+      needAccess: [NOTION],
+      key: true,
+    });
+    const after = await target.settings.get();
+    expect(after).toMatchObject({
+      dialect: 'en-GB',
+      dictionary: ['Kubernetes'],
+      onboarded: true,
+      pausedUntil: 123,
+      sites: { [GMAIL]: { live: true, formality: 'formal' } },
+    });
+    // A site that isn't in the file is turned off, with its access given back.
+    expect(target.disable).toHaveBeenCalledWith(OLD);
+    expect(target.injectIntoOpenTabs).toHaveBeenCalledWith([GMAIL]);
+    expect(await target.secrets.get()).toBe(GOOD);
+    expect(await target.keyStatus.get()).toBe('unknown');
+    expect(target.states).toEqual(['unknown']);
+  });
+
+  it('an invalid file changes nothing and says why', async () => {
+    const { call, settings, secrets, disable } = transfer();
+    await settings.update((s) => ({ ...s, dictionary: ['Mine'] }));
+    const before = await settings.get();
+    const result = (await call('settings.import', { text: '{"format":"nib-settings"' })) as {
+      result: string;
+      message: string;
+    };
+    expect(result).toEqual({
+      result: 'refused',
+      message: "This isn't a Nib settings file. Nothing was changed.",
+    });
+    expect(await settings.get()).toEqual(before);
+    expect(await secrets.get()).toBeNull();
+    expect(disable).not.toHaveBeenCalled();
+  });
+});

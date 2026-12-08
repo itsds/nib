@@ -8,6 +8,7 @@ import { KeySection } from './KeySection';
 import { ModelsSection } from './ModelsSection';
 import { ShortcutSection } from './ShortcutSection';
 import { SitesSection } from './SitesSection';
+import { TransferSection } from './TransferSection';
 import { UsageSection } from './UsageSection';
 import { Welcome } from './Welcome';
 import { WritingSection } from './WritingSection';
@@ -67,6 +68,7 @@ export function App() {
           <UsageSection />
           <ModelsSection />
           <ShortcutSection />
+          <TransferSection />
           <DiagnosticsSection handle={handle} />
         </>
       )}

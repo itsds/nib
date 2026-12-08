@@ -165,6 +165,7 @@ a {
 .result {
   min-height: 1.5em;
   margin: 8px 0;
+  white-space: pre-line;
 }
 
 .result.ok {
@@ -428,4 +429,16 @@ td.details {
 tr[data-level='warn'] td,
 tr[data-level='error'] td {
   color: var(--problem);
+}
+
+.preview {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 16px;
+  margin: 12px 0;
+}
+
+.preview ul {
+  margin: 4px 0 8px;
+  padding-left: 20px;
 }

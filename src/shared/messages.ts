@@ -142,6 +142,10 @@ export const requestSchema = z.discriminatedUnion('type', [
     event: z.enum(LOG_EVENTS),
     meta: z.record(z.string(), z.unknown()).optional(),
   }),
+  /** Export settings (task 4.8): the key only if you ticked it. Built in the background. */
+  z.object({ type: z.literal('settings.export'), includeKey: z.boolean() }),
+  /** Import a settings file (task 4.8): checked whole in the background; refused if anything is wrong. */
+  z.object({ type: z.literal('settings.import'), text: z.string().max(2_000_000) }),
   /** The diagnostics page (task 4.7): the last events, metadata only. */
   z.object({ type: z.literal('diag.list') }),
   z.object({ type: z.literal('diag.clear') }),
@@ -172,6 +176,8 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'pause.set': 'extension-page',
   'notice.shown': 'any',
   'diag.event': 'any',
+  'settings.export': 'extension-page',
+  'settings.import': 'extension-page',
   'diag.list': 'extension-page',
   'diag.clear': 'extension-page',
 };
@@ -249,6 +255,18 @@ export const responseSchemas = {
   'pause.set': z.object({ pausedUntil: z.number().nullable() }),
   'notice.shown': z.object({ recorded: z.literal(true) }),
   'diag.event': z.object({ recorded: z.boolean() }),
+  'settings.export': z.object({ text: z.string(), withKey: z.boolean() }),
+  'settings.import': z.discriminatedUnion('result', [
+    z.object({
+      result: z.literal('imported'),
+      /** Sites now on. */
+      sites: z.number().int().nonnegative(),
+      /** Sites in the file that Chrome gave no access to: left out. */
+      needAccess: z.array(z.string()),
+      key: z.boolean(),
+    }),
+    z.object({ result: z.literal('refused'), message: z.string() }),
+  ]),
   'diag.list': z.object({
     entries: z.array(
       z.object({
