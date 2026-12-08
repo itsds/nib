@@ -28,8 +28,9 @@ const rewriteRequest: RewriteRequest = {
   apiKey: 'sk-ant-test',
   model: 'claude-opus-5-5',
   effort: 'medium',
-  mode: 'improve',
+  mode: 'polish',
   text: 'Their going home.',
+  dialect: 'en-US',
   styleProfile: '',
 };
 
@@ -136,6 +137,7 @@ describe('MockEngine.rewrite', () => {
         type: 'done',
         fullText: "They're going home.",
         usage: { inTokens: 0, outTokens: 0, model: 'claude-opus-5-5' },
+        billed: [{ inTokens: 0, outTokens: 0, model: 'claude-opus-5-5' }],
         stopReason: 'end_turn',
       },
     ]);

@@ -1,6 +1,6 @@
 # Using Nib
 
-> **Build status.** This guide describes Nib v1.0. Nib is built in phases (see the status table in `CLAUDE.md`). Today it installs, opens its options page on first run, tests and saves your API key, and lets you choose the models. Everything else below arrives in later phases.
+> **Build status.** This guide describes Nib v1.0. Nib is built in phases (see the status table in `CLAUDE.md`). Today (Phase 1) it tests and saves your API key, lets you choose the models, and rewrites text on any site: press the hotkey, click the Nib badge on a site you turned on, or right-click → **Rewrite with Nib**, then **Replace**, **Insert below** or **Copy**, with `Ctrl+Z` or **Back to original** to undo. The popup turns Nib on or off for a site, pauses it, shows today's spend against a $1 daily cap, and has the Scratchpad. There is a practice page. Live checking and underlines, the dictionary, the style profile, budget settings, usage history and export arrive in later phases.
 
 ## 1. What you need (one time)
 
@@ -36,7 +36,7 @@ cd ~/Apps/nib && npm ci && npm run build
 2. Tick the sites for live checking: Gmail, claude.ai, ChatGPT, LinkedIn, Slack, WhatsApp Web, Outlook, GitHub. You can change this any time.
 3. Set your budget (defaults: $1 per day, $10 per month).
 4. Optional: add words Nib should never flag (names, company and tech terms) and a short style profile, e.g. "Friendly but professional. Short sentences. British spelling."
-5. Try everything on the **practice page**.
+5. Try everything on the **practice page** (popup → **Practice page**, or Options → **Try it on the practice page**). It has a one-line box, a text box and a rich text box full of mistakes, and **Start over** puts them back.
 
 ## 4. Everyday use
 
@@ -69,6 +69,8 @@ Change them at `chrome://extensions/shortcuts` (the options page has a link).
 - **Pause:** 1 hour, or until tomorrow.
 - **Today:** estimated cost and number of checks.
 - **Scratchpad:** paste any text, rewrite it, copy the result.
+- On browser pages, the Web Store and PDFs it says **Not available on this page**; the Scratchpad still works.
+- Links to the **practice page** and to **Change the hotkey**.
 
 ## 7. Costs
 
@@ -82,7 +84,7 @@ Change them at `chrome://extensions/shortcuts` (the options page has a link).
 cd ~/Apps/nib && git pull && npm ci && npm run build
 ```
 
-Then `chrome://extensions` → Nib → **reload** (↻), and reload any open tabs where you write.
+Then `chrome://extensions` → Nib → **reload** (↻). Open tabs on the sites you turned on get the new version by themselves; on other sites the next hotkey press starts it.
 
 ## 9. Backup and other computers
 

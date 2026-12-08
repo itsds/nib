@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { browser } from 'wxt/browser';
-import { MAX_BATCH } from './constants';
+import { MAX_BATCH, MAX_REWRITE_CHARS } from './constants';
 import { ERROR_CODES, NibError, type ErrorCode } from './errors';
 import { isOrigin } from './guards';
 import { COMMAND_NAMES, LOG_EVENTS } from './log';
@@ -74,6 +74,9 @@ export const requestSchema = z.discriminatedUnion('type', [
     paragraphs: z.array(paragraphSchema).min(1).max(MAX_BATCH.paragraphs),
   }),
   z.object({ type: z.literal('budget.status') }),
+  /** What a content script needs to know. Content scripts can't read chrome.storage (PLAN 3.10, rule 1). */
+  z.object({ type: z.literal('content.config') }),
+  z.object({ type: z.literal('options.open') }),
   z.object({ type: z.literal('site.toggle'), origin: originSchema, enabled: z.boolean() }),
   z.object({ type: z.literal('pause.set'), until: z.number().int().nonnegative().nullable() }),
   z.object({
@@ -95,6 +98,8 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'key.test': 'extension-page',
   'check.request': 'any',
   'budget.status': 'any',
+  'content.config': 'any',
+  'options.open': 'any',
   'site.toggle': 'extension-page',
   'pause.set': 'extension-page',
   'diag.event': 'any',
@@ -127,6 +132,17 @@ export const responseSchemas = {
     capUsd: z.number().nonnegative(),
     state: z.enum(['ok', 'warn', 'stop']),
   }),
+  'content.config': z
+    .object({
+      /** Nib's content script is registered for this site, or this is one of Nib's own pages. */
+      siteEnabled: z.boolean(),
+      showBadge: z.boolean(),
+      paused: z.boolean(),
+      theme: z.enum(['auto', 'light', 'dark']),
+      keyState: keyStateSchema,
+    })
+    .strict(),
+  'options.open': z.object({ opened: z.literal(true) }),
   'site.toggle': z.object({ enabled: z.boolean() }),
   'pause.set': z.object({ pausedUntil: z.number().nullable() }),
   'diag.event': z.object({ recorded: z.boolean() }),
@@ -152,6 +168,22 @@ export const pushSchema = z.discriminatedUnion('type', [
     usage: usageSchema,
   }),
   z.object({ type: z.literal('check.error'), reqId: reqIdSchema, code: errorCodeSchema }),
+  /** Is a Nib content script running in this tab? Answered with `{ pong: true }`. */
+  z.object({ type: z.literal('nib.ping') }),
+  /**
+   * The hotkey or the context menu: open the panel, or close it if it's open (USR-07).
+   * `focused`: only the innermost focused frame answers. `this`: the frame the
+   * background addressed with `frameId` answers.
+   */
+  z.object({
+    type: z.literal('panel.toggle'),
+    source: z.enum(['command', 'menu']),
+    target: z.enum(['focused', 'this']),
+  }),
+  /** The site was turned off or its permission removed: remove Nib's UI now (USR-04, EXT-04). */
+  z.object({ type: z.literal('site.disabled'), origin: originSchema }),
+  /** Settings changed: ask for `content.config` again. */
+  z.object({ type: z.literal('config.changed') }),
 ]);
 export type Push = z.infer<typeof pushSchema>;
 
@@ -169,16 +201,28 @@ export const REWRITE_MODES = [
   'simplify',
   'custom',
 ] as const;
+export type RewriteMode = (typeof REWRITE_MODES)[number];
 
 export const rewriteClientMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('start'),
     mode: z.enum(REWRITE_MODES),
-    text: z.string().min(1),
+    // Longer text gets TOO_LARGE from the background (RWR-10), not a schema error.
+    text: z
+      .string()
+      .min(1)
+      .max(MAX_REWRITE_CHARS * 4),
     instruction: z.string().max(1_000).optional(),
     site: originSchema.nullable(),
+    /** You confirmed a rewrite over the daily cap (only allowed when hard stop is off, NET-07). */
+    confirmOverBudget: z.boolean().optional(),
   }),
   z.object({ type: z.literal('cancel') }),
+  /**
+   * Sent every few seconds while a rewrite runs. Each message resets Chrome's
+   * idle timer, so the service worker isn't stopped mid-stream (EXT-01).
+   */
+  z.object({ type: z.literal('keepalive') }),
 ]);
 export type RewriteClientMessage = z.infer<typeof rewriteClientMessageSchema>;
 
@@ -191,7 +235,12 @@ export const rewriteServerMessageSchema = z.discriminatedUnion('type', [
     usage: usageSchema,
     stopReason: z.string().nullable(),
   }),
-  z.object({ type: z.literal('error'), code: errorCodeSchema }),
+  z.object({
+    type: z.literal('error'),
+    code: errorCodeSchema,
+    /** BUDGET_EXCEEDED only: you may confirm and go over the cap (hard stop is off). */
+    canOverride: z.boolean().optional(),
+  }),
 ]);
 export type RewriteServerMessage = z.infer<typeof rewriteServerMessageSchema>;
 

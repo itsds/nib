@@ -2,7 +2,7 @@
 
 A personal, Grammarly-style writing assistant for the browser. Nib underlines real mistakes as you type in Gmail, claude.ai, LinkedIn, Slack and more, fixes them in one click, and rewrites a selection or a whole message on demand: polish, professional, friendly, concise. It runs on the Claude API with your own key.
 
-**Status:** Phase 0 (foundation) is done (`v0.0.1`); Phase 1 (rewrite MVP) is next. The extension loads, opens its options page on first run, tests and saves your API key, and lets you choose models. See the status table in [CLAUDE.md](CLAUDE.md) and the phases in [docs/PLAN.md](docs/PLAN.md).
+**Status:** Phase 0 (foundation) is done (`v0.0.1`); Phase 1 (rewrite MVP) is in review. Nib tests and saves your API key and rewrites text on any site: the hotkey, the Nib badge or the context menu open a panel that streams a rewrite you can Replace, Insert below or Copy, and `Ctrl+Z` undoes it. The popup turns Nib on or off per site, pauses it, shows today's spend and has a Scratchpad, and there is a practice page. Live checking arrives in Phase 3. See the status table in [CLAUDE.md](CLAUDE.md) and the phases in [docs/PLAN.md](docs/PLAN.md).
 
 ## Quick start
 

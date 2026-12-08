@@ -3,6 +3,7 @@ import { createHandlers, type HandlerDeps } from '../../../src/background/handle
 import { createKeyStatusStore } from '../../../src/background/key-status';
 import type { Handler } from '../../../src/background/router';
 import { createSecretStore } from '../../../src/background/secrets';
+import type { SiteRegistry } from '../../../src/background/sites';
 import type { Engine, TestKeyResult } from '../../../src/engine/engine';
 import { createLogger } from '../../../src/shared/log';
 import type { KeyState, RequestType } from '../../../src/shared/messages';
@@ -219,6 +220,169 @@ describe('key handlers', () => {
     });
     await expect(handlers['key.clear']?.({ type: 'key.clear' }, ctx)).resolves.toEqual({
       cleared: true,
+    });
+  });
+});
+
+describe('content and popup handlers', () => {
+  const NOW = 1_800_000_000_000;
+
+  function withSites(sites: Partial<SiteRegistry> = {}) {
+    const mem = memoryStorage();
+    const settings = createSettingsStore(mem.area, mem.changes);
+    const secrets = createSecretStore(mem.area);
+    const opened: string[] = [];
+    const enable = vi.fn(() => Promise.resolve(true));
+    const disable = vi.fn(() => Promise.resolve());
+    const registry = { enable, disable, ...sites } as unknown as SiteRegistry;
+    const handlers = createHandlers({
+      secrets,
+      keyStatus: createKeyStatusStore(mem.area),
+      settings,
+      engine: {} as Engine,
+      log: createLogger(),
+      isOnline: () => true,
+      sites: registry,
+      openOptions: () => {
+        opened.push('options');
+        return Promise.resolve();
+      },
+      now: () => NOW,
+    });
+    return { handlers, settings, secrets, enable, disable, opened };
+  }
+
+  const fromPage = (url: string) => ({ sender: { id: 'x', url }, fromExtensionPage: false });
+
+  it("NET-07: budget.status reports today's spend from the budget", async () => {
+    const mem = memoryStorage();
+    const base = {
+      secrets: createSecretStore(mem.area),
+      keyStatus: createKeyStatusStore(mem.area),
+      settings: createSettingsStore(mem.area, mem.changes),
+      engine: {} as Engine,
+      log: createLogger(),
+      isOnline: () => true,
+    };
+    const status = { spentTodayUsd: 0.85, capUsd: 1, state: 'warn' as const };
+    const handlers = createHandlers({ ...base, budget: { status: () => Promise.resolve(status) } });
+    expect(
+      await handlers['budget.status']?.({ type: 'budget.status' }, fromPage('https://a.test/')),
+    ).toEqual(status);
+    await expect(
+      createHandlers(base)['budget.status']?.(
+        { type: 'budget.status' },
+        fromPage('https://a.test/'),
+      ),
+    ).rejects.toThrow('no budget');
+  });
+
+  it('PRV-01: content.config tells a content script on a site that is not enabled', async () => {
+    const { handlers } = withSites();
+    const config = await handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://news.test/article'),
+    );
+    expect(config).toEqual({
+      siteEnabled: false,
+      showBadge: true,
+      paused: false,
+      theme: 'auto',
+      keyState: 'missing',
+    });
+  });
+
+  it('content.config reports an enabled site, pause and key state, and never the key (PRV-03)', async () => {
+    const { handlers, settings, secrets } = withSites();
+    await secrets.set(GOOD);
+    await settings.update((s) => ({
+      ...s,
+      pausedUntil: NOW + 1000,
+      sites: { 'https://claude.ai': { live: true, formality: 'casual' } },
+    }));
+    const config = await handlers['content.config']?.(
+      { type: 'content.config' },
+      fromPage('https://claude.ai/new'),
+    );
+    expect(config).toMatchObject({ siteEnabled: true, paused: true, keyState: 'unknown' });
+    expect(JSON.stringify(config)).not.toContain('GOODKEY');
+  });
+
+  it("Nib's own pages (the practice page) count as enabled", async () => {
+    const { handlers } = withSites();
+    const config = await handlers['content.config']?.({ type: 'content.config' }, ctx);
+    expect(config?.siteEnabled).toBe(true);
+  });
+
+  it('options.open opens the options page (NET-01: "Add your API key" links there)', async () => {
+    const { handlers, opened } = withSites();
+    expect(await handlers['options.open']?.({ type: 'options.open' }, ctx)).toEqual({
+      opened: true,
+    });
+    expect(opened).toEqual(['options']);
+  });
+
+  it('site.toggle enables and disables through the registry', async () => {
+    const { handlers, enable, disable } = withSites();
+    const origin = 'https://claude.ai';
+    expect(
+      await handlers['site.toggle']?.({ type: 'site.toggle', origin, enabled: true }, ctx),
+    ).toEqual({
+      enabled: true,
+    });
+    expect(enable).toHaveBeenCalledWith(origin);
+    expect(
+      await handlers['site.toggle']?.({ type: 'site.toggle', origin, enabled: false }, ctx),
+    ).toEqual({
+      enabled: false,
+    });
+    expect(disable).toHaveBeenCalledWith(origin);
+  });
+
+  it('site.toggle reports false when Chrome did not grant the site', async () => {
+    const { handlers } = withSites({ enable: vi.fn(() => Promise.resolve(false)) });
+    expect(
+      await handlers['site.toggle']?.(
+        { type: 'site.toggle', origin: 'https://x.test', enabled: true },
+        ctx,
+      ),
+    ).toEqual({ enabled: false });
+  });
+
+  it('USR-05: pause.set saves a future end time and clears past ones', async () => {
+    const { handlers, settings } = withSites();
+    expect(
+      await handlers['pause.set']?.({ type: 'pause.set', until: NOW + 3_600_000 }, ctx),
+    ).toEqual({
+      pausedUntil: NOW + 3_600_000,
+    });
+    expect((await settings.get()).pausedUntil).toBe(NOW + 3_600_000);
+    expect(await handlers['pause.set']?.({ type: 'pause.set', until: NOW - 1 }, ctx)).toEqual({
+      pausedUntil: null,
+    });
+    expect(await handlers['pause.set']?.({ type: 'pause.set', until: null }, ctx)).toEqual({
+      pausedUntil: null,
+    });
+  });
+
+  it('without a registry or options opener, the handlers still answer', async () => {
+    const mem = memoryStorage();
+    const handlers = createHandlers({
+      secrets: createSecretStore(mem.area),
+      keyStatus: createKeyStatusStore(mem.area),
+      settings: createSettingsStore(mem.area, mem.changes),
+      engine: {} as Engine,
+      log: createLogger(),
+      isOnline: () => true,
+    });
+    expect(
+      await handlers['site.toggle']?.(
+        { type: 'site.toggle', origin: 'https://x.test', enabled: true },
+        ctx,
+      ),
+    ).toEqual({ enabled: false });
+    expect(await handlers['options.open']?.({ type: 'options.open' }, ctx)).toEqual({
+      opened: true,
     });
   });
 });

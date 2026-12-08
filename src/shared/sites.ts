@@ -1,0 +1,126 @@
+import type { Formality, Settings } from './settings';
+
+/**
+ * Sites Nib knows about (docs/PLAN.md section 3.6) and URL helpers shared by
+ * the background, the popup and the content script. Pure functions: no DOM,
+ * no chrome.* calls.
+ */
+
+export interface PresetSite {
+  readonly id: string;
+  readonly name: string;
+  readonly origins: readonly string[];
+  readonly formality: Formality;
+}
+
+export const PRESET_SITES: readonly PresetSite[] = [
+  { id: 'gmail', name: 'Gmail', origins: ['https://mail.google.com'], formality: 'neutral' },
+  {
+    id: 'outlook',
+    name: 'Outlook (web)',
+    origins: [
+      'https://outlook.office.com',
+      'https://outlook.live.com',
+      'https://outlook.office365.com',
+    ],
+    formality: 'neutral',
+  },
+  { id: 'linkedin', name: 'LinkedIn', origins: ['https://www.linkedin.com'], formality: 'formal' },
+  { id: 'claude', name: 'claude.ai', origins: ['https://claude.ai'], formality: 'casual' },
+  { id: 'chatgpt', name: 'ChatGPT', origins: ['https://chatgpt.com'], formality: 'casual' },
+  { id: 'slack', name: 'Slack (web)', origins: ['https://app.slack.com'], formality: 'casual' },
+  {
+    id: 'whatsapp',
+    name: 'WhatsApp Web',
+    origins: ['https://web.whatsapp.com'],
+    formality: 'casual',
+  },
+  { id: 'github', name: 'GitHub', origins: ['https://github.com'], formality: 'neutral' },
+];
+
+export function presetFor(origin: string): PresetSite | null {
+  return PRESET_SITES.find((site) => site.origins.includes(origin)) ?? null;
+}
+
+/** The formality a site starts with: its preset's, otherwise neutral. */
+export function defaultFormality(origin: string): Formality {
+  return presetFor(origin)?.formality ?? 'neutral';
+}
+
+/** The web origin of a URL (`https://mail.google.com`), or null for anything that isn't http(s). */
+export function originOf(url: string | undefined | null): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The match pattern for an origin, used for permissions and content-script
+ * registration. Chrome match patterns can't carry a port, so the pattern
+ * covers every port of that host.
+ */
+export function originPattern(origin: string): string {
+  const url = new URL(origin);
+  return `${url.protocol}//${url.hostname}/*`;
+}
+
+/**
+ * Where Nib can work.
+ * - `restricted`: Chrome lets no extension run there (chrome:// pages, the Web
+ *   Store, the PDF viewer, view-source:) (EXT-07).
+ * - `canvas`: the editor draws text on a canvas, so Nib can't read it (FLD-18).
+ */
+export type PageSupport = 'ok' | 'restricted' | 'canvas';
+
+const STORE_HOSTS = ['chromewebstore.google.com', 'microsoftedge.microsoft.com'];
+
+export function pageSupport(url: string | undefined | null): PageSupport {
+  if (!url || originOf(url) === null) return 'restricted';
+  const { hostname, pathname } = new URL(url);
+  if (STORE_HOSTS.includes(hostname)) return 'restricted';
+  if (hostname === 'chrome.google.com' && pathname.startsWith('/webstore')) return 'restricted';
+  if (/\.pdf$/i.test(pathname)) return 'restricted';
+  if (
+    hostname === 'docs.google.com' &&
+    /^\/(document|spreadsheets|presentation)\//.test(pathname)
+  ) {
+    return 'canvas';
+  }
+  return 'ok';
+}
+
+/** Is this origin one of your enabled sites? */
+export function isOriginEnabled(settings: Pick<Settings, 'sites'>, origin: string | null): boolean {
+  return origin !== null && Object.hasOwn(settings.sites, origin);
+}
+
+/** Nib's practice page, relative to the extension's root. */
+export const PRACTICE_PAGE = 'practice.html';
+
+/** What the popup says about the page you're on (EXT-07, FLD-18). */
+export type SiteView =
+  | { kind: 'restricted' }
+  | { kind: 'practice' }
+  | { kind: 'canvas'; origin: string; host: string }
+  | { kind: 'enabled' | 'off'; origin: string; host: string };
+
+/** `extensionOrigin` is `chrome.runtime.getURL('/')`, to recognise the practice page. */
+export function describeSite(
+  url: string | undefined | null,
+  settings: Pick<Settings, 'sites'>,
+  extensionOrigin?: string,
+): SiteView {
+  if (extensionOrigin && url?.startsWith(`${extensionOrigin}${PRACTICE_PAGE}`)) {
+    return { kind: 'practice' };
+  }
+  const origin = pageSupport(url) === 'restricted' ? null : originOf(url ?? '');
+  if (!origin) return { kind: 'restricted' };
+  const host = new URL(origin).host;
+  if (pageSupport(url) === 'canvas') return { kind: 'canvas', origin, host };
+  return { kind: isOriginEnabled(settings, origin) ? 'enabled' : 'off', origin, host };
+}

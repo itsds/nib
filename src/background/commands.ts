@@ -1,0 +1,162 @@
+import type { Logger } from '../shared/log';
+import type { Push } from '../shared/messages';
+import { pageSupport } from '../shared/sites';
+import { CONTENT_SCRIPT_FILE } from './sites';
+
+/**
+ * The `open-panel` hotkey and the "Rewrite with Nib" context menu
+ * (docs/PLAN.md section 3.4, step 1; D-08).
+ *
+ * A frame that already runs Nib answers first. On a site you haven't enabled
+ * there is no content script yet, so Nib injects it one time through
+ * `activeTab`, which Chrome grants for this tab because you pressed the hotkey
+ * or clicked the menu (PRV-01: nothing is read before you act). Pages where
+ * scripts can't run get the popup instead (EXT-07, FLD-18). Nib's own pages
+ * (the practice page) run the content code themselves, so they are only asked.
+ */
+
+export const MENU_ID = 'nib-rewrite';
+export const MENU_TITLE = 'Rewrite with Nib';
+
+export type PanelSource = 'command' | 'menu';
+export type OpenResult = 'opened' | 'injected' | 'popup' | 'failed';
+
+export interface CommandTab {
+  id?: number | undefined;
+  url?: string | undefined;
+  windowId?: number | undefined;
+}
+
+export interface CommandsDeps {
+  tabs: {
+    sendMessage(tabId: number, message: Push, options?: { frameId?: number }): Promise<unknown>;
+    query(info: { active: true; lastFocusedWindow: true }): Promise<CommandTab[]>;
+  };
+  scripting: {
+    executeScript(injection: {
+      target: { tabId: number; frameIds: number[] };
+      files: string[];
+    }): Promise<unknown>;
+  };
+  /** `chrome.action.openPopup`. Rejects when Chrome won't open it. */
+  openPopup(windowId: number | undefined): Promise<void>;
+  /** `chrome.runtime.getURL('/')`: Nib's own pages start with it. */
+  extensionOrigin?: string;
+  log: Logger;
+}
+
+export interface MenusApi {
+  removeAll(): Promise<void>;
+  create(properties: { id: string; title: string; contexts: ['editable', 'selection'] }): void;
+}
+
+function isHandled(reply: unknown): boolean {
+  return (
+    typeof reply === 'object' && reply !== null && (reply as { handled?: unknown }).handled === true
+  );
+}
+
+export function createCommands(deps: CommandsDeps) {
+  const { tabs, scripting, log, extensionOrigin } = deps;
+
+  function ownPage(url: string | undefined): boolean {
+    return Boolean(extensionOrigin && url?.startsWith(extensionOrigin));
+  }
+
+  async function ask(
+    tabId: number,
+    source: PanelSource,
+    frameId: number | undefined,
+  ): Promise<boolean> {
+    const message: Push = {
+      type: 'panel.toggle',
+      source,
+      target: frameId === undefined ? 'focused' : 'this',
+    };
+    try {
+      const reply =
+        frameId === undefined
+          ? await tabs.sendMessage(tabId, message)
+          : await tabs.sendMessage(tabId, message, { frameId });
+      return isHandled(reply);
+    } catch {
+      // No Nib in that frame (or an old copy whose extension context is gone).
+      return false;
+    }
+  }
+
+  async function inject(tabId: number, frameId: number): Promise<boolean> {
+    try {
+      await scripting.executeScript({
+        target: { tabId, frameIds: [frameId] },
+        files: [CONTENT_SCRIPT_FILE],
+      });
+      return true;
+    } catch {
+      // Chrome refused: a restricted page, or no access to this frame.
+      return false;
+    }
+  }
+
+  async function popup(windowId: number | undefined): Promise<OpenResult> {
+    try {
+      await deps.openPopup(windowId);
+      return 'popup';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  async function run(
+    tab: CommandTab,
+    source: PanelSource,
+    frameId: number | undefined,
+  ): Promise<OpenResult> {
+    if (tab.id === undefined) return popup(tab.windowId);
+    const tabId = tab.id;
+    if (ownPage(tab.url)) {
+      return (await ask(tabId, source, frameId)) ? 'opened' : popup(tab.windowId);
+    }
+    if (tab.url !== undefined && pageSupport(tab.url) !== 'ok') return popup(tab.windowId);
+
+    // The hotkey goes to the focused frame; the menu names its frame.
+    if (frameId === undefined && (await ask(tabId, source, undefined))) return 'opened';
+    const frames = frameId !== undefined && frameId !== 0 ? [frameId, 0] : [0];
+    for (const frame of frames) {
+      if (await ask(tabId, source, frame)) return 'opened';
+      if ((await inject(tabId, frame)) && (await ask(tabId, source, frame))) return 'injected';
+    }
+    return popup(tab.windowId);
+  }
+
+  /** Open or close the panel in `tab`. `frameId` comes from the context menu. */
+  async function openPanel(
+    tab: CommandTab,
+    source: PanelSource,
+    frameId?: number,
+  ): Promise<OpenResult> {
+    const result = await run(tab, source, frameId);
+    log.info('command', { kind: `${source}.${result}` });
+    return result;
+  }
+
+  /** `chrome.commands.onCommand`. Only `open-panel` acts in Phase 1. */
+  async function onCommand(name: string, tab?: CommandTab): Promise<OpenResult | null> {
+    if (name !== 'open-panel') {
+      log.info('command', { kind: name });
+      return null;
+    }
+    const target = tab ?? (await tabs.query({ active: true, lastFocusedWindow: true }))[0];
+    return openPanel(target ?? {}, 'command');
+  }
+
+  return { openPanel, onCommand };
+}
+
+export type Commands = ReturnType<typeof createCommands>;
+
+/** The context menu item, created on install and update. */
+export async function createMenus(menus: MenusApi): Promise<void> {
+  await menus.removeAll();
+  menus.create({ id: MENU_ID, title: MENU_TITLE, contexts: ['editable', 'selection'] });
+}

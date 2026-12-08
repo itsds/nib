@@ -1,5 +1,5 @@
 import type { ErrorCode, ModelField } from '../shared/errors';
-import type { Issue, Usage } from '../shared/messages';
+import type { Issue, RewriteMode, Usage } from '../shared/messages';
 import type { Dialect, Formality, Settings } from '../shared/settings';
 
 /**
@@ -41,9 +41,10 @@ export interface RewriteRequest {
   apiKey: string;
   model: string;
   effort: Settings['effort']['rewrite'];
-  mode: string;
+  mode: RewriteMode;
   text: string;
-  instruction?: string;
+  instruction?: string | undefined;
+  dialect: Dialect;
   styleProfile: string;
   signal?: AbortSignal;
 }
@@ -51,7 +52,18 @@ export interface RewriteRequest {
 export type RewriteEvent =
   | { type: 'thinking' }
   | { type: 'delta'; text: string }
-  | { type: 'done'; fullText: string; usage: Usage; stopReason: string | null };
+  | {
+      type: 'done';
+      fullText: string;
+      /** Tokens of the attempt that produced the text, and the model that ran it. */
+      usage: Usage;
+      /**
+       * Every billed attempt, each with its own model: a refusal fallback runs a
+       * second model in the same request. The budget prices each one.
+       */
+      billed: Usage[];
+      stopReason: string | null;
+    };
 
 export interface Engine {
   readonly kind: 'claude' | 'mock';

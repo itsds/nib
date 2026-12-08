@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nib practice page</title>
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <h1>Practice with Nib</h1>
+        <p class="muted">
+          These boxes are full of mistakes. Nothing you type here leaves this page unless you ask
+          for a rewrite.
+        </p>
+      </header>
+
+      <section class="card how" aria-labelledby="how-title">
+        <h2 id="how-title">How to try it</h2>
+        <ol>
+          <li>Click into a box below, or select a few words in it.</li>
+          <li>
+            Press <span id="practice-hotkey" class="hotkey">Ctrl+Shift+Space</span>, click the Nib
+            badge, or right-click and choose <strong>Rewrite with Nib</strong>.
+          </li>
+          <li>
+            Pick a mode, read the rewrite, then <strong>Replace</strong> or <strong>Copy</strong>.
+          </li>
+          <li>
+            Changed your mind? Press <kbd>Ctrl</kbd>+<kbd>Z</kbd> in the box, or use
+            <strong>Back to original</strong>.
+          </li>
+        </ol>
+        <p class="muted" id="practice-hotkey-help">
+          <button type="button" class="link" id="practice-shortcuts">Change the hotkey</button>
+        </p>
+      </section>
+
+      <div id="practice-editors">
+        <section class="card" aria-labelledby="subject-label">
+          <h2>
+            <label id="subject-label" for="practice-subject">Subject line (a one-line input)</label>
+          </h2>
+          <input
+            id="practice-subject"
+            type="text"
+            autocomplete="off"
+            value="quick question abuot tomorows meeting"
+          />
+        </section>
+
+        <section class="card" aria-labelledby="email-label">
+          <h2><label id="email-label" for="practice-email">Email (a plain text box)</label></h2>
+          <textarea id="practice-email" rows="9" autocomplete="off" spellcheck="false">
+hi sam,
+
+i has a apple and their going to the park tomorow. me and him was thinking we could of met earlier but its fine, we will meet their at 5 pm on May 3.
+
+can you send me the $1,200 invoice before then? let me know if you have any question's.
+
+thanks</textarea>
+        </section>
+
+        <section class="card" aria-labelledby="notes-label">
+          <h2 id="notes-label">Meeting notes (a rich text editor)</h2>
+          <!-- prettier-ignore -->
+          <div id="practice-notes" class="rich" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="notes-label" spellcheck="false"><p>We <strong>defintely</strong> need to finalise the budget before friday, the team have alot of questions about it.</p><p>Priya will send the 3 options to everyone by 10 am. Each option cost less then $500 a month.</p></div>
+        </section>
+
+        <section class="card" aria-labelledby="password-label">
+          <h2>
+            <label id="password-label" for="practice-password"
+              >Password (Nib never reads this box)</label
+            >
+          </h2>
+          <input
+            id="practice-password"
+            type="password"
+            autocomplete="off"
+            value="not-a-real-password"
+          />
+        </section>
+      </div>
+
+      <p>
+        <button type="button" class="secondary" id="practice-reset">Start over</button>
+      </p>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

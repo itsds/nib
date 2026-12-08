@@ -1,0 +1,373 @@
+import { h, render } from 'preact';
+import { browser } from 'wxt/browser';
+import type { ContentScriptContext } from 'wxt/utils/content-script-context';
+import { log } from '../shared/log';
+import { type ResponseOf, pushSchema, sendRequest } from '../shared/messages';
+import { connectRewrite } from '../shared/rewrite-client';
+import { type ApplySession, createApplySession } from './apply-session';
+import { BADGE_SIZE } from './ui/Badge';
+import { chooseBadgeSpot, fieldHitTest, panelPlacement } from './badge-position';
+import { copyText } from './clipboard';
+import type { Field } from './fields/eligibility';
+import { createFieldWatcher } from './fields/watcher';
+import { type Layer, createLayer } from './layer';
+import { type Scope, extractScope } from './scope';
+import { App, type AppState } from './ui/App';
+import type { PanelActions, PanelSource } from './ui/RewritePanel';
+import css from './ui/styles.css?inline';
+
+/**
+ * Nib in one frame of a page (docs/PLAN.md section 3.1). It finds the field
+ * you're in, shows the Badge on enabled sites, and opens the Rewrite Panel
+ * when you ask. It never makes network requests (PLAN 3.10, rule 2): all
+ * work goes through messages to the background.
+ */
+
+type Config = ResponseOf<'content.config'>;
+
+export interface ContentOptions {
+  /** Nib's own practice page: an extension page that runs this code directly. */
+  practice?: boolean;
+}
+
+export interface NibContent {
+  destroy(): void;
+}
+
+const TOAST_MS = 5_000;
+const BLUR_GRACE_MS = 150;
+
+/**
+ * The innermost focused frame: it has focus and its active element isn't a
+ * child frame. At most one frame in a tab matches, so the hotkey never opens
+ * two panels (USR-07). If no frame with Nib matches, the background asks the
+ * top frame directly.
+ */
+function isFocusedFrame(): boolean {
+  const active = document.activeElement;
+  return (
+    document.hasFocus() &&
+    !(active instanceof HTMLIFrameElement || active instanceof HTMLFrameElement)
+  );
+}
+
+export function startContent(ctx: ContentScriptContext, options: ContentOptions = {}): NibContent {
+  const life = new AbortController();
+  const { signal } = life;
+  let config: Config = {
+    siteEnabled: Boolean(options.practice),
+    showBadge: false,
+    paused: false,
+    theme: 'auto',
+    keyState: 'unknown',
+  };
+  let layer: Layer | null = null;
+  let state: AppState = { badge: null, panel: null, toast: null };
+  let session: {
+    scope: Scope;
+    restore: () => void;
+    observer: MutationObserver | null;
+    applier: ApplySession | null;
+  } | null = null;
+  let panelKey = 0;
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let blurTimer: ReturnType<typeof setTimeout> | undefined;
+  let badgeFrame = 0;
+  let destroyed = false;
+
+  function ensureLayer(): Layer {
+    if (!layer) {
+      // E2E builds keep the shadow root open so Playwright can see the UI.
+      layer = createLayer({ css, mode: import.meta.env.MODE === 'e2e' ? 'open' : 'closed' });
+      layer.setTheme(config.theme);
+    }
+    return layer;
+  }
+
+  function paint(): void {
+    if (destroyed) return;
+    if (!layer && !state.badge && !state.panel && !state.toast) return;
+    render(h(App, { state, onBadge: () => openPanel() }), ensureLayer().mount);
+  }
+
+  function set(patch: Partial<AppState>): void {
+    state = { ...state, ...patch };
+    paint();
+  }
+
+  /** "Press Ctrl+V" and Applier errors (task 1.8). */
+  function toast(text: string, ok: boolean): void {
+    clearTimeout(toastTimer);
+    set({ toast: { id: Date.now(), text, ok } });
+    toastTimer = setTimeout(() => set({ toast: null }), TOAST_MS);
+  }
+
+  /** Stop everything: the context was invalidated (EXT-02) or the site was turned off (USR-04). */
+  function destroy(): void {
+    if (destroyed) return;
+    closePanel(false);
+    destroyed = true;
+    life.abort();
+    clearTimeout(toastTimer);
+    clearTimeout(blurTimer);
+    cancelAnimationFrame(badgeFrame);
+    if (layer) {
+      render(null, layer.mount);
+      layer.destroy();
+      layer = null;
+    }
+    try {
+      browser.runtime.onMessage.removeListener(onPush);
+    } catch {
+      // The extension context is already gone.
+    }
+  }
+
+  /** True when this copy of Nib can't talk to the background any more (Nib was reloaded or updated). */
+  function invalid(): boolean {
+    if (ctx.isInvalid) {
+      destroy();
+      return true;
+    }
+    return false;
+  }
+
+  async function loadConfig(): Promise<void> {
+    try {
+      config = await sendRequest({ type: 'content.config' });
+    } catch {
+      invalid();
+      return;
+    }
+    layer?.setTheme(config.theme);
+    scheduleBadge();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Badge (task 1.5)
+  // ---------------------------------------------------------------------------
+
+  const watcher = createFieldWatcher({
+    signal,
+    onFocus: () => {
+      if (invalid()) return;
+      clearTimeout(blurTimer);
+      scheduleBadge();
+    },
+    onBlur: () => {
+      clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        if (!watcher.current()) set({ badge: null });
+      }, BLUR_GRACE_MS);
+    },
+  });
+
+  function badgeAllowed(): boolean {
+    return config.siteEnabled && config.showBadge && !config.paused && !state.panel;
+  }
+
+  /** Reads layout in one animation frame, then writes once (CLAUDE.md performance rule). */
+  function scheduleBadge(): void {
+    if (destroyed || badgeFrame) return;
+    badgeFrame = requestAnimationFrame(() => {
+      badgeFrame = 0;
+      const field = watcher.current();
+      if (!field || !badgeAllowed()) {
+        if (state.badge) set({ badge: null });
+        return;
+      }
+      const rect = field.el.getBoundingClientRect();
+      const spot = chooseBadgeSpot(
+        rect,
+        BADGE_SIZE,
+        { width: window.innerWidth, height: window.innerHeight },
+        fieldHitTest(document, field.el, layer?.host ?? null),
+      );
+      const next = spot ? { x: Math.round(spot.x), y: Math.round(spot.y) } : null;
+      if (next?.x !== state.badge?.x || next?.y !== state.badge?.y) set({ badge: next });
+    });
+  }
+
+  const relayout = () => {
+    if (state.badge) scheduleBadge();
+  };
+  window.addEventListener('scroll', relayout, { capture: true, passive: true, signal });
+  window.addEventListener('resize', relayout, { passive: true, signal });
+
+  // ---------------------------------------------------------------------------
+  // Panel (task 1.4)
+  // ---------------------------------------------------------------------------
+
+  function sourceOf(scope: Scope): PanelSource {
+    return {
+      kind: scope.kind,
+      text: scope.text,
+      rich: scope.rich,
+      tooLong: scope.tooLong,
+      site: location.protocol.startsWith('http') ? location.origin : null,
+    };
+  }
+
+  /** Put focus and the selection back where they were (Esc, Close). */
+  function restorerFor(field: Field | null): () => void {
+    if (!field) return () => undefined;
+    const el = field.el;
+    if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+      const { selectionStart, selectionEnd } = el;
+      return () => {
+        el.focus({ preventScroll: true });
+        if (selectionStart !== null && selectionEnd !== null)
+          el.setSelectionRange(selectionStart, selectionEnd);
+      };
+    }
+    const selection = document.getSelection();
+    const range =
+      selection && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null;
+    return () => {
+      el.focus({ preventScroll: true });
+      if (range && el.contains(range.startContainer)) {
+        const current = document.getSelection();
+        current?.removeAllRanges();
+        current?.addRange(range);
+      }
+    };
+  }
+
+  /** A diagnostics event for the background's log: kinds and counts, never text (APL-10). */
+  function diag(kind: string, meta: { ok?: boolean; count?: number; chars?: number } = {}): void {
+    log.info('diag', { kind, ...meta });
+    void sendRequest({ type: 'diag.event', event: 'diag', meta: { kind, ...meta } }).catch(() =>
+      invalid(),
+    );
+  }
+
+  function actionsFor(applier: ApplySession | null): PanelActions {
+    const base: PanelActions = {
+      copy: (text) => copyText(text, layer),
+      openOptions: () => {
+        void sendRequest({ type: 'options.open' }).catch(() => invalid());
+      },
+      close: () => closePanel(true),
+    };
+    if (!applier) return base;
+    return {
+      ...base,
+      replace: (text, force) => applier.apply('replace', text, force),
+      insertBelow: (text, force) => applier.apply('insert', text, force),
+      backToOriginal: () => applier.backToOriginal(),
+      refresh: () => {
+        const scope = applier.refresh();
+        if (session) session.scope = scope;
+        return sourceOf(scope);
+      },
+    };
+  }
+
+  /** RWR-15: the field went away (compose closed, route change): close and abort. */
+  function watchField(field: Field | null): MutationObserver | null {
+    if (!field) return null;
+    let queued = false;
+    const observer = new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        if (session && !field.el.isConnected) closePanel(false);
+      });
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    return observer;
+  }
+
+  function openPanel(): void {
+    if (invalid()) return;
+    const field = watcher.resolve();
+    const scope = extractScope(field);
+    const rect = field ? field.el.getBoundingClientRect() : null;
+    const place = panelPlacement(rect, { width: window.innerWidth, height: window.innerHeight });
+    const applier = createApplySession(scope, {
+      copy: (text) => copyText(text, layer),
+      toast,
+      diag,
+    });
+    session = { scope, restore: restorerFor(field), observer: watchField(field), applier };
+    panelKey += 1;
+    set({
+      badge: null,
+      panel: {
+        key: panelKey,
+        source: sourceOf(scope),
+        actions: actionsFor(applier),
+        connect: connectRewrite,
+        variant: 'page',
+        style: {
+          left: `${place.left}px`,
+          ...(place.top !== undefined ? { top: `${place.top}px` } : {}),
+          ...(place.bottom !== undefined ? { bottom: `${place.bottom}px` } : {}),
+          maxHeight: `${place.maxHeight}px`,
+        },
+      },
+    });
+    log.debug('command', { kind: 'panel.open', chars: scope.text.length });
+  }
+
+  /** Unmounting the panel aborts its request (RWR-03). */
+  function closePanel(restoreFocus: boolean): void {
+    if (!session) return;
+    const { restore, observer } = session;
+    observer?.disconnect();
+    session = null;
+    set({ panel: null });
+    if (restoreFocus) restore();
+    scheduleBadge();
+  }
+
+  function togglePanel(): void {
+    // USR-07: the hotkey twice closes the panel; never two panels.
+    if (session) closePanel(true);
+    else openPanel();
+  }
+
+  // SPA navigation closes the panel too (RWR-15).
+  window.addEventListener('popstate', () => closePanel(false), { signal });
+  window.addEventListener('hashchange', () => closePanel(false), { signal });
+
+  // ---------------------------------------------------------------------------
+  // Messages from the background
+  // ---------------------------------------------------------------------------
+
+  function onPush(
+    message: unknown,
+    sender: { id?: string | undefined },
+    sendResponse: (response: unknown) => void,
+  ): boolean | undefined {
+    if (sender.id !== browser.runtime.id) return undefined;
+    const parsed = pushSchema.safeParse(message);
+    if (!parsed.success) return undefined;
+    const push = parsed.data;
+    switch (push.type) {
+      case 'nib.ping':
+        sendResponse({ pong: true });
+        return undefined;
+      case 'panel.toggle':
+        if (push.target === 'focused' && !isFocusedFrame()) return undefined;
+        togglePanel();
+        sendResponse({ handled: true });
+        return undefined;
+      case 'site.disabled':
+        if (push.origin === location.origin && !options.practice) destroy();
+        return undefined;
+      case 'config.changed':
+        void loadConfig();
+        return undefined;
+      default:
+        return undefined;
+    }
+  }
+
+  browser.runtime.onMessage.addListener(onPush);
+  ctx.onInvalidated(destroy);
+  void loadConfig();
+
+  return { destroy };
+}

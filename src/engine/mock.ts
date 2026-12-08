@@ -41,6 +41,9 @@ export const mockScenarioSchema = z.object({
       chunks: z.array(z.string()).default([]),
       stopReason: z.string().nullable().default('end_turn'),
       error: errorCodeSchema.optional(),
+      /** Tokens to report, so tests can drive the budget (NET-07). */
+      inTokens: z.number().int().min(0).default(0),
+      outTokens: z.number().int().min(0).default(0),
     })
     .optional(),
 });
@@ -147,7 +150,12 @@ export class MockEngine implements Engine {
   async *rewrite({ model, signal }: RewriteRequest): AsyncIterable<RewriteEvent> {
     await this.#source.record('rewrite');
     const scenario = await this.#source.load();
-    const plan = scenario.rewrite ?? { chunks: [], stopReason: 'end_turn' };
+    const plan = scenario.rewrite ?? {
+      chunks: [],
+      stopReason: 'end_turn',
+      inTokens: 0,
+      outTokens: 0,
+    };
     yield { type: 'thinking' };
     let fullText = '';
     try {
@@ -164,11 +172,7 @@ export class MockEngine implements Engine {
       throw error;
     }
     if (scenario.rewrite?.error) throw new NibError(scenario.rewrite.error);
-    yield {
-      type: 'done',
-      fullText,
-      usage: { inTokens: 0, outTokens: 0, model },
-      stopReason: plan.stopReason,
-    };
+    const usage = { inTokens: plan.inTokens, outTokens: plan.outTokens, model };
+    yield { type: 'done', fullText, usage, billed: [usage], stopReason: plan.stopReason };
   }
 }

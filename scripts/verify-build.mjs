@@ -55,6 +55,7 @@ for await (const file of files(dir)) {
   const code = await readFile(file, 'utf8');
   const name = path.relative(dir, file);
   check(!code.includes('nib.mock.'), `${name}: the mock engine must not ship in production builds`);
+  check(!code.includes('nibTest'), `${name}: the E2E test hook must not ship in production builds`);
   if (name !== 'background.js') {
     check(!code.includes('nib.secret.'), `${name}: only the background may touch the API key`);
     check(

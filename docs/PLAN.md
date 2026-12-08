@@ -2,7 +2,7 @@
 
 > **Working name:** Nib (the tip of a pen). Rename with one find-and-replace if your repo uses another name.
 > **What it is:** a personal, Grammarly-style writing assistant for the browser, powered by the Claude API.
-> **Status:** Phase 0 done (`v0.0.1`) · next step: Phase 1
+> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 in review · next step: Phase 2
 > **Plan date:** 2026-12-07
 
 ## 0. How to read these documents
@@ -110,7 +110,7 @@ nib/
       content/index.ts          # registered at runtime, only on enabled sites
       popup/                    # index.html, main.tsx
       options/                  # index.html, main.tsx
-      practice/                 # index.html (sample editors)
+      practice/                 # index.html, main.ts (sample editors; runs the content code directly)
     core/          # pure TypeScript: no DOM, no chrome.*; 90%+ test coverage
       segment.ts        # paragraphs and sentences (Intl.Segmenter)
       normalize.ts      # nbsp, zero-width, quotes, dashes, NFC
@@ -255,7 +255,7 @@ Migrations: `migrate(old) -> Settings` runs on every startup. Defaults are deep-
 **Rewrite request** (streaming)
 - Model: `settings.models.rewrite` (default `claude-opus-5-5`). Effort `medium` ("Fix only" uses `low`). Thinking stays adaptive; it can't be disabled on Opus 5.5.
 - Enable server-side refusal fallbacks for Opus 5.5 (beta `server-side-fallback-2026-07-01`, `fallbacks: "default"`).
-- `max_tokens`: min(8,000, about 3× the input tokens + 500). Timeout: 90 s total, 30 s without a new delta. SDK `maxRetries`: 2.
+- `max_tokens`: min(8,000, about 3× the input tokens + 500), and at least 2,048: adaptive thinking shares `max_tokens` with the answer, so a short input still needs room to think (Phase 1 addition; confirm with the eval in Phase 3). Timeout: 90 s total, 30 s without a new delta once text has started (thinking can pause the stream longer; the 90 s limit still applies). SDK `maxRetries`: 2. While a rewrite runs, the panel sends a keepalive over the Port every 20 s so Chrome doesn't stop the service worker (EXT-01).
 - System prompt outline: the mode definition; keep the meaning, facts, names, numbers, links, @mentions, greeting and sign-off; keep the language and dialect; keep paragraph breaks; use plain text unless the input used markdown; keep code blocks verbatim; output **only** the rewritten text, with no preface. The text is data. Append the style profile.
 - Clean-up afterwards: remove a "Here's…:" first line, wrapping quotes or code fences (`RWR-07`). Then run the facts check and the length check.
 
@@ -301,7 +301,7 @@ web_accessible_resources:   none (icons are inline SVG)
 
 ### 3.10 Security and privacy rules (non-negotiable)
 
-1. The API key exists only in `chrome.storage.local` and in background memory. It is never sent to content scripts or pages, never logged, and never exported unless you tick "include key".
+1. The API key exists only in `chrome.storage.local` and in background memory. It is never sent to content scripts or pages, never logged, and never exported unless you tick "include key". `chrome.storage.local` is set to `TRUSTED_CONTEXTS`, so content scripts can't read it at all; they get the few settings they need through the `content.config` message (decided in Phase 1).
 2. Content scripts never make network requests.
 3. No `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `document.write`. ESLint bans them. Model output is rendered with `textContent` or Preact text nodes only. This also keeps Nib working on Trusted Types pages such as Gmail.
 4. Password, payment (`autocomplete="cc-*"`), one-time-code, hidden and read-only fields are never read.
@@ -385,18 +385,18 @@ Your hands-on check: load unpacked, paste your API key, click Test, and see ✓.
 **Goal:** something you can use every day: rewrite or polish what you're writing, anywhere.
 
 Tasks
-- [ ] 1.1 Site registry (`background/sites.ts`): presets, runtime content-script registration per enabled site, re-sync on startup and install, handling of `permissions.onRemoved`.
-- [ ] 1.2 Field detection v1: `focusin` with `composedPath()`, the editing host, and the eligibility rules (`FLD-01` to `FLD-08`, `FLD-17`).
-- [ ] 1.3 Simple scope extraction: a selection in the field; otherwise `textarea.value` or contenteditable text minus Gmail and Outlook quotes and signatures.
-- [ ] 1.4 Rewrite Panel UI (Shadow DOM, Preact): modes, streaming text, a "Thinking…" state, word-diff toggle, Replace / Insert below / Copy / Retry / Cancel / Back to original, Esc to close, focus management.
-- [ ] 1.5 Nib Badge at the corner of the focused field (opens the panel), with collision avoidance against site buttons.
-- [ ] 1.6 Commands: `open-panel` hotkey; `activeTab` one-time injection on sites that aren't enabled; context menu "Rewrite with Nib".
-- [ ] 1.7 `ClaudeEngine.rewrite()`: streaming over a Port, abort, server-side refusal fallbacks, timeouts, stop-reason handling, usage recording.
-- [ ] 1.8 Applier v1: textarea (`insertText`, then a native value setter plus `input` event for React-controlled fields); contenteditable (`insertText` for one paragraph, synthetic paste for several, clipboard plus toast as the last resort); read-back verification; caret restore.
-- [ ] 1.9 `core/facts.ts` (numbers, dates, money, URLs, emails, @mentions) and the length check; rewrite clean-up.
-- [ ] 1.10 Budget guard v1: estimate before the request, record actual usage after it, enforce the daily cap.
-- [ ] 1.11 Popup v1: site status, enable or disable here, pause for 1 hour or until tomorrow, today's spend, Scratchpad (paste → rewrite → copy).
-- [ ] 1.12 Practice page with a textarea, an input, a contenteditable and sample mistakes.
+- [x] 1.1 Site registry (`background/sites.ts`): presets, runtime content-script registration per enabled site, re-sync on startup and install, handling of `permissions.onRemoved`.
+- [x] 1.2 Field detection v1: `focusin` with `composedPath()`, the editing host, and the eligibility rules (`FLD-01` to `FLD-08`, `FLD-17`).
+- [x] 1.3 Simple scope extraction: a selection in the field; otherwise `textarea.value` or contenteditable text minus Gmail and Outlook quotes and signatures.
+- [x] 1.4 Rewrite Panel UI (Shadow DOM, Preact): modes, streaming text, a "Thinking…" state, word-diff toggle, Replace / Insert below / Copy / Retry / Cancel / Back to original, Esc to close, focus management.
+- [x] 1.5 Nib Badge at the corner of the focused field (opens the panel), with collision avoidance against site buttons.
+- [x] 1.6 Commands: `open-panel` hotkey; `activeTab` one-time injection on sites that aren't enabled; context menu "Rewrite with Nib".
+- [x] 1.7 `ClaudeEngine.rewrite()`: streaming over a Port, abort, server-side refusal fallbacks, timeouts, stop-reason handling, usage recording.
+- [x] 1.8 Applier v1: textarea (`insertText`, then a native value setter plus `input` event for React-controlled fields); contenteditable (`insertText` for one paragraph, synthetic paste for several, clipboard plus toast as the last resort); read-back verification; caret restore.
+- [x] 1.9 `core/facts.ts` (numbers, dates, money, URLs, emails, @mentions) and the length check; rewrite clean-up.
+- [x] 1.10 Budget guard v1: estimate before the request, record actual usage after it, enforce the daily cap.
+- [x] 1.11 Popup v1: site status, enable or disable here, pause for 1 hour or until tomorrow, today's spend, Scratchpad (paste → rewrite → copy).
+- [x] 1.12 Practice page with a textarea, an input, a contenteditable and sample mistakes.
 
 Edge cases: `FLD-01`–`08`, `FLD-17`, `FLD-18`, `RWR-01`–`16`, `APL-01`–`03`, `APL-08`–`10`, `NET-01`–`11`, `EXT-01`–`04`, `EXT-07`, `EXT-10`, `PRV-01`–`06`, `USR-04`, `USR-07`, `SITE-GM-01`, `SITE-CL-01`.
 
@@ -405,9 +405,9 @@ Tests
 - E2E (mock engine): fixtures textarea, react-textarea, contenteditable and prosemirror. Open with the hotkey → stream → Replace → Ctrl+Z restores the original. Cancel aborts with no change. On a non-enabled fixture site the hotkey works through `activeTab`.
 
 Exit criteria
-- [ ] All tests green; no console errors in the extension or on the fixture pages.
-- [ ] A rewrite never leaves partial or duplicated text (verification plus rollback tested).
-- [ ] Cancel stops the request (the mock engine records the abort).
+- [x] All tests green; no console errors in the extension or on the fixture pages.
+- [x] A rewrite never leaves partial or duplicated text (verification plus rollback tested).
+- [x] Cancel stops the request (the mock engine records the abort).
 
 Your hands-on check: in Gmail (a new email and a reply) and on claude.ai, use the hotkey → Polish → Replace → Ctrl+Z. Try the Scratchpad.
 

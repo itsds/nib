@@ -1,0 +1,10 @@
+.ProseMirror {
+  border: 1px solid #888;
+  padding: 8px;
+  min-height: 80px;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+.ProseMirror p {
+  margin: 0 0 8px;
+}

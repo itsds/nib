@@ -1,10 +1,14 @@
+import { isPaused } from '../core/pause';
 import type { Engine } from '../engine/engine';
 import { type Logger, sanitizeMeta } from '../shared/log';
 import type { KeyState } from '../shared/messages';
 import type { SettingsStore } from '../shared/settings';
+import { isOriginEnabled, originOf } from '../shared/sites';
 import type { KeyStatusStore } from './key-status';
+import type { Budget } from './budget';
 import type { Handlers } from './router';
 import type { SecretStore } from './secrets';
+import type { SiteRegistry } from './sites';
 
 export interface HandlerDeps {
   secrets: SecretStore;
@@ -15,6 +19,10 @@ export interface HandlerDeps {
   isOnline: () => boolean;
   /** Called after the key or its state changes (updates the toolbar badge). */
   onKeyStateChange?: (state: KeyState) => Promise<void>;
+  sites?: SiteRegistry;
+  budget?: Pick<Budget, 'status'>;
+  openOptions?: () => Promise<void>;
+  now?: () => number;
 }
 
 export async function currentKeyState(
@@ -24,9 +32,10 @@ export async function currentKeyState(
   return (await secrets.has()) ? keyStatus.get() : 'missing';
 }
 
-/** Phase 0 request handlers. Responses never contain the key (PRV-03). */
+/** Request handlers. Responses never contain the key (PRV-03). */
 export function createHandlers(deps: HandlerDeps): Handlers {
   const { secrets, keyStatus, settings, engine, log, isOnline } = deps;
+  const now = deps.now ?? Date.now;
 
   async function changed(): Promise<void> {
     await deps.onKeyStateChange?.(await currentKeyState(secrets, keyStatus));
@@ -82,6 +91,44 @@ export function createHandlers(deps: HandlerDeps): Handlers {
       return result.ok
         ? { ok: true, saved, latencyMs: result.latencyMs }
         : { ok: false, code: result.code, field: result.field, saved };
+    },
+
+    // Content scripts can't read chrome.storage (TRUSTED_CONTEXTS), so they ask here.
+    // The answer holds no text and no key: only switches and the key's state.
+    'content.config': async (_request, { sender, fromExtensionPage }) => {
+      const current = await settings.get();
+      return {
+        siteEnabled: fromExtensionPage || isOriginEnabled(current, originOf(sender.url)),
+        showBadge: current.ui.showBadge,
+        paused: isPaused(current, now()),
+        theme: current.ui.theme,
+        keyState: await currentKeyState(secrets, keyStatus),
+      };
+    },
+
+    'options.open': async () => {
+      await deps.openOptions?.();
+      return { opened: true };
+    },
+
+    'site.toggle': async ({ origin, enabled }) => {
+      if (!deps.sites) return { enabled: false };
+      if (enabled) return { enabled: await deps.sites.enable(origin) };
+      await deps.sites.disable(origin);
+      return { enabled: false };
+    },
+
+    'pause.set': async ({ until }) => {
+      const next = await settings.update((current) => ({
+        ...current,
+        pausedUntil: until !== null && until > now() ? until : null,
+      }));
+      return { pausedUntil: next.pausedUntil };
+    },
+
+    'budget.status': async () => {
+      if (!deps.budget) throw new Error('no budget');
+      return deps.budget.status();
     },
 
     'diag.event': async ({ event, meta }) => {

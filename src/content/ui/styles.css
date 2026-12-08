@@ -1,0 +1,355 @@
+/*
+ * Nib's UI styles. In pages they live in Nib's Shadow DOM (adopted
+ * stylesheet), so nothing here touches the site, and `all: initial` keeps the
+ * site's inherited styles out (OVL-11). The popup uses the same rules.
+ */
+.nib-layer {
+  all: initial;
+  --nib-bg: #ffffff;
+  --nib-text: #1c1f24;
+  --nib-muted: #5b6370;
+  --nib-border: #d5d9e0;
+  --nib-accent: #3949ab;
+  --nib-accent-text: #ffffff;
+  --nib-ok: #1b7f3b;
+  --nib-problem: #b3261e;
+  --nib-chip: #fff4e5;
+  --nib-chip-text: #6d4c00;
+  --nib-ins: #d7f5dd;
+  --nib-del: #fbe0de;
+  --nib-focus: #6d83f2;
+  --nib-shadow: 0 8px 28px rgba(15, 20, 40, 0.18);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--nib-text);
+}
+
+@media (prefers-color-scheme: dark) {
+  .nib-layer[data-theme='auto'] {
+    --nib-bg: #1e2127;
+    --nib-text: #e8eaee;
+    --nib-muted: #a3abb8;
+    --nib-border: #3a404b;
+    --nib-accent: #8c9eff;
+    --nib-accent-text: #11131a;
+    --nib-ok: #6fd391;
+    --nib-problem: #ff8a80;
+    --nib-chip: #3b3020;
+    --nib-chip-text: #ffd59a;
+    --nib-ins: #1f4d2b;
+    --nib-del: #5c2420;
+    --nib-focus: #b0bcff;
+  }
+}
+
+.nib-layer[data-theme='dark'] {
+  --nib-bg: #1e2127;
+  --nib-text: #e8eaee;
+  --nib-muted: #a3abb8;
+  --nib-border: #3a404b;
+  --nib-accent: #8c9eff;
+  --nib-accent-text: #11131a;
+  --nib-ok: #6fd391;
+  --nib-problem: #ff8a80;
+  --nib-chip: #3b3020;
+  --nib-chip-text: #ffd59a;
+  --nib-ins: #1f4d2b;
+  --nib-del: #5c2420;
+  --nib-focus: #b0bcff;
+}
+
+.nib-layer *,
+.nib-layer *::before,
+.nib-layer *::after {
+  box-sizing: border-box;
+}
+
+.badge {
+  position: fixed;
+  pointer-events: auto;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  background: var(--nib-accent);
+  color: var(--nib-accent-text);
+  font:
+    700 12px/1 system-ui,
+    sans-serif;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  opacity: 0.9;
+}
+
+.badge:hover,
+.badge:focus-visible {
+  opacity: 1;
+}
+
+.panel {
+  pointer-events: auto;
+  background: var(--nib-bg);
+  color: var(--nib-text);
+  border: 1px solid var(--nib-border);
+  border-radius: 12px;
+  box-shadow: var(--nib-shadow);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.panel-page {
+  position: fixed;
+  width: min(460px, calc(100vw - 16px));
+  max-height: min(560px, calc(100vh - 16px));
+  overflow: auto;
+}
+
+.panel-popup {
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brand {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--nib-accent);
+  color: var(--nib-accent-text);
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.scope {
+  color: var(--nib-muted);
+  font-size: 12px;
+  flex: 1;
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--nib-accent);
+  background: var(--nib-accent);
+  color: var(--nib-accent-text);
+  cursor: pointer;
+}
+
+button.secondary,
+button.mode {
+  background: transparent;
+  color: var(--nib-accent);
+}
+
+button.mode {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+button.mode.active {
+  background: var(--nib-accent);
+  color: var(--nib-accent-text);
+}
+
+button.icon {
+  border: none;
+  background: transparent;
+  color: var(--nib-muted);
+  font-size: 20px;
+  line-height: 1;
+  padding: 2px 6px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--nib-focus);
+  outline-offset: 2px;
+}
+
+.modes,
+.row,
+.actions,
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.toggles {
+  font-size: 12px;
+  color: var(--nib-muted);
+  gap: 12px;
+}
+
+.toggles label {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.custom {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.custom label {
+  font-size: 12px;
+  color: var(--nib-muted);
+}
+
+input:not([type='checkbox']),
+textarea {
+  font: inherit;
+  color: var(--nib-text);
+  background: var(--nib-bg);
+  border: 1px solid var(--nib-border);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.custom input {
+  flex: 1 1 200px;
+}
+
+.scratch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--nib-muted);
+}
+
+.scratch textarea {
+  width: 100%;
+  resize: vertical;
+  font-size: 14px;
+}
+
+.body {
+  min-height: 24px;
+}
+
+.output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--nib-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.output ins {
+  background: var(--nib-ins);
+  text-decoration: none;
+}
+
+.output del {
+  background: var(--nib-del);
+}
+
+.thinking,
+.muted {
+  color: var(--nib-muted);
+  margin: 0;
+}
+
+.message p {
+  margin: 0 0 6px;
+}
+
+.problem {
+  color: var(--nib-problem);
+}
+
+.ok {
+  color: var(--nib-ok);
+}
+
+.warnings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  background: var(--nib-chip);
+  color: var(--nib-chip-text);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+.status {
+  margin: 0;
+  min-height: 1em;
+  font-size: 12px;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  background: var(--nib-text);
+  color: var(--nib-bg);
+  border-radius: 8px;
+  padding: 8px 14px;
+  box-shadow: var(--nib-shadow);
+  max-width: min(480px, calc(100vw - 32px));
+}
+
+.toast.problem {
+  background: var(--nib-problem);
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel-page {
+    animation: nib-in 120ms ease-out;
+  }
+}
+
+@keyframes nib-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media print {
+  .nib-layer {
+    display: none;
+  }
+}

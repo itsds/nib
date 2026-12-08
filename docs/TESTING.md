@@ -38,7 +38,7 @@
 
 **Harness:** `npm run build:e2e` (`wxt build --mode e2e`) builds a copy that uses `MockEngine` into `.output/chrome-mv3-e2e`, kept apart from the production build so a mock build is never loaded by mistake. `tests/e2e/fixtures.ts` then calls `chromium.launchPersistentContext` with that folder loaded as an extension, one fresh profile per test, and fails any test whose extension pages or service worker log an error (see Playwright's "Chrome extensions" docs). In test builds, `MockEngine` reads per-test scenarios (issues to return, delays, errors) from `chrome.storage.local`, so tests can script late responses, errors and refusals.
 
-**Fixture pages** (`tests/fixtures/`, served locally; each uses the real editor library from npm):
+**Fixture pages** (`tests/fixtures/`, served locally; each uses the real editor library from npm; `tests/fixtures/README.md` lists the ones built so far):
 
 | Fixture | Simulates |
 |---|---|
@@ -60,7 +60,7 @@
 | `code-editors.html` | CodeMirror and Monaco (must be skipped) |
 
 **Core scenarios by phase**
-- Phase 1: hotkey → panel → stream → Replace → Ctrl+Z; Cancel aborts; Scratchpad; `activeTab` on a site that isn't enabled; Badge opens the panel; error states (no key, 401, offline, budget).
+- Phase 1: hotkey → panel → stream → Replace → Ctrl+Z; Cancel aborts; Scratchpad; `activeTab` on a site that isn't enabled; Badge opens the panel; error states (no key, 401, offline, budget); the popup (opened as a tab with `?tabId=`, which only E2E builds read) and the practice page; Nib's life in Chrome: the idle service worker stopped through `chrome://serviceworker-internals` (EXT-01), Nib reloaded from `chrome://extensions` in developer mode (EXT-02), the browser restarted on the same profile (EXT-03) and site access removed (EXT-04).
 - Phase 2: extract → anchor → apply round trip on every fixture; quote and signature exclusion; mentions are opaque; strict CSP.
 - Phase 3: underlines appear after the pause; accept/undo; fuzz (random typing plus late responses: never a wrong underline); IME composition; send clears; Fix all with stale items; layout accuracy (below); hover card doesn't steal Enter.
 - Phase 4: onboarding; site add/remove with a permission prompt; dictionary updates open tabs live; budget hard stop; import validation.

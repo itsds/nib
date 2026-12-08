@@ -47,6 +47,11 @@ describe('error codes', () => {
     expect(ERROR_INFO.NETWORK.message).toContain('api.anthropic.com');
   });
 
+  it('NET-09: text that is too large asks you to select a smaller part', () => {
+    expect(ERROR_INFO.TOO_LARGE.message).toBe('This text is too long. Select a smaller part.');
+    expect(ERROR_INFO.TOO_LARGE.action).toBe('select-less');
+  });
+
   it('NibError carries only a code (never user text)', () => {
     const error = new NibError('BAD_MODEL', 'rewrite');
     expect(error.message).toBe('BAD_MODEL');

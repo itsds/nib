@@ -1,0 +1,250 @@
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { browser } from 'wxt/browser';
+import { copyText } from '../../content/clipboard';
+import { RewritePanel } from '../../content/ui/RewritePanel';
+import { formatUsd } from '../../core/cost';
+import { pauseEnd, pauseLabel, pauseState } from '../../core/pause';
+import { type KeyState, type ResponseOf, sendRequest } from '../../shared/messages';
+import { connectRewrite } from '../../shared/rewrite-client';
+import { type Settings, createSettingsStore } from '../../shared/settings';
+import { PRACTICE_PAGE, describeSite, originPattern } from '../../shared/sites';
+
+/**
+ * The toolbar popup (docs/PLAN.md task 1.11): the site you're on, pause,
+ * today's spend and the Scratchpad. It reads settings from storage and
+ * changes them only through the background.
+ */
+
+type BudgetStatus = ResponseOf<'budget.status'>;
+
+const SHORTCUTS_URL = 'chrome://extensions/shortcuts';
+
+async function currentTabUrl(tabId: number | null): Promise<string | undefined> {
+  try {
+    if (tabId !== null) return (await browser.tabs.get(tabId)).url;
+    // Clicking Nib's button grants activeTab, so the tab's address is readable.
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    return tab?.url;
+  } catch {
+    return undefined;
+  }
+}
+
+function openOptions(): void {
+  void sendRequest({ type: 'options.open' }).finally(() => window.close());
+}
+
+export function App({ tabId }: { tabId: number | null }) {
+  const store = useMemo(() => createSettingsStore(), []);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [url, setUrl] = useState<string | undefined>(undefined);
+  const [loaded, setLoaded] = useState(false);
+  const [key, setKey] = useState<KeyState | null>(null);
+  const [budget, setBudget] = useState<BudgetStatus | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const stop = store.subscribe((next) => {
+      setSettings(next);
+      setNow(Date.now());
+    });
+    void (async () => {
+      const [stored, address] = await Promise.all([store.get(), currentTabUrl(tabId)]);
+      setSettings(stored);
+      setUrl(address);
+      setLoaded(true);
+      setKey((await sendRequest({ type: 'key.status' })).state);
+      setBudget(await sendRequest({ type: 'budget.status' }));
+    })().catch(() => setLoaded(true));
+    return stop;
+  }, [store, tabId]);
+
+  if (!loaded || !settings) return <main class="popup" aria-busy="true" />;
+
+  const site = describeSite(url, settings, browser.runtime.getURL('/'));
+  const pause = pauseState(settings, now);
+
+  async function setSite(enabled: boolean, origin: string): Promise<void> {
+    setProblem(null);
+    setBusy(true);
+    try {
+      if (enabled) {
+        // Asked first, while the click still counts as your gesture.
+        const granted = await browser.permissions.request({ origins: [originPattern(origin)] });
+        if (!granted) {
+          setProblem("Chrome didn't give Nib access to this site.");
+          return;
+        }
+      }
+      const result = await sendRequest({ type: 'site.toggle', origin, enabled });
+      if (enabled && !result.enabled) setProblem("Couldn't turn Nib on here. Try again.");
+    } catch {
+      setProblem('Something went wrong. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function setPause(until: number | null): Promise<void> {
+    await sendRequest({ type: 'pause.set', until });
+  }
+
+  return (
+    <main class="popup">
+      <header class="popup-header">
+        <h1>Nib</h1>
+        <button type="button" class="link" onClick={openOptions}>
+          Options
+        </button>
+      </header>
+
+      {key === 'missing' && (
+        <section class="card problem" data-testid="nib-popup-key" role="alert">
+          <p>Add your Claude API key to start rewriting.</p>
+          <button type="button" onClick={openOptions}>
+            Open options
+          </button>
+        </section>
+      )}
+      {key === 'invalid' && (
+        <section class="card problem" data-testid="nib-popup-key" role="alert">
+          <p>Your API key didn't work. Check it in Options.</p>
+          <button type="button" onClick={openOptions}>
+            Open options
+          </button>
+        </section>
+      )}
+
+      <section class="card" data-testid="nib-popup-site" data-kind={site.kind}>
+        {site.kind === 'restricted' && (
+          <>
+            <p>
+              <strong>Not available on this page.</strong>
+            </p>
+            <p class="muted">
+              Chrome doesn't let extensions work on browser pages, the Web Store or PDFs. Use the
+              Scratchpad below.
+            </p>
+          </>
+        )}
+        {site.kind === 'practice' && (
+          <p>
+            This is Nib's <strong>practice page</strong>. Click into a box and press the hotkey.
+          </p>
+        )}
+        {site.kind === 'canvas' && (
+          <>
+            <p>
+              <strong>This editor isn't supported — use the Scratchpad.</strong>
+            </p>
+            <p class="muted">{site.host} draws its own text, so Nib can't read or change it.</p>
+          </>
+        )}
+        {site.kind === 'enabled' && (
+          <>
+            <p>
+              Nib is <strong>on</strong> for {site.host}.
+            </p>
+            <button
+              type="button"
+              class="secondary"
+              disabled={busy}
+              onClick={() => void setSite(false, site.origin)}
+            >
+              Turn off for this site
+            </button>
+          </>
+        )}
+        {site.kind === 'off' && (
+          <>
+            <p>
+              Nib is <strong>off</strong> for {site.host}. The rewrite hotkey still works here.
+            </p>
+            <button type="button" disabled={busy} onClick={() => void setSite(true, site.origin)}>
+              Turn on for this site
+            </button>
+          </>
+        )}
+        {problem && (
+          <p class="problem-text" role="alert">
+            {problem}
+          </p>
+        )}
+      </section>
+
+      <section class="card row" data-testid="nib-popup-pause" data-state={pause}>
+        {pause === 'off' && <p>Nib is switched off in Options.</p>}
+        {pause === 'paused' && settings.pausedUntil !== null && (
+          <>
+            <p>Paused {pauseLabel(settings.pausedUntil, now)}.</p>
+            <button type="button" class="secondary" onClick={() => void setPause(null)}>
+              Resume
+            </button>
+          </>
+        )}
+        {pause === 'running' && (
+          <>
+            <button
+              type="button"
+              class="secondary"
+              onClick={() => void setPause(pauseEnd('hour', Date.now()))}
+            >
+              Pause for 1 hour
+            </button>
+            <button
+              type="button"
+              class="secondary"
+              onClick={() => void setPause(pauseEnd('tomorrow', Date.now()))}
+            >
+              Pause until tomorrow
+            </button>
+          </>
+        )}
+      </section>
+
+      {budget && (
+        <section class="card" data-testid="nib-popup-spend" data-state={budget.state}>
+          <p>
+            Today: {formatUsd(budget.spentTodayUsd)} of {formatUsd(budget.capUsd)}
+            {budget.state === 'warn' && ' — over 80% of your daily cap'}
+            {budget.state === 'stop' && ' — daily cap reached'}
+          </p>
+        </section>
+      )}
+
+      <section class="nib-layer scratchpad" data-theme="auto" aria-label="Scratchpad">
+        <RewritePanel
+          source={{ kind: 'scratchpad', text: '', rich: false, tooLong: false, site: null }}
+          actions={{
+            copy: (text) => copyText(text, null),
+            openOptions,
+            close: () => window.close(),
+          }}
+          connect={connectRewrite}
+          variant="popup"
+        />
+      </section>
+
+      <footer class="popup-footer">
+        <button
+          type="button"
+          class="link"
+          onClick={() =>
+            void browser.tabs.create({ url: browser.runtime.getURL(`/${PRACTICE_PAGE}`) })
+          }
+        >
+          Practice page
+        </button>
+        <button
+          type="button"
+          class="link"
+          onClick={() => void browser.tabs.create({ url: SHORTCUTS_URL })}
+        >
+          Change the hotkey
+        </button>
+      </footer>
+    </main>
+  );
+}

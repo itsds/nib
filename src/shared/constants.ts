@@ -23,6 +23,8 @@ export const CHECK_TIMEOUT_MS = 15_000;
 export const REWRITE_TIMEOUT_MS = 90_000;
 /** A rewrite stream with no new delta for this long is treated as timed out. */
 export const REWRITE_IDLE_TIMEOUT_MS = 30_000;
+/** How often an open rewrite Port pings the background (EXT-01: Chrome stops idle workers after 30 s). */
+export const PORT_KEEPALIVE_MS = 20_000;
 /** The Options page "Test" request. */
 export const TEST_KEY_TIMEOUT_MS = 15_000;
 
@@ -48,6 +50,11 @@ export const DEFAULT_MODELS = { check: 'claude-haiku-5-5', rewrite: 'claude-opus
 export const STORAGE_KEYS = {
   settings: 'nib.settings',
   keyStatus: 'nib.keyStatus',
+  /** Spend and token counts per local day. Numbers only, never text (PRV-04). */
+  usage: 'nib.usage',
 } as const;
+
+/** Days of usage kept: enough for this month and the last (Phase 4 shows them). */
+export const USAGE_DAYS_KEPT = 62;
 
 export const CONSOLE_URL = 'https://platform.claude.com/';
