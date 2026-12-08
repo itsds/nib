@@ -420,7 +420,7 @@ Tasks
 - [x] 2.2 `core/normalize.ts` and `core/indexmap.ts`: nbsp, zero-width characters, NFC, curly quotes and dashes, with exact mapping between model text and DOM text.
 - [x] 2.3 `textmodel/ranges.ts`: offsets ↔ DOM `Range` in both directions; textarea offsets; `textmodel/mirror.ts` for textarea and input measurement.
 - [x] 2.4 `core/segment.ts`: paragraphs with stable IDs; sentence splitting with `Intl.Segmenter`; grapheme-safe boundaries.
-- [ ] 2.5 `core/mask.ts`: URLs, emails, inline and fenced code, markdown link targets, @mentions, #hashtags, `{placeholders}`, file paths, XML-like tags.
+- [x] 2.5 `core/mask.ts`: URLs, emails, inline and fenced code, markdown link targets, @mentions, #hashtags, `{placeholders}`, file paths, XML-like tags.
 - [ ] 2.6 `core/anchor.ts`: exact match, then normalised match, then disambiguation by context, otherwise fail safe (drop).
 - [ ] 2.7 `core/minimal-edit.ts`: trim the common prefix and suffix so the smallest span changes.
 - [ ] 2.8 Adapter interface: `getText()`, `getSelection()`, `rangeRects()`, `replace()`, `onChange()`, `onLayoutChange()`, `destroy()`. Implement TextareaAdapter and ContentEditableAdapter.
