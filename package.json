@@ -24,6 +24,7 @@
     "test:unit": "vitest run --coverage",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:unit",
     "test:e2e": "npm run build:e2e && npm run build:fixtures && playwright test",
+    "test:soak": "npm run build:e2e && npm run build:fixtures && playwright test --config playwright.long.config.ts soak",
     "eval": "node tests/eval/run-eval.ts",
     "verify:build": "node scripts/verify-build.mjs"
   },

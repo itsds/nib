@@ -15,6 +15,7 @@
 | `npm run check` | `tsc --noEmit`, ESLint, Prettier check, Vitest unit tests | Before every commit (CI runs it too) |
 | `npm run test` | Vitest in watch mode | While developing |
 | `npm run test:e2e` | Build with `MockEngine`, then Playwright against the fixtures | Before every PR (CI runs it too) |
+| `npm run test:soak` | The soak test (PLAN 5.2): 4 hours of simulated writing on the fixtures with `MockEngine` (`SOAK_MINUTES` to change it); writes a report to `tests/long/reports/` | Before a release, and after changes to fields, observers, the overlay or caches |
 | `npm run build:debug` | A developer build with the debug overlay (`wxt build --mode debug`) into `.output/chrome-mv3-debug`; `verify:build` proves the production build has none of it | When checking what Nib reads on a real site |
 | `npm run eval` | Real API calls on the eval dataset (needs `ANTHROPIC_API_KEY`); prints metrics and cost. `npm run eval -- --dry-run` sends nothing and checks the dataset and the harness | When a prompt, model or effort changes; at the exit of Phase 3 and later phases |
 
@@ -72,6 +73,10 @@
 **Performance tests**
 - Typing at 60 wpm for 300 characters: Nib's input handler p95 under 2 ms (measured with `performance.mark` wrappers in test builds); no long task over 50 ms attributed to Nib (`PerformanceObserver` for `longtask`).
 - Memory: open and close 50 fields; heap growth under 5 MB after garbage collection; no detached observers (check counters in test builds).
+
+**Long tests** (`tests/long/`, Phase 5). They use the same harness and fixtures, run one at a time with `playwright.long.config.ts`, and stay out of `npm run test:e2e` and CI because they take hours. Each writes a markdown report to `tests/long/reports/`; the release PR commits the run's reports.
+
+- **Soak** (`npm run test:soak`, PLAN 5.2): a Gmail-like tab and a chat tab stay open for 4 hours. Each round opens a compose window, types a sentence at about 80 words a minute, waits for its underlines and takes one turn (Accept from a hover card; Accept, Ctrl+Z and Dismiss; a whole-message rewrite with Replace; or Fix all from the Badge), then closes the window; the chat tab types a message, waits for its underline and sends it with Enter, and changes route every tenth round. Every 10 minutes, with no compose window open, it samples each tab's heap after garbage collection, the renderer's DOM nodes and listeners, Nib's counters, the closed fields still in memory, the service worker's heap and storage, and the p95 of Nib's input handlers since the sample before. Pass: heap growth under 5 MB in each tab and in the service worker, nothing left watching a closed window, the chat tab's counters unchanged, no closed field kept in memory, no error logged by a page, a content script or the service worker. A sample that fails ends the run early, with a report. `SOAK_MINUTES`, `SOAK_SAMPLE_MINUTES` and `SOAK_KEY_DELAY` shorten it for a trial; `NIB_EXTENSION_DIR` and `NIB_FIXTURE_DIR` point it at a copy of the build, so builds made meanwhile don't change it; `SOAK_SNAPSHOT_DIR` saves a heap snapshot of the Gmail-like tab at every sample, to compare two in DevTools' Memory panel when growth needs explaining.
 
 ## 5. Prompt-quality eval (`npm run eval`)
 

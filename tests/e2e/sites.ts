@@ -11,7 +11,11 @@ import { expect, installedOptionsPage } from './fixtures';
  * without any network access.
  */
 
-export const FIXTURE_DIR = path.resolve(import.meta.dirname, '../../.output/fixtures');
+export const FIXTURE_DIR = path.resolve(
+  import.meta.dirname,
+  '../..',
+  process.env.NIB_FIXTURE_DIR ?? '.output/fixtures',
+);
 /** A site the tests enable in Nib. */
 export const ENABLED = 'https://site.nib.test';
 /** A site that stays off: Nib reaches it only through the hotkey or menu (activeTab). */
