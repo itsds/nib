@@ -103,7 +103,7 @@ test('NET-07: from 80% of the daily cap the toolbar, the popup and Options warn'
   ]);
 });
 
-test('NET-07: at the monthly cap a rewrite is blocked with the hard stop on, and asks first with it off', async ({
+test('NET-07: at the monthly cap a rewrite is blocked when the hard stop is on', async ({
   context,
   extensionId,
   serviceWorker,
@@ -127,14 +127,29 @@ test('NET-07: at the monthly cap a rewrite is blocked with the hard stop on, and
   );
   await expect(page.getByRole('button', { name: 'Rewrite anyway' })).toHaveCount(0);
   expect(await mockCalls()).toEqual([]);
+});
 
-  await options.bringToFront();
+test('NET-07: at the monthly cap with the hard stop off, a rewrite asks first', async ({
+  context,
+  extensionId,
+  serviceWorker,
+  setScenario,
+  mockCalls,
+}) => {
+  const page = await openSite({ context, extensionId, serviceWorker, setScenario }, 'textarea', [
+    'I have an apple.',
+  ]);
+  await spentToday(serviceWorker, 1);
+  const options = await budgetPage(context, extensionId);
   await options.getByRole('checkbox', { name: /^Hard stop/ }).uncheck();
-  await options.getByRole('button', { name: 'Save budget' }).click();
-  await expect(options.getByTestId('budget-result')).toHaveText('Budget saved.');
+  await setCaps(options, '100', '1');
+  expect((await storedSettings(serviceWorker)).budget).toEqual({
+    dailyUsd: 100,
+    monthlyUsd: 1,
+    hardStop: false,
+  });
 
   await page.bringToFront();
-  await page.keyboard.press('Escape');
   await page.locator('#ta').click();
   await pressCommand(serviceWorker, page);
   await page.getByRole('button', { name: 'Polish' }).click();
