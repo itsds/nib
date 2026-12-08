@@ -19,7 +19,7 @@ import {
 } from './storage';
 
 /** Settings schema (docs/PLAN.md section 3.6). The API key is never part of it. */
-export const SETTINGS_VERSION = 1;
+export const SETTINGS_VERSION = 2;
 
 export const DIALECTS = ['en-US', 'en-GB', 'en-IN', 'en-AU', 'en-CA'] as const;
 export const CATEGORIES = [
@@ -45,6 +45,8 @@ export const siteSettingsSchema = z.object({
 
 export const settingsSchema = z.object({
   schemaVersion: z.literal(SETTINGS_VERSION),
+  /** First-run setup finished or skipped (task 4.1, version 2). */
+  onboarded: z.boolean(),
   enabled: z.boolean(),
   pausedUntil: z.number().int().nonnegative().nullable(),
   sites: z.record(z.string().refine(isOrigin, 'Not an origin'), siteSettingsSchema),
@@ -88,6 +90,7 @@ export type SiteSettings = z.infer<typeof siteSettingsSchema>;
 export function defaultSettings(): Settings {
   return {
     schemaVersion: SETTINGS_VERSION,
+    onboarded: false,
     enabled: true,
     pausedUntil: null,
     sites: {},
@@ -136,6 +139,9 @@ type RawSettings = Record<string, unknown>;
 const MIGRATIONS: Readonly<Record<number, (old: RawSettings) => RawSettings>> = {
   // Version 0: anything saved without a schemaVersion (pre-release builds). Same field names as v1.
   0: (old) => ({ ...old, schemaVersion: 1 }),
+  // Version 2 (Phase 4) adds `onboarded`. Settings saved by an earlier Nib were
+  // set up already: first-run setup isn't offered again.
+  1: (old) => ({ ...old, schemaVersion: 2, onboarded: true }),
 };
 
 /** The version a stored value claims, or 0 when it has none. */
@@ -152,7 +158,9 @@ export function storedVersion(raw: unknown): number {
  * dictionary is never wiped (EXT-12).
  */
 export function migrate(raw: unknown): Settings {
-  let obj: RawSettings = isRecord(raw) ? { ...raw } : {};
+  // Nothing stored (a fresh install) or nothing usable: the defaults, setup not done.
+  if (!isRecord(raw)) return defaultSettings();
+  let obj: RawSettings = { ...raw };
   for (let version = storedVersion(raw); version < SETTINGS_VERSION; version += 1) {
     const step = MIGRATIONS[version];
     if (step) obj = step(obj);
@@ -215,6 +223,7 @@ function sanitize(src: RawSettings): Settings {
   const style = typeof src.styleProfile === 'string' ? src.styleProfile : d.styleProfile;
   return settingsSchema.parse({
     schemaVersion: SETTINGS_VERSION,
+    onboarded: pick(s.onboarded, src.onboarded, d.onboarded),
     enabled: pick(s.enabled, src.enabled, d.enabled),
     pausedUntil: pick(s.pausedUntil, src.pausedUntil, d.pausedUntil),
     sites: sanitizeSites(src.sites),

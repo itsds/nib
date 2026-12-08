@@ -199,7 +199,8 @@ Every reply is an envelope: `{ok: true, data}` or `{ok: false, code}`. Messages 
 
 ```ts
 interface Settings {
-  schemaVersion: 1;
+  schemaVersion: 2;
+  onboarded: boolean;                     // first-run setup finished or skipped (v2, Phase 4)
   enabled: boolean;                       // global switch
   pausedUntil: number | null;             // epoch ms
   sites: Record<string, SiteSettings>;    // key = origin, e.g. "https://mail.google.com"
@@ -218,7 +219,7 @@ interface SiteSettings { live: boolean; formality: 'casual' | 'neutral' | 'forma
 // The API key is stored separately under its own key and is never part of exports by default.
 ```
 
-Migrations: `migrate(old) -> Settings` runs on every startup. Defaults are deep-merged. Unit tests cover every version step. A migration never wipes the dictionary (`EXT-12`).
+Migrations: `migrate(old) -> Settings` runs on every startup. Defaults are deep-merged. Unit tests cover every version step. A migration never wipes the dictionary (`EXT-12`). Version 2 (Phase 4) adds `onboarded`: settings saved by an earlier version were set up already, so they move to `onboarded: true`; a fresh install starts with `false`.
 
 **Preset sites and their formality:** Gmail (neutral), Outlook web (neutral), LinkedIn (formal), claude.ai (casual), chatgpt.com (casual), Slack web (casual), WhatsApp Web (casual), GitHub (neutral). On first run you tick which ones to enable.
 
@@ -488,7 +489,8 @@ Your hands-on check: write a real email, a claude.ai prompt and a LinkedIn post 
 **Goal:** make it yours, keep it private and keep the cost predictable.
 
 Tasks
-- [ ] 4.1 First-run onboarding: key → test → choose sites → budget → open the practice page.
+- [x] 4.1 First-run onboarding: key → test → choose sites → budget → open the practice page.
+  - Chrome opens `options.html#welcome` on install. Every step can be skipped; until setup is done, the options page offers it again. Settings version 2 adds `onboarded`.
 - [ ] 4.2 Sites manager: list, add the current site (permission prompt), remove, formality per site, live on or off per site.
 - [ ] 4.3 Dictionary manager: add, remove, search, import and export; "Add to dictionary" from the Card and the context menu; applied instantly to open tabs.
 - [ ] 4.4 Style profile editor (max 1,500 characters, with examples); dialect; category toggles; confidence threshold; models and effort; debounce.

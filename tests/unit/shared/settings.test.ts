@@ -51,6 +51,59 @@ describe('migrate', () => {
     expect(result.enabled).toBe(false);
   });
 
+  it('EXT-12: a fresh install starts with first-run setup not done', () => {
+    expect(migrate(undefined).onboarded).toBe(false);
+    expect(defaultSettings().onboarded).toBe(false);
+  });
+
+  it('EXT-12: version 1 settings move to version 2 with every field kept and setup marked done', () => {
+    const v1 = {
+      schemaVersion: 1,
+      enabled: false,
+      pausedUntil: 1_900_000_000_000,
+      sites: { 'https://mail.google.com': { live: false, formality: 'formal' } },
+      dialect: 'en-GB',
+      models: { check: 'claude-haiku-5-5', rewrite: 'claude-opus-5' },
+      effort: { check: 'medium', rewrite: 'high' },
+      categories: {
+        spelling: true,
+        grammar: true,
+        punctuation: false,
+        word_choice: true,
+        clarity: false,
+        tone: true,
+      },
+      minConfidence: 'medium',
+      dictionary: ['Anthropic', 'Kubernetes', 'Zoë'],
+      styleProfile: 'Short sentences. British spelling.',
+      budget: { dailyUsd: 2.5, monthlyUsd: 30, hardStop: false },
+      ui: {
+        debounceMs: 1_200,
+        hoverDelayMs: 400,
+        showBadge: false,
+        theme: 'dark',
+        hideNativeSpellcheck: true,
+        checkerNoticeShown: true,
+      },
+    };
+    const result = migrate(v1);
+    expect(result).toEqual({ ...v1, schemaVersion: 2, onboarded: true });
+    expect(settingsSchema.safeParse(result).success).toBe(true);
+  });
+
+  it('EXT-12: version 0 settings go through every step to the current version', () => {
+    const result = migrate({ dictionary: ['Nib'] });
+    expect(result.schemaVersion).toBe(SETTINGS_VERSION);
+    expect(result.onboarded).toBe(true);
+    expect(result.dictionary).toEqual(['Nib']);
+  });
+
+  it('EXT-12: version 2 settings keep their setup state', () => {
+    expect(migrate({ schemaVersion: 2, onboarded: false }).onboarded).toBe(false);
+    expect(migrate({ schemaVersion: 2, onboarded: true }).onboarded).toBe(true);
+    expect(migrate({ schemaVersion: 2, onboarded: 'yes' }).onboarded).toBe(false);
+  });
+
   it('EXT-12: an invalid field falls back to its default without resetting the others', () => {
     const result = migrate({
       schemaVersion: 1,
@@ -181,6 +234,26 @@ describe('settings store', () => {
     expect(saved.schemaVersion).toBe(SETTINGS_VERSION);
     expect(saved.dictionary).toEqual(['Nib']);
     expect(await store.migrateStored()).toEqual({ changed: false });
+  });
+
+  it('EXT-12: migrateStored upgrades stored version 1 settings to version 2 and keeps the dictionary', async () => {
+    const words = Array.from({ length: 120 }, (_, i) => `term${i}`);
+    const mem = memoryStorage({
+      [KEY]: { ...defaultSettings(), schemaVersion: 1, onboarded: undefined, dictionary: words },
+    });
+    const store = createSettingsStore(mem.area, mem.changes);
+    expect(await store.migrateStored()).toEqual({ changed: true });
+    const saved = mem.data.get(KEY) as Record<string, unknown>;
+    expect(saved.schemaVersion).toBe(2);
+    expect(saved.onboarded).toBe(true);
+    expect(saved.dictionary).toEqual(words);
+  });
+
+  it('EXT-12: a fresh install saves the defaults with setup not done', async () => {
+    const mem = memoryStorage();
+    const store = createSettingsStore(mem.area, mem.changes);
+    expect(await store.migrateStored()).toEqual({ changed: true });
+    expect((mem.data.get(KEY) as Record<string, unknown>).onboarded).toBe(false);
   });
 
   it('EXT-12: migrateStored never overwrites settings written by a newer Nib', async () => {

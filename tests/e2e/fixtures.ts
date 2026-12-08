@@ -32,7 +32,8 @@ interface Fixtures {
 
 /** The options page Chrome opened on install (NET-01). */
 export async function installedOptionsPage(context: BrowserContext): Promise<Page> {
-  const find = () => context.pages().find((p) => p.url().endsWith('/options.html'));
+  // First-run setup is the options page with `#welcome` (task 4.1).
+  const find = () => context.pages().find((p) => /\/options\.html(#welcome)?$/.test(p.url()));
   await expect
     .poll(() => find() !== undefined, { message: 'options page opened on install' })
     .toBe(true);

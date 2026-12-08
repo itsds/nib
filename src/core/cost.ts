@@ -82,3 +82,15 @@ export function formatUsd(usd: number): string {
   if (usd > 0 && usd < 0.01) return `$${usd.toFixed(3)}`;
   return `$${usd.toFixed(2)}`;
 }
+
+/**
+ * A dollar amount typed into a budget field ("2", "2.50", "$3"): a number
+ * from 0 to `max`, or the message to show (task 4.5).
+ */
+export function parseUsd(text: string, max: number): number | string {
+  const trimmed = text.trim().replace(/^\$/, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return 'Enter an amount in dollars, such as 1 or 2.50.';
+  const value = Number(trimmed);
+  if (value > max) return `At most $${max.toLocaleString('en-US')}.`;
+  return value;
+}

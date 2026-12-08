@@ -144,8 +144,10 @@ export default defineBackground(() => {
       },
     });
     void startup().then(async () => {
-      // NET-01: first run asks for the API key.
-      if (reason === 'install') await browser.runtime.openOptionsPage();
+      // NET-01: first run opens setup, which starts with the API key (task 4.1).
+      if (reason === 'install') {
+        await browser.tabs.create({ url: `${browser.runtime.getURL('/options.html')}#welcome` });
+      }
       // EXT-02: tabs opened before this install or update get the new content script.
       await sites.injectIntoOpenTabs();
     });
