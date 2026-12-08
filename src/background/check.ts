@@ -1,4 +1,4 @@
-import { toLiveIssues } from '../core/issues';
+import { DROP_REASONS, type DropReason, runPipeline, toDictionary } from '../core/issues';
 import { isPaused } from '../core/pause';
 import type { CheckResult, Engine } from '../engine/engine';
 import { CHECK_PROMPT_VERSION } from '../engine/prompts/check';
@@ -244,10 +244,25 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
         await cache.set(entries);
       }
 
-      const results: CheckResultMessage['results'] = request.paragraphs.map((unit) => ({
-        id: unit.id,
-        issues: toLiveIssues(answers.get(unit.id) ?? [], unit.text),
-      }));
+      // The pipeline runs on every answer, cached or new, with today's settings.
+      const options = {
+        categories: current.categories,
+        minConfidence: current.minConfidence,
+        dictionary: toDictionary(current.dictionary),
+      };
+      const dropped: Partial<Record<DropReason, number>> = {};
+      const results: CheckResultMessage['results'] = request.paragraphs.map((unit) => {
+        const out = runPipeline(answers.get(unit.id) ?? [], unit.text, options);
+        for (const [reason, n] of Object.entries(out.dropped) as [DropReason, number][]) {
+          dropped[reason] = (dropped[reason] ?? 0) + n;
+        }
+        return { id: unit.id, issues: out.issues };
+      });
+      // TXT-08 and the rest: counts only, never text.
+      for (const reason of DROP_REASONS) {
+        const count = dropped[reason];
+        if (count) log.debug('diag', { kind: `issues.${reason}`, count });
+      }
       return { results };
     },
 

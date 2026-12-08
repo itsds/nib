@@ -452,7 +452,7 @@ Tasks
 - [x] 3.1 Scheduler: debounce; pause during IME composition, hidden tabs, offline, pause and budget stop; flush on blur; per-paragraph versions; cancellation.
 - [x] 3.2 Paragraph diff and two-level cache (content map plus background LRU in `storage.session`).
 - [x] 3.3 `ClaudeEngine.check()`: structured output, batching, visible paragraphs first, concurrency and rate limits, stop-reason handling.
-- [ ] 3.4 Issue pipeline: zod → anchor → mask filter → dictionary and dismissed filter → confidence → overlap resolution → caps.
+- [x] 3.4 Issue pipeline: zod → anchor → mask filter → dictionary and dismissed filter → confidence → overlap resolution → caps.
 - [ ] 3.5 Local invalidation on edit; re-anchoring on response; discard by version.
 - [ ] 3.6 Overlay: one layer per document in a Shadow DOM; reads batched in `requestAnimationFrame`; clipping to the field and its scroll ancestors; occlusion check with `elementFromPoint`; re-layout triggers (scroll capture, resize, ResizeObserver, MutationObserver, `document.fonts`, `transitionend`/`animationend`, zoom); only visible underlines drawn.
 - [ ] 3.7 Underline styles: red for correctness, blue for clarity and word choice, violet for tone. Dark-mode aware; `prefers-reduced-motion`; hidden when printing.

@@ -247,6 +247,24 @@ describe('check.request', () => {
     expect(check).toHaveBeenCalledTimes(1);
   });
 
+  it('USR-06, LLM-03: the filters apply to cached answers too, and the drops are counted without text', async () => {
+    const { request, check, settings, log } = await setup();
+    expect((await request()).results.map((r) => r.issues.length)).toEqual([1, 1]);
+    await settings.update((s) => ({ ...s, dictionary: ['has'] }));
+    expect((await request()).results.map((r) => r.issues.length)).toEqual([1, 0]);
+    await settings.update((s) => ({ ...s, categories: { ...s.categories, grammar: false } }));
+    expect((await request()).results.map((r) => r.issues.length)).toEqual([0, 0]);
+    expect(check).toHaveBeenCalledTimes(1);
+    const diag = log.entries().filter((e) => e.event === 'diag');
+    expect(diag.map((e) => e.meta)).toEqual(
+      expect.arrayContaining([
+        { kind: 'issues.dictionary', count: 1 },
+        { kind: 'issues.category', count: 1 },
+      ]),
+    );
+    expect(JSON.stringify(diag)).not.toContain('Their');
+  });
+
   it('NET-05: offline, nothing new is sent; units already checked are still answered', async () => {
     const { request, failure, check, net } = await setup();
     await request(checkRequest([{ id: 'a', text: TEXT_A }]));
