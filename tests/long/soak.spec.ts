@@ -27,7 +27,7 @@ import {
  *   hover card, Accept then Ctrl+Z, Dismiss, a whole-message rewrite with
  *   Replace, or Fix all from the Badge's panel. Then it closes the window.
  * - Chat tab: types a message, waits for its underline and sends it with
- *   Enter; every tenth round changes the route and back.
+ *   Enter; every tenth round first changes the route and back.
  *
  * Every few minutes, with no compose window open, it samples each page's
  * heap after garbage collection, the renderer's DOM nodes and listeners,
@@ -262,6 +262,14 @@ test(`soak: ${MINUTES} minutes of writing in a Gmail-like tab and a chat tab`, a
   async function chatRound(n: number): Promise<void> {
     await chat.bringToFront();
     const composer = chat.locator('#composer');
+    // Every tenth round goes to another channel and back first. The composer
+    // is hidden meanwhile, so its live session ends, and the next one starts
+    // when it is focused: done before typing, every sample finds one.
+    if (n % 10 === 9) {
+      await chat.locator('#to-random').click();
+      await chat.locator('#to-general').click();
+      await expect(composer).toBeVisible();
+    }
     await composer.click();
     const message = `message ${n} has teh typo`;
     await chat.keyboard.type(message, { delay: KEY_DELAY });
@@ -275,11 +283,6 @@ test(`soak: ${MINUTES} minutes of writing in a Gmail-like tab and a chat tab`, a
     await expect(composer).toHaveValue('');
     await expect.poll(async () => (await drawnIn(serviceWorker, chat, 'composer')).length).toBe(0);
     tally.sent += 1;
-    if (n % 10 === 9) {
-      await chat.locator('#to-random').click();
-      await chat.locator('#to-general').click();
-      await expect(composer).toBeVisible();
-    }
     // The chat app's own history is the page's memory, not Nib's: keep it short.
     if (n % 20 === 19)
       await chat.evaluate(() => document.getElementById('sent')?.replaceChildren());
