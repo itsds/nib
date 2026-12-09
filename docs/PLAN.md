@@ -555,8 +555,40 @@ Exit criteria
 
 - **6a Firefox:** WXT Firefox build, `browser.*` differences, signing as an unlisted add-on on AMO (free, automated).
 - **6b Desktop helper:** select text in **any** app (Word, the Slack or Claude desktop app) → press a global hotkey → Nib rewrites it → the result is pasted back. Windows: AutoHotkey v2 script or a small Tauri tray app. Mac: Hammerspoon or Raycast. Same prompts as the extension.
-- **6c Offline / zero-cost engine:** a local LanguageTool server (Docker) as an alternative live-check engine, or a hybrid (LanguageTool for spelling, Claude for the rest).
+- **6c Offline / zero-cost engine:** a local LanguageTool server (Docker) as an alternative live-check engine, or a hybrid (LanguageTool for spelling, Claude for the rest). Tasks below.
 - **6d Google Docs:** a smoother clipboard workflow (copy → hotkey → result → paste).
+
+#### Phase 6c — LanguageTool engine (offline, zero cost)
+
+**Goal:** live checks that cost nothing and need no API key, from a LanguageTool server you run yourself (usually on your own computer, in Docker), alone or as a hybrid with Claude. Branch `phase-6c-languagetool`, version 1.1.0.
+
+**What it is.** Options → **Checking engine** offers three choices for live checks: **Claude** (the default, unchanged), **LanguageTool** and **Hybrid**. Hybrid takes correctness (spelling, grammar, punctuation) from LanguageTool and the rest (word choice, clarity, tone) from Claude. Rewrites always use Claude. The server's address is a setting (default `http://localhost:8081`); only the background calls it, and Chrome's access to that address is asked for when you choose the engine, never at install. LanguageTool's matches become Nib issues (exact original and context, a category, a confidence), so they go through the same issue pipeline as Claude's: underlines, cards, Fix all, dismissals, the dictionary, the dialect and casual mode work the same. LanguageTool checks cost $0 and show that way in the usage dashboard and the budget.
+
+This changes locked decision D-05 (the engine) and the permissions in section 3.9: proposed in the Phase 6c PR, with the reason.
+
+Tasks
+- [ ] 6c.1 Settings version 3: `engine.check` (`claude` · `languagetool` · `hybrid`, default `claude`) and `engine.languageToolUrl` (default `http://localhost:8081`), with the migration, settings export and import, and the address normalised and checked (plain http only for this computer) (LTE-09, LTE-19).
+- [ ] 6c.2 `src/engine/languagetool.ts`: the LanguageTool client (`POST /v2/check`, `GET /v2/languages` for Test), its reply validated with zod, and each match mapped to a Nib issue: category, exact original and context, confidence, the dialect, casual and formal levels, names and acronyms, non-English text, split paragraphs. Errors map to new codes. Unit tests on LanguageTool replies recorded from a real 6.8 server (LTE-02–LTE-06, LTE-10–LTE-15).
+- [ ] 6c.3 Background: each check runs the engine the settings name. LanguageTool has its own queue (same per-field rules), the cache is keyed by engine and address, hybrid merges the two halves, the server's access is checked before any request, offline and budget rules follow the engine, and LanguageTool checks are recorded at $0 (LTE-07, LTE-16–LTE-18, LTE-21).
+- [ ] 6c.4 Access to the server: Options asks Chrome for it when you turn LanguageTool or hybrid on, or change the address; it is given back when you turn the engine off, unless an enabled site on the same host needs it, and turning such a site off keeps it. Content scripts learn whether the engine needs a key; the toolbar shows no "!" for a missing key while LanguageTool checks (LTE-01, LTE-08).
+- [ ] 6c.5 Options → **Checking engine**: the three choices with what each sends where, the server address, **Test connection**, **Allow access**; the usage dashboard and the budget show LanguageTool at $0; the diagnostics report names the engine (never the address).
+- [ ] 6c.6 Content: the live-check gates and the Badge follow the engine (no key needed for LanguageTool; a server on this computer keeps checking offline); without a key the rewrite panel says plainly that rewrites need one (LTE-01, LTE-18).
+- [ ] 6c.7 Errors: the server isn't running, a wrong address, a timeout, a reply that isn't LanguageTool's, an error from the server, no access. Each has a message and a recovery action (Options at **Checking engine**), with rows and screenshots in `docs/ERRORS.md` (LTE-02–LTE-07).
+- [ ] 6c.8 E2E: a fake LanguageTool server started by the Playwright fixtures (no Docker in CI) serving recorded replies; specs for LanguageTool alone with no key, hybrid (MockEngine as the Claude half), the errors, access, usage at $0 and the privacy scan. MockEngine stays as it is for every other test.
+- [ ] 6c.9 Eval: `npm run eval -- --engine languagetool` runs the dataset's check cases through LanguageTool and the same pipeline. Run it against a real LanguageTool server and commit the report; prepare the hybrid run for when there is a key.
+- [ ] 6c.10 Docs and release: USAGE.md (start a server with Docker, choose an engine, what is sent, troubleshooting), PLAN D-05, 3.7, 3.9 and 3.10, the security review, README, version 1.1.0 and `CHANGELOG.md`.
+
+Edge cases: all `LTE-*`, and again with LanguageTool: `USR-02`, `USR-03`, `USR-06`, `LLM-03`, `LLM-04`, `LLM-11`, `TXT-07`–`TXT-11`, `TXT-15`, `PRV-01`, `PRV-04`.
+
+Exit criteria
+- [ ] `npm run check` and `npm run test:e2e` green, locally and in CI.
+- [ ] With no API key and the engine set to LanguageTool, E2E shows underlines, cards, Accept, Fix all, Dismiss, Add to dictionary, the dialect and casual mode working, and no request to the Claude engine.
+- [ ] Every `LTE-*` row has a test named by its ID.
+- [ ] Each LanguageTool error has its message, its way out and a screenshot in `docs/ERRORS.md`.
+- [ ] The LanguageTool eval report is committed (`tests/eval/reports/`).
+- [ ] PLAN 3.10 still holds: content scripts make no requests, the server is called only from the background (`verify:build`), and no text reaches storage or logs (the security scan, run with LanguageTool).
+
+Your hands-on check: start LanguageTool with Docker, choose LanguageTool in Options with no key, and write with mistakes on a site you enabled.
 
 ---
 
