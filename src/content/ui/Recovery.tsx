@@ -46,6 +46,8 @@ export function recoveryFor(code: RecoveryCode, context: RecoveryContext): Recov
           ? [{ kind: 'override', label: 'Rewrite anyway' } as const]
           : []),
       ];
+    case 'fix-languagetool':
+      return [{ kind: 'options', section: 'engine', label: 'Checking engine' }, ...retry];
     case 'check-connection':
     case 'retry':
     case 'wait':

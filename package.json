@@ -27,7 +27,8 @@
     "test:soak": "npm run build:e2e && npm run build:fixtures && playwright test --config playwright.long.config.ts soak",
     "test:stress": "npm run build:e2e && npm run build:fixtures && playwright test --config playwright.long.config.ts stress",
     "eval": "node tests/eval/run-eval.ts",
-    "verify:build": "node scripts/verify-build.mjs"
+    "verify:build": "node scripts/verify-build.mjs",
+    "record:languagetool": "node tests/languagetool/record.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.17.0",

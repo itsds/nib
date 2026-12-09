@@ -1,0 +1,118 @@
+{
+  "software": {
+    "name": "LanguageTool",
+    "version": "6.8",
+    "buildDate": "2026-05-05 16:34:58 +0200",
+    "apiVersion": 1,
+    "premium": false,
+    "premiumHint": "You might be missing errors only the Premium version can find. Contact us at support<at>languagetoolplus.com.",
+    "status": ""
+  },
+  "warnings": {
+    "incompleteResults": false
+  },
+  "language": {
+    "name": "English (GB)",
+    "code": "en-GB",
+    "detectedLanguage": {
+      "name": "English (US)",
+      "code": "en-US",
+      "confidence": 0.99999774,
+      "source": "+fallback"
+    }
+  },
+  "matches": [
+    {
+      "message": "Possible spelling mistake. ‘color’ is American English.",
+      "shortMessage": "",
+      "replacements": [
+        {
+          "value": "colour",
+          "shortDescription": "English (GB)"
+        }
+      ],
+      "offset": 4,
+      "length": 5,
+      "context": {
+        "text": "The color of the center is gray, said the organiz...",
+        "offset": 4,
+        "length": 5
+      },
+      "sentence": "The color of the center is gray, said the organization.",
+      "type": {
+        "typeName": "UnknownWord"
+      },
+      "rule": {
+        "id": "MORFOLOGIK_RULE_EN_GB",
+        "description": "Possible spelling mistake",
+        "issueType": "misspelling",
+        "urls": [
+          {
+            "value": "https://languagetool.org/insights/post/our-or/#colour-or-color%E2%80%94colourise-or-colorize"
+          }
+        ],
+        "category": {
+          "id": "TYPOS",
+          "name": "Possible Typo"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 0
+    },
+    {
+      "message": "Possible spelling mistake. ‘center’ is American English.",
+      "shortMessage": "",
+      "replacements": [
+        {
+          "value": "centre",
+          "shortDescription": "English (GB)"
+        }
+      ],
+      "offset": 17,
+      "length": 6,
+      "context": {
+        "text": "The color of the center is gray, said the organization.",
+        "offset": 17,
+        "length": 6
+      },
+      "sentence": "The color of the center is gray, said the organization.",
+      "type": {
+        "typeName": "UnknownWord"
+      },
+      "rule": {
+        "id": "MORFOLOGIK_RULE_EN_GB",
+        "description": "Possible spelling mistake",
+        "issueType": "misspelling",
+        "urls": [
+          {
+            "value": "https://languagetool.org/insights/post/re-vs-er/#the-difference-of-%E2%80%9C-reer%E2%80%9D-at-the-center-of-attention"
+          }
+        ],
+        "category": {
+          "id": "TYPOS",
+          "name": "Possible Typo"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 0
+    }
+  ],
+  "sentenceRanges": [
+    [
+      0,
+      55
+    ]
+  ],
+  "extendedSentenceRanges": [
+    {
+      "from": 0,
+      "to": 55,
+      "detectedLanguages": [
+        {
+          "language": "en",
+          "rate": 1
+        }
+      ]
+    }
+  ]
+}

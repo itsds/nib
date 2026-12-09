@@ -15,6 +15,13 @@ export type CheckEngine = (typeof CHECK_ENGINES)[number];
 
 /** LanguageTool's own default port when you run its server; the Docker command in USAGE.md maps to it. */
 export const DEFAULT_LANGUAGETOOL_URL = 'http://localhost:8081';
+/**
+ * The "model" a LanguageTool check is recorded under in the usage meter. It
+ * is priced at $0 (src/core/cost.ts): a server you run costs Nib nothing
+ * (LTE-17).
+ */
+export const LANGUAGETOOL_MODEL = 'languagetool';
+
 /** A server address longer than this isn't one. */
 export const MAX_SERVER_URL = 200;
 

@@ -1,0 +1,1424 @@
+{
+  "software": {
+    "name": "LanguageTool",
+    "version": "6.8",
+    "buildDate": "2026-05-05 16:34:58 +0200",
+    "apiVersion": 1,
+    "premium": false,
+    "premiumHint": "You might be missing errors only the Premium version can find. Contact us at support<at>languagetoolplus.com.",
+    "status": ""
+  },
+  "warnings": {
+    "incompleteResults": false
+  },
+  "language": {
+    "name": "English (US)",
+    "code": "en-US",
+    "detectedLanguage": {
+      "name": "French",
+      "code": "fr",
+      "confidence": 0.99999714,
+      "source": "+fallback"
+    }
+  },
+  "matches": [
+    {
+      "message": "Possible spelling mistake found.",
+      "shortMessage": "Spelling mistake",
+      "replacements": [
+        {
+          "value": "JE"
+        },
+        {
+          "value": "He"
+        },
+        {
+          "value": "We"
+        },
+        {
+          "value": "Be"
+        },
+        {
+          "value": "Me"
+        },
+        {
+          "value": "Joe"
+        },
+        {
+          "value": "Jr"
+        },
+        {
+          "value": "Jet"
+        },
+        {
+          "value": "Jo"
+        },
+        {
+          "value": "JC"
+        },
+        {
+          "value": "JD"
+        },
+        {
+          "value": "JJ"
+        },
+        {
+          "value": "JP"
+        },
+        {
+          "value": "Jew"
+        },
+        {
+          "value": "Jen"
+        },
+        {
+          "value": "UE"
+        },
+        {
+          "value": "JM"
+        },
+        {
+          "value": "Jed"
+        },
+        {
+          "value": "OE"
+        },
+        {
+          "value": "AE"
+        },
+        {
+          "value": "BE"
+        },
+        {
+          "value": "CE"
+        },
+        {
+          "value": "Ce"
+        },
+        {
+          "value": "DE"
+        },
+        {
+          "value": "De"
+        },
+        {
+          "value": "E"
+        },
+        {
+          "value": "EE"
+        },
+        {
+          "value": "Fe"
+        },
+        {
+          "value": "GE"
+        },
+        {
+          "value": "Ge"
+        },
+        {
+          "value": "HE"
+        },
+        {
+          "value": "IE"
+        },
+        {
+          "value": "J"
+        },
+        {
+          "value": "JA"
+        },
+        {
+          "value": "JB"
+        },
+        {
+          "value": "JCE"
+        },
+        {
+          "value": "JDE"
+        },
+        {
+          "value": "JED"
+        },
+        {
+          "value": "JEF"
+        },
+        {
+          "value": "JET"
+        },
+        {
+          "value": "JEV"
+        },
+        {
+          "value": "JK"
+        },
+        {
+          "value": "JME"
+        },
+        {
+          "value": "JNE"
+        },
+        {
+          "value": "JO"
+        },
+        {
+          "value": "JRE"
+        },
+        {
+          "value": "JS"
+        },
+        {
+          "value": "JSE"
+        },
+        {
+          "value": "JT"
+        },
+        {
+          "value": "JU"
+        },
+        {
+          "value": "JV"
+        },
+        {
+          "value": "Ja"
+        },
+        {
+          "value": "Jeb"
+        },
+        {
+          "value": "Jem"
+        },
+        {
+          "value": "Jer"
+        },
+        {
+          "value": "Ji"
+        },
+        {
+          "value": "KE"
+        },
+        {
+          "value": "LE"
+        },
+        {
+          "value": "Le"
+        },
+        {
+          "value": "ME"
+        },
+        {
+          "value": "NE"
+        },
+        {
+          "value": "Ne"
+        },
+        {
+          "value": "PE"
+        },
+        {
+          "value": "RE"
+        },
+        {
+          "value": "Re"
+        },
+        {
+          "value": "SE"
+        },
+        {
+          "value": "Se"
+        },
+        {
+          "value": "Te"
+        },
+        {
+          "value": "VE"
+        },
+        {
+          "value": "Jg"
+        },
+        {
+          "value": "Js"
+        },
+        {
+          "value": "Né"
+        },
+        {
+          "value": "Pe"
+        },
+        {
+          "value": "Ye"
+        }
+      ],
+      "offset": 0,
+      "length": 2,
+      "context": {
+        "text": "Je suis allé au marché hier soir avec mes ...",
+        "offset": 0,
+        "length": 2
+      },
+      "sentence": "Je suis allé au marché hier soir avec mes amis.",
+      "type": {
+        "typeName": "UnknownWord"
+      },
+      "rule": {
+        "id": "MORFOLOGIK_RULE_EN_US",
+        "description": "Possible spelling mistake",
+        "issueType": "misspelling",
+        "category": {
+          "id": "TYPOS",
+          "name": "Possible Typo"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 0
+    },
+    {
+      "message": "Possible spelling mistake found.",
+      "shortMessage": "Spelling mistake",
+      "replacements": [
+        {
+          "value": "sews"
+        },
+        {
+          "value": "soon",
+          "shortDescription": "in the near future"
+        },
+        {
+          "value": "suit",
+          "shortDescription": "lawsuit, suit of clothes"
+        },
+        {
+          "value": "suits"
+        },
+        {
+          "value": "Luis"
+        },
+        {
+          "value": "sums"
+        },
+        {
+          "value": "sewn"
+        },
+        {
+          "value": "skis"
+        },
+        {
+          "value": "SUVs"
+        },
+        {
+          "value": "Suns"
+        },
+        {
+          "value": "soot",
+          "shortDescription": "carbon black"
+        },
+        {
+          "value": "sew"
+        },
+        {
+          "value": "suns",
+          "shortDescription": "plural of 'sun'"
+        },
+        {
+          "value": "sues"
+        },
+        {
+          "value": "sis"
+        },
+        {
+          "value": "suds"
+        },
+        {
+          "value": "sups"
+        },
+        {
+          "value": "DUIs"
+        },
+        {
+          "value": "GUIs"
+        },
+        {
+          "value": "SDIS"
+        },
+        {
+          "value": "SIS"
+        },
+        {
+          "value": "STIs"
+        },
+        {
+          "value": "SUS"
+        },
+        {
+          "value": "Sufis"
+        },
+        {
+          "value": "Sui"
+        },
+        {
+          "value": "UIs"
+        },
+        {
+          "value": "soots"
+        },
+        {
+          "value": "subs"
+        },
+        {
+          "value": "sunis"
+        }
+      ],
+      "offset": 3,
+      "length": 4,
+      "context": {
+        "text": "Je suis allé au marché hier soir avec mes amis....",
+        "offset": 3,
+        "length": 4
+      },
+      "sentence": "Je suis allé au marché hier soir avec mes amis.",
+      "type": {
+        "typeName": "UnknownWord"
+      },
+      "rule": {
+        "id": "MORFOLOGIK_RULE_EN_US",
+        "description": "Possible spelling mistake",
+        "issueType": "misspelling",
+        "category": {
+          "id": "TYPOS",
+          "name": "Possible Typo"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 0
+    },
+    {
+      "message": "Possible spelling mistake found.",
+      "shortMessage": "Spelling mistake",
+      "replacements": [
+        {
+          "value": "all"
+        },
+        {
+          "value": "able"
+        },
+        {
+          "value": "Allen"
+        },
+        {
+          "value": "ally"
+        },
+        {
+          "value": "alley"
+        },
+        {
+          "value": "axle"
+        },
+        {
+          "value": "ale",
+          "shortDescription": "a type of beer"
+        },
+        {
+          "value": "Elle"
+        },
+        {
+          "value": "Halle"
+        },
+        {
+          "value": "Valle"
+        },
+        {
+          "value": "Allie"
+        },
+        {
+          "value": "Galle"
+        },
+        {
+          "value": "aloe"
+        },
+        {
+          "value": "Mlle"
+        },
+        {
+          "value": "alls"
+        },
+        {
+          "value": "alee"
+        },
+        {
+          "value": "AELE"
+        },
+        {
+          "value": "ALALE"
+        },
+        {
+          "value": "ALE"
+        },
+        {
+          "value": "ALL"
+        },
+        {
+          "value": "ALTE"
+        },
+        {
+          "value": "ARLE"
+        },
+        {
+          "value": "Azle"
+        },
+        {
+          "value": "allo"
+        },
+        {
+          "value": "Ally"
+        }
+      ],
+      "offset": 8,
+      "length": 4,
+      "context": {
+        "text": "Je suis allé au marché hier soir avec mes amis.",
+        "offset": 8,
+        "length": 4
+      },
+      "sentence": "Je suis allé au marché hier soir avec mes amis.",
+      "type": {
+        "typeName": "UnknownWord"
+      },
+      "rule": {
+        "id": "MORFOLOGIK_RULE_EN_US",
+        "description": "Possible spelling mistake",
+        "issueType": "misspelling",
+        "category": {
+          "id": "TYPOS",
+          "name": "Possible Typo"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 0
+    },
+    {
+      "message": "Possible spelling mistake found.",
+      "shortMessage": "Spelling mistake",
+      "replacements": [
+        {
+          "value": "AU"
+        },
+        {
+          "value": "Au"
+        },
+        {
+          "value": "a"
+        },
+        {
+          "value": "as"
+        },
+        {
+          "value": "at"
+        },
+        {
+          "value": "an"
+        },
+        {
+          "value": "am"
+        },
+        {
+          "value": "eye"
+        },
+        {
+          "value": "EU"
+        },
+        {
+          "value": "ad",
+          "shortDescription": "advertising"
+        },
+        {
+          "value": "AF"
+        },
+        {
+          "value": "aux"
+        },
+        {
+          "value": "nu"
+        },
+        {
+          "value": "AAU"
+        },
+        {
+          "value": "Aug"
+        },
+        {
+          "value": "IAU"
+        },
+        {
+          "value": "Ku"
+        },
+        {
+          "value": "ah"
+        },
+        {
+          "value": "tau"
+        },
+        {
+          "value": "ACU"
+        },
+        {
+          "value": "AD"
+        },
+        {
+          "value": "ALU"
+        },
+        {
+          "value": "av"
+        },
+        {
+          "value": "ax",
+          "shortDescription": "tool to split wood"
+        },
+        {
+          "value": "AQ"
+        },
+        {
+          "value": "AUT"
+        },
+        {
+          "value": "Eu"
+        },
+        {
+          "value": "GU"
+        },
+        {
+          "value": "Ru"
+        },
+        {
+          "value": "amu"
+        },
+        {
+          "value": "Abu"
+        },
+        {
+          "value": "A1"
+        },
+        {
+          "value": "A2"
+        },
+        {
+          "value": "A3"
+        },
+        {
+          "value": "A4"
+        },
+        {
+          "value": "A5"
+        },
+        {
+          "value": "AA"
+        },
+        {
+          "value": "AB"
+        },
+        {
+          "value": "ABU"
+        },
+        {
+          "value": "AC"
+        },
+        {
+          "value": "ADU"
+        },
+        {
+          "value": "AE"
+        },
+        {
+          "value": "AEU"
+        },
+        {
+          "value": "AFU"
+        },
+        {
+          "value": "AG"
+        },
+        {
+          "value": "AGU"
+        },
+        {
+          "value": "AH"
+        },
+        {
+          "value": "AHU"
+        },
+        {
+          "value": "AI"
+        },
+        {
+          "value": "AIU"
+        },
+        {
+          "value": "AJ"
+        },
+        {
+          "value": "AJU"
+        },
+        {
+          "value": "AK"
+        },
+        {
+          "value": "AKU"
+        },
+        {
+          "value": "AL"
+        },
+        {
+          "value": "AM"
+        },
+        {
+          "value": "AMU"
+        },
+        {
+          "value": "AN"
+        },
+        {
+          "value": "AO"
+        },
+        {
+          "value": "AOU"
+        },
+        {
+          "value": "AP"
+        },
+        {
+          "value": "APU"
+        },
+        {
+          "value": "AR"
+        },
+        {
+          "value": "ARU"
+        },
+        {
+          "value": "AS"
+        },
+        {
+          "value": "ASU"
+        },
+        {
+          "value": "AT"
+        },
+        {
+          "value": "ATU"
+        },
+        {
+          "value": "AUA"
+        },
+        {
+          "value": "AUC"
+        },
+        {
+          "value": "AUD"
+        },
+        {
+          "value": "AUE"
+        },
+        {
+          "value": "AUF"
+        },
+        {
+          "value": "AUG"
+        },
+        {
+          "value": "AUI"
+        },
+        {
+          "value": "AUJ"
+        },
+        {
+          "value": "AUL"
+        },
+        {
+          "value": "AUM"
+        },
+        {
+          "value": "AUN"
+        },
+        {
+          "value": "AUO"
+        },
+        {
+          "value": "AUP"
+        },
+        {
+          "value": "AUQ"
+        },
+        {
+          "value": "AUR"
+        },
+        {
+          "value": "AUS"
+        },
+        {
+          "value": "AUU"
+        },
+        {
+          "value": "AUW"
+        },
+        {
+          "value": "AUX"
+        },
+        {
+          "value": "AUY"
+        },
+        {
+          "value": "AUZ"
+        },
+        {
+          "value": "AV"
+        },
+        {
+          "value": "AVU"
+        },
+        {
+          "value": "AW"
+        },
+        {
+          "value": "AWU"
+        },
+        {
+          "value": "AX"
+        },
+        {
+          "value": "AYU"
+        },
+        {
+          "value": "AZ"
+        },
+        {
+          "value": "Ab"
+        },
+        {
+          "value": "Ac"
+        },
+        {
+          "value": "Ag"
+        },
+        {
+          "value": "Al"
+        },
+        {
+          "value": "Am"
+        },
+        {
+          "value": "Anu"
+        },
+        {
+          "value": "Ar"
+        },
+        {
+          "value": "As"
+        },
+        {
+          "value": "At"
+        },
+        {
+          "value": "Aus"
+        },
+        {
+          "value": "BAU"
+        },
+        {
+          "value": "BU"
+        },
+        {
+          "value": "CAU"
+        },
+        {
+          "value": "Cu"
+        },
+        {
+          "value": "DAU"
+        },
+        {
+          "value": "Du"
+        },
+        {
+          "value": "EAU"
+        },
+        {
+          "value": "HU"
+        },
+        {
+          "value": "Hu"
+        },
+        {
+          "value": "IU"
+        },
+        {
+          "value": "JU"
+        },
+        {
+          "value": "KU"
+        },
+        {
+          "value": "LAU"
+        },
+        {
+          "value": "LU"
+        },
+        {
+          "value": "Lau"
+        },
+        {
+          "value": "Lu"
+        },
+        {
+          "value": "MAU"
+        },
+        {
+          "value": "MU"
+        },
+        {
+          "value": "NAU"
+        },
+        {
+          "value": "NU"
+        },
+        {
+          "value": "PAU"
+        },
+        {
+          "value": "PU"
+        },
+        {
+          "value": "Pau"
+        },
+        {
+          "value": "Pu"
+        },
+        {
+          "value": "RAU"
+        },
+        {
+          "value": "RU"
+        },
+        {
+          "value": "SAU"
+        },
+        {
+          "value": "SU"
+        },
+        {
+          "value": "Su"
+        },
+        {
+          "value": "TU"
+        },
+        {
+          "value": "Tu"
+        },
+        {
+          "value": "U"
+        },
+        {
+          "value": "UAU"
+        },
+        {
+          "value": "VU"
+        },
+        {
+          "value": "WU"
+        },
+        {
+          "value": "Wu"
+        },
+        {
+          "value": "XAU"
+        },
+        {
+          "value": "ab"
+        },
+        {
+          "value": "ac"
+        },
+        {
+          "value": "ai"
+        },
+        {
+          "value": "ap"
+        },
+        {
+          "value": "auk"
+        },
+        {
+          "value": "aw"
+        },
+        {
+          "value": "bu"
+        },
+        {
+          "value": "mu"
+        },
+        {
+          "value": "u"
+        }
+      ],
+      "offset": 13,
+      "length": 2,
+      "context": {
+        "text": "Je suis allé au marché hier soir avec mes amis.",
+        "offset": 13,
+        "length": 2
+      },
+      "sentence": "Je suis allé au marché hier soir avec mes amis.",
+      "type": {
+        "typeName": "UnknownWord"
+      },
+      "rule": {
+        "id": "MORFOLOGIK_RULE_EN_US",
+        "description": "Possible spelling mistake",
+        "issueType": "misspelling",
+        "category": {
+          "id": "TYPOS",
+          "name": "Possible Typo"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 0
+    },
+    {
+      "message": "Possible spelling mistake found.",
+      "shortMessage": "Spelling mistake",
+      "replacements": [
+        {
+          "value": "March"
+        },
+        {
+          "value": "march"
+        },
+        {
+          "value": "marched"
+        },
+        {
+          "value": "marches"
+        },
+        {
+          "value": "Marches"
+        },
+        {
+          "value": "Marcie"
+        },
+        {
+          "value": "marcher"
+        },
+        {
+          "value": "Marthe"
+        }
+      ],
+      "offset": 16,
+      "length": 6,
+      "context": {
+        "text": "Je suis allé au marché hier soir avec mes amis.",
+        "offset": 16,
+        "length": 6
+      },
+      "sentence": "Je suis allé au marché hier soir avec mes amis.",
+      "type": {
+        "typeName": "UnknownWord"
+      },
+      "rule": {
+        "id": "MORFOLOGIK_RULE_EN_US",
+        "description": "Possible spelling mistake",
+        "issueType": "misspelling",
+        "category": {
+          "id": "TYPOS",
+          "name": "Possible Typo"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 0
+    },
+    {
+      "message": "Possible spelling mistake found.",
+      "shortMessage": "Spelling mistake",
+      "replacements": [
+        {
+          "value": "hear",
+          "shortDescription": "perceive with the ears"
+        },
+        {
+          "value": "hair",
+          "shortDescription": "grows from the skin of mammals"
+        },
+        {
+          "value": "her"
+        },
+        {
+          "value": "year"
+        },
+        {
+          "value": "head"
+        },
+        {
+          "value": "near",
+          "shortDescription": "close to"
+        },
+        {
+          "value": "heart"
+        },
+        {
+          "value": "heard",
+          "shortDescription": "past of 'hear'"
+        },
+        {
+          "value": "heat"
+        },
+        {
+          "value": "rear"
+        },
+        {
+          "value": "wear"
+        },
+        {
+          "value": "heir",
+          "shortDescription": "person to inherit the estate of another"
+        },
+        {
+          "value": "bear",
+          "shortDescription": "animal"
+        },
+        {
+          "value": "fear"
+        },
+        {
+          "value": "gear"
+        },
+        {
+          "value": "hire",
+          "shortDescription": "employ"
+        },
+        {
+          "value": "tier",
+          "shortDescription": "level"
+        },
+        {
+          "value": "Head"
+        },
+        {
+          "value": "ear"
+        },
+        {
+          "value": "hail",
+          "shortDescription": "a form of solid precipitation"
+        },
+        {
+          "value": "hairs",
+          "shortDescription": "plural of 'hair'"
+        },
+        {
+          "value": "pier"
+        },
+        {
+          "value": "Bear"
+        },
+        {
+          "value": "heal",
+          "shortDescription": "cure"
+        },
+        {
+          "value": "hears"
+        },
+        {
+          "value": "shear",
+          "shortDescription": "cut with shears"
+        },
+        {
+          "value": "tear",
+          "shortDescription": "rupture, snap"
+        },
+        {
+          "value": "Pier"
+        },
+        {
+          "value": "hairy"
+        },
+        {
+          "value": "dear",
+          "shortDescription": "address at the beginning of a letter"
+        },
+        {
+          "value": "heap"
+        },
+        {
+          "value": "pear",
+          "shortDescription": "fruit"
+        },
+        {
+          "value": "Haig"
+        },
+        {
+          "value": "Lear"
+        },
+        {
+          "value": "hiker"
+        },
+        {
+          "value": "Hera"
+        },
+        {
+          "value": "Herr"
+        },
+        {
+          "value": "bier"
+        },
+        {
+          "value": "sear"
+        },
+        {
+          "value": "hider"
+        },
+        {
+          "value": "hirer"
+        },
+        {
+          "value": "hoar"
+        },
+        {
+          "value": "HER"
+        },
+        {
+          "value": "Ier"
+        },
+        {
+          "value": "hie"
+        },
+        {
+          "value": "hied",
+          "shortDescription": "moved hurridly"
+        },
+        {
+          "value": "hies"
+        },
+        {
+          "value": "hoer"
+        },
+        {
+          "value": "kier"
+        },
+        {
+          "value": "lier"
+        },
+        {
+          "value": "shier"
+        },
+        {
+          "value": "vier"
+        },
+        {
+          "value": "GEAR"
+        },
+        {
+          "value": "Heard"
+        },
+        {
+          "value": "Hearn"
+        },
+        {
+          "value": "Wear"
+        },
+        {
+          "value": "haar"
+        }
+      ],
+      "offset": 23,
+      "length": 4,
+      "context": {
+        "text": "Je suis allé au marché hier soir avec mes amis.",
+        "offset": 23,
+        "length": 4
+      },
+      "sentence": "Je suis allé au marché hier soir avec mes amis.",
+      "type": {
+        "typeName": "UnknownWord"
+      },
+      "rule": {
+        "id": "MORFOLOGIK_RULE_EN_US",
+        "description": "Possible spelling mistake",
+        "issueType": "misspelling",
+        "category": {
+          "id": "TYPOS",
+          "name": "Possible Typo"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 0
+    },
+    {
+      "message": "Possible spelling mistake found.",
+      "shortMessage": "Spelling mistake",
+      "replacements": [
+        {
+          "value": "soil"
+        },
+        {
+          "value": "noir"
+        },
+        {
+          "value": "sour"
+        },
+        {
+          "value": "stir"
+        },
+        {
+          "value": "sir"
+        },
+        {
+          "value": "soar",
+          "shortDescription": "rise upward"
+        },
+        {
+          "value": "coir"
+        },
+        {
+          "value": "SOI"
+        },
+        {
+          "value": "sori"
+        }
+      ],
+      "offset": 28,
+      "length": 4,
+      "context": {
+        "text": "Je suis allé au marché hier soir avec mes amis.",
+        "offset": 28,
+        "length": 4
+      },
+      "sentence": "Je suis allé au marché hier soir avec mes amis.",
+      "type": {
+        "typeName": "UnknownWord"
+      },
+      "rule": {
+        "id": "MORFOLOGIK_RULE_EN_US",
+        "description": "Possible spelling mistake",
+        "issueType": "misspelling",
+        "category": {
+          "id": "TYPOS",
+          "name": "Possible Typo"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 0
+    },
+    {
+      "message": "Possible spelling mistake found.",
+      "shortMessage": "Spelling mistake",
+      "replacements": [
+        {
+          "value": "Alec"
+        },
+        {
+          "value": "AEC"
+        },
+        {
+          "value": "APEC"
+        },
+        {
+          "value": "Aves"
+        },
+        {
+          "value": "aves"
+        },
+        {
+          "value": "ave"
+        },
+        {
+          "value": "AAEC"
+        },
+        {
+          "value": "AHEC"
+        },
+        {
+          "value": "AJEC"
+        },
+        {
+          "value": "ANEC"
+        },
+        {
+          "value": "AVC"
+        },
+        {
+          "value": "AVE"
+        },
+        {
+          "value": "aver"
+        }
+      ],
+      "offset": 33,
+      "length": 4,
+      "context": {
+        "text": "Je suis allé au marché hier soir avec mes amis.",
+        "offset": 33,
+        "length": 4
+      },
+      "sentence": "Je suis allé au marché hier soir avec mes amis.",
+      "type": {
+        "typeName": "UnknownWord"
+      },
+      "rule": {
+        "id": "MORFOLOGIK_RULE_EN_US",
+        "description": "Possible spelling mistake",
+        "issueType": "misspelling",
+        "category": {
+          "id": "TYPOS",
+          "name": "Possible Typo"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 0
+    },
+    {
+      "message": "Possible spelling mistake found.",
+      "shortMessage": "Spelling mistake",
+      "replacements": [
+        {
+          "value": "mesa mis"
+        }
+      ],
+      "offset": 38,
+      "length": 8,
+      "context": {
+        "text": "Je suis allé au marché hier soir avec mes amis.",
+        "offset": 38,
+        "length": 8
+      },
+      "sentence": "Je suis allé au marché hier soir avec mes amis.",
+      "type": {
+        "typeName": "UnknownWord"
+      },
+      "rule": {
+        "id": "MORFOLOGIK_RULE_EN_US",
+        "description": "Possible spelling mistake",
+        "issueType": "misspelling",
+        "category": {
+          "id": "TYPOS",
+          "name": "Possible Typo"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 0
+    }
+  ],
+  "sentenceRanges": [
+    [
+      0,
+      47
+    ]
+  ],
+  "extendedSentenceRanges": [
+    {
+      "from": 0,
+      "to": 47,
+      "detectedLanguages": [
+        {
+          "language": "en",
+          "rate": 1
+        }
+      ]
+    }
+  ]
+}

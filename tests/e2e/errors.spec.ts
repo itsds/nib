@@ -53,9 +53,16 @@ async function shoot(page: Page, name: string): Promise<void> {
     .screenshot({ path: path.join(DOCS, 'errors', `${name}.png`) });
 }
 
-/** Every code a rewrite can end with. ABORTED is Cancel ("Cancelled. Nothing was changed."). */
+/**
+ * Every code a rewrite can end with. ABORTED is Cancel ("Cancelled. Nothing
+ * was changed."). Rewrites always use Claude, never LanguageTool (Phase 6c).
+ */
 const REWRITE_CODES = ERROR_CODES.filter(
-  (code) => code !== 'ABORTED' && code !== 'UNSUPPORTED_PAGE' && code !== 'NO_KEY',
+  (code) =>
+    code !== 'ABORTED' &&
+    code !== 'UNSUPPORTED_PAGE' &&
+    code !== 'NO_KEY' &&
+    !code.startsWith('LT_'),
 );
 
 test('task 5.5: every rewrite error shows its message and its way out', async ({

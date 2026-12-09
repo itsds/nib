@@ -27,6 +27,12 @@ export const REWRITE_IDLE_TIMEOUT_MS = 30_000;
 export const PORT_KEEPALIVE_MS = 20_000;
 /** The Options page "Test" request. */
 export const TEST_KEY_TIMEOUT_MS = 15_000;
+/**
+ * A LanguageTool check or Test (Phase 6c, LTE-05). A server on your computer
+ * answers in well under a second; one that is starting or overloaded gets
+ * this long before the check fails with LT_TIMEOUT.
+ */
+export const LT_TIMEOUT_MS = 10_000;
 
 export const CACHE_ENTRIES = 1_000;
 export const MAX_ISSUES_RENDERED = 100;
@@ -74,6 +80,7 @@ export const OPTIONS_SECTIONS = [
   'dictionary',
   'writing',
   'checking',
+  'engine',
   'budget',
   'usage',
   'models',

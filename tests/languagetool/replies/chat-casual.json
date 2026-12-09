@@ -1,0 +1,228 @@
+{
+  "software": {
+    "name": "LanguageTool",
+    "version": "6.8",
+    "buildDate": "2026-05-05 16:34:58 +0200",
+    "apiVersion": 1,
+    "premium": false,
+    "premiumHint": "You might be missing errors only the Premium version can find. Contact us at support<at>languagetoolplus.com.",
+    "status": ""
+  },
+  "warnings": {
+    "incompleteResults": false
+  },
+  "language": {
+    "name": "English (US)",
+    "code": "en-US",
+    "detectedLanguage": {
+      "name": "English (US)",
+      "code": "en-US",
+      "confidence": 0.85713977,
+      "source": "+fallback"
+    }
+  },
+  "matches": [
+    {
+      "message": "Possible spelling mistake found.",
+      "shortMessage": "Spelling mistake",
+      "replacements": [
+        {
+          "value": "don't"
+        }
+      ],
+      "offset": 2,
+      "length": 4,
+      "context": {
+        "text": "i dont know lol, gonna go now btw. it was teh ...",
+        "offset": 2,
+        "length": 4
+      },
+      "sentence": "i dont know lol, gonna go now btw. it was teh best day",
+      "type": {
+        "typeName": "Other"
+      },
+      "rule": {
+        "id": "EN_CONTRACTION_SPELLING",
+        "description": "Spelling of English contractions",
+        "issueType": "misspelling",
+        "urls": [
+          {
+            "value": "https://languagetool.org/insights/post/grammar-contractions/"
+          }
+        ],
+        "category": {
+          "id": "TYPOS",
+          "name": "Possible Typo"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 0
+    },
+    {
+      "message": "Possible spelling mistake found.",
+      "shortMessage": "Spelling mistake",
+      "replacements": [
+        {
+          "value": "the"
+        },
+        {
+          "value": "ten"
+        },
+        {
+          "value": "tea"
+        },
+        {
+          "value": "tech"
+        },
+        {
+          "value": "Ted"
+        },
+        {
+          "value": "TeX"
+        },
+        {
+          "value": "tee"
+        },
+        {
+          "value": "eh"
+        },
+        {
+          "value": "tel"
+        },
+        {
+          "value": "TEF"
+        },
+        {
+          "value": "BEH"
+        },
+        {
+          "value": "GEH"
+        },
+        {
+          "value": "NEH"
+        },
+        {
+          "value": "Neh"
+        },
+        {
+          "value": "TAH"
+        },
+        {
+          "value": "TBH"
+        },
+        {
+          "value": "TCH"
+        },
+        {
+          "value": "TEB"
+        },
+        {
+          "value": "TEC"
+        },
+        {
+          "value": "TED"
+        },
+        {
+          "value": "TEE"
+        },
+        {
+          "value": "TEI"
+        },
+        {
+          "value": "TEL"
+        },
+        {
+          "value": "TEM"
+        },
+        {
+          "value": "TEP"
+        },
+        {
+          "value": "TEQ"
+        },
+        {
+          "value": "TER"
+        },
+        {
+          "value": "TES"
+        },
+        {
+          "value": "TEU"
+        },
+        {
+          "value": "TEV"
+        },
+        {
+          "value": "TH"
+        },
+        {
+          "value": "TLH"
+        },
+        {
+          "value": "TSH"
+        },
+        {
+          "value": "TVH"
+        },
+        {
+          "value": "Te"
+        },
+        {
+          "value": "Tet"
+        },
+        {
+          "value": "Tex"
+        },
+        {
+          "value": "Th"
+        },
+        {
+          "value": "heh"
+        },
+        {
+          "value": "meh"
+        }
+      ],
+      "offset": 42,
+      "length": 3,
+      "context": {
+        "text": "...dont know lol, gonna go now btw. it was teh best day",
+        "offset": 43,
+        "length": 3
+      },
+      "sentence": "i dont know lol, gonna go now btw. it was teh best day",
+      "type": {
+        "typeName": "UnknownWord"
+      },
+      "rule": {
+        "id": "MORFOLOGIK_RULE_EN_US",
+        "description": "Possible spelling mistake",
+        "issueType": "misspelling",
+        "category": {
+          "id": "TYPOS",
+          "name": "Possible Typo"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 0
+    }
+  ],
+  "sentenceRanges": [
+    [
+      0,
+      54
+    ]
+  ],
+  "extendedSentenceRanges": [
+    {
+      "from": 0,
+      "to": 54,
+      "detectedLanguages": [
+        {
+          "language": "en",
+          "rate": 1
+        }
+      ]
+    }
+  ]
+}

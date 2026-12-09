@@ -83,6 +83,37 @@ export type RewriteEvent =
       stopReason: string | null;
     };
 
+/**
+ * A live check by a LanguageTool server (Phase 6c): no key, no model, no
+ * style profile; nothing is billed. The dictionary isn't sent: the issue
+ * pipeline applies it to LanguageTool's issues as it does to Claude's.
+ */
+export interface ServerCheckRequest {
+  /** The server's base address, normalised (src/shared/engine-settings.ts). */
+  serverUrl: string;
+  dialect: Dialect;
+  formality: Formality;
+  paragraphs: CheckRequest['paragraphs'];
+  signal?: AbortSignal;
+}
+
+export type ServerTestResult =
+  { ok: true; latencyMs: number; version: string } | { ok: false; code: ErrorCode };
+
+/**
+ * A live-check engine that runs on a server you choose instead of Claude
+ * (Phase 6c, D-05 as changed). It answers like Engine.check, with issues in
+ * the same shape, so the same issue pipeline turns them into underlines.
+ * It never rewrites: rewrites always use Claude.
+ */
+export interface CheckServer {
+  readonly kind: 'languagetool';
+  /** Options → Test connection: a fixed sentence, never your text. */
+  test(serverUrl: string, signal?: AbortSignal): Promise<ServerTestResult>;
+  /** Throws a NibError when no usable answer came back. */
+  check(request: ServerCheckRequest): Promise<CheckResult>;
+}
+
 export interface Engine {
   readonly kind: 'claude' | 'mock';
   /** A tiny request that proves the key, the account's billing state and the model IDs. */
