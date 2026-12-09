@@ -1,12 +1,17 @@
-import { serveFixtures } from '../e2e/sites';
-import { expect, test } from './fixtures';
+import type { ConsoleMessage } from '@playwright/test';
+import { CANARY } from '../e2e/disk';
+import { TEH } from '../e2e/live-helpers';
+import { polish, serveFixtures } from '../e2e/sites';
+import { filesWith } from './disk';
+import { UUID, expect, test } from './fixtures';
 import { MOCK_KEY, openSite } from './helpers';
 
 /**
  * PLAN 3.10 in Firefox (task 6a.9). Firefox has no
  * `storage.local.setAccessLevel`, so content scripts can read storage.local:
  * the key must not be there (FFX-01), and nothing a content script can
- * reach may hold it (PRV-03).
+ * reach may hold it (PRV-03). What you type and what comes back never reach
+ * the Firefox profile (PRV-04).
  */
 
 test.beforeEach(async ({ context }) => {
@@ -95,4 +100,72 @@ test("FFX-01, PRV-03: the key is in the extension's IndexedDB, never in storage.
   expect(found.hasKey).toBe(false);
   expect(found.session).not.toMatch(/^read [1-9]/);
   expect(found.pageDb).not.toContain('kv');
+});
+
+/** Words that occur nowhere but in what you type and in what the model writes back. */
+const TYPED = 'Quixotrel';
+const WRITTEN = 'Vorplexian';
+
+test('PRV-04: what you type and what Claude writes back never reach the Firefox profile or a log', async ({
+  context,
+  nib,
+  profile,
+  serviceWorker,
+  setScenario,
+}) => {
+  test.setTimeout(90_000);
+  // Every console line of the fixture pages.
+  const lines: string[] = [];
+  context.on('console', (message: ConsoleMessage) => lines.push(message.text()));
+
+  const page = await openSite({ context, nib, serviceWorker, setScenario }, 'chat');
+  // The mock's script lives in storage.local, so neither word is in it
+  // whole: the rewrite streams WRITTEN in two pieces, and only Nib, if it
+  // kept the text, would put it together.
+  await setScenario({
+    check: { issues: [TEH] },
+    rewrite: { chunks: [WRITTEN.slice(0, 4), `${WRITTEN.slice(4)} has the plan `, 'ready.'] },
+  });
+
+  // A live check, then Fix all from the Badge's list.
+  const composer = page.locator('#composer');
+  await composer.click();
+  await page.keyboard.type(`${TYPED} teh plan is ready`);
+  const badge = page.getByTestId('nib-badge');
+  await expect(badge).toHaveAttribute('data-state', 'issues');
+  await badge.click();
+  await page.getByTestId('nib-issues').getByTestId('nib-fix-all').click();
+  await expect(composer).toHaveValue(`${TYPED} the plan is ready`);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('nib-issues')).toHaveCount(0);
+
+  // A rewrite, replaced.
+  await composer.click();
+  await polish(page, serviceWorker);
+  await page.getByRole('button', { name: 'Replace', exact: true }).click();
+  await expect(page.getByTestId('nib-status')).toHaveText('Replaced.');
+  await expect(composer).toHaveValue(`${WRITTEN} has the plan ready.`);
+
+  // The control: something Nib's background does write is found, in storage.local's folder.
+  await nib.background((canary: string) => chrome.storage.local.set({ 'nib.e2e': canary }), CANARY);
+  const origin = `storage/default/moz-extension+++${UUID}`;
+  await expect
+    .poll(() => filesWith(profile, CANARY), {
+      message: 'the scan finds storage.local on disk',
+      timeout: 15_000,
+    })
+    .toContainEqual(
+      expect.stringMatching(
+        new RegExp(`^(${origin.replace(/[+^]/g, '\\$&')}|browser-extension-data/)`),
+      ),
+    );
+
+  expect(await filesWith(profile, TYPED), 'your text on disk').toEqual([]);
+  expect(await filesWith(profile, WRITTEN), "Claude's text on disk").toEqual([]);
+  // The diagnostics hold kinds and counts (rule 6).
+  const diag = JSON.stringify(await nib.request({ type: 'diag.list' }));
+  expect(diag).toMatch(/"apply\.[a-z-]+"/);
+  expect(diag).not.toContain(TYPED);
+  expect(diag).not.toContain(WRITTEN);
+  expect(lines.filter((line) => line.includes(TYPED) || line.includes(WRITTEN))).toEqual([]);
 });

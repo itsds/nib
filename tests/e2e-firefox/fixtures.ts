@@ -66,6 +66,8 @@ interface Fixtures {
   /** Uncaught errors in the fixture pages. */
   pageErrors: string[];
   debuggerPort: number;
+  /** The Firefox profile's folder, fresh for each test. */
+  profile: string;
   context: BrowserContext;
   nib: Nib;
   /** Nib's background, shaped like Playwright's Worker for the Chrome helpers. */
@@ -369,8 +371,14 @@ export const test = base.extend<Fixtures>({
     await use(6100 + testInfo.workerIndex);
   },
 
-  context: async ({ pageErrors, debuggerPort }, use) => {
+  // eslint-disable-next-line no-empty-pattern
+  profile: async ({}, use) => {
     const profile = await mkdtemp(path.join(os.tmpdir(), 'nib-firefox-'));
+    await use(profile);
+    await rm(profile, { recursive: true, force: true }).catch(() => undefined);
+  },
+
+  context: async ({ pageErrors, debuggerPort, profile }, use) => {
     const context = await firefox.launchPersistentContext(profile, {
       args: ['--start-debugger-server', String(debuggerPort)],
       firefoxUserPrefs: {
@@ -391,7 +399,6 @@ export const test = base.extend<Fixtures>({
     context.on('page', watch);
     await use(context);
     await context.close();
-    await rm(profile, { recursive: true, force: true }).catch(() => undefined);
   },
 
   nib: async ({ context, debuggerPort }, use) => {
