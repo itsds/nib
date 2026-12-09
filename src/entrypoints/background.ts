@@ -176,6 +176,10 @@ export default defineBackground(() => {
       budget,
       isOnline: () => navigator.onLine,
       log,
+      // FFX-02: an extension API call resets Firefox's idle timer; Port messages don't.
+      ...(BROWSER === 'firefox'
+        ? { onActivity: () => void browser.runtime.getPlatformInfo().catch(() => undefined) }
+        : {}),
     }),
   );
 

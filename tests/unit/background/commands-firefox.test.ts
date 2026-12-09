@@ -7,6 +7,12 @@ import { memoryStorage } from '../../helpers/memory-storage';
 /** A Firefox tab where Nib runs nowhere yet. Records each call, in order. */
 function firefox(options: { popupFails?: boolean } = {}) {
   const calls: string[] = [];
+  const openPopup = vi.fn(() => {
+    calls.push('openPopup');
+    return options.popupFails
+      ? Promise.reject(new Error('openPopup requires a user gesture'))
+      : Promise.resolve();
+  });
   const deps: CommandsDeps = {
     tabs: {
       sendMessage: vi.fn(() => {
@@ -24,17 +30,12 @@ function firefox(options: { popupFails?: boolean } = {}) {
         return Promise.reject(new Error('Missing host permission for the tab'));
       }),
     },
-    openPopup: vi.fn(() => {
-      calls.push('openPopup');
-      return options.popupFails
-        ? Promise.reject(new Error('openPopup requires a user gesture'))
-        : Promise.resolve();
-    }),
+    openPopup,
     extensionOrigin: 'moz-extension://0d6c8b3e-1111-4c2e-9a1f-000000000000/',
     log: createLogger(),
     browser: 'firefox',
   };
-  return { deps, calls, commands: createCommands(deps) };
+  return { deps, calls, openPopup, commands: createCommands(deps) };
 }
 
 describe('hotkeys and the popup in Firefox (task 6a.5)', () => {
@@ -44,10 +45,10 @@ describe('hotkeys and the popup in Firefox (task 6a.5)', () => {
       'https://addons.mozilla.org/en-US/firefox/',
       'about:reader?url=https%3A%2F%2Fnews.test%2F',
     ]) {
-      const { deps, calls, commands } = firefox();
+      const { openPopup, calls, commands } = firefox();
       const pending = commands.onCommand('open-panel', { id: 3, url, windowId: 5 });
       // Firefox before 149 opens the popup only straight from the hotkey's handler.
-      expect(deps.openPopup).toHaveBeenCalledWith(5);
+      expect(openPopup).toHaveBeenCalledWith(5);
       expect(calls).toEqual(['openPopup']);
       expect(await pending).toBe('popup');
     }
