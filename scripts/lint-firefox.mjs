@@ -4,7 +4,7 @@
 // (Phase 6a).
 // Usage: node scripts/lint-firefox.mjs [.output/firefox-mv3]
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const dir = process.argv[2] ?? '.output/firefox-mv3';
@@ -21,15 +21,36 @@ if (!existsSync(path.join(dir, 'manifest.json'))) {
 const KNOWN = [
   {
     code: 'UNSAFE_VAR_ASSIGNMENT',
-    file: /^(chunks\/jsxRuntime-[\w-]+\.js|content-scripts\/content\.js)$/,
+    file: /^(chunks\/[\w-]+\.js|content-scripts\/content\.js)$/,
+    // Preact's own code: `t.innerHTML=m.__html`, where `m` is a dangerouslySetInnerHTML prop.
+    code_at: /\.innerHTML=\w+\.__html/,
     why: "Preact's dangerouslySetInnerHTML; Nib never uses it, and ESLint bans innerHTML in Nib's code (PLAN 3.10, rule 3)",
   },
   {
     code: 'DANGEROUS_EVAL',
-    file: /^(background\.js|chunks\/jsxRuntime-[\w-]+\.js|content-scripts\/content\.js)$/,
+    file: /^(background\.js|chunks\/[\w-]+\.js|content-scripts\/content\.js)$/,
+    // zod's probe: `try{return Function(``),!0}catch{return!1}`.
+    code_at: /return Function\((``|""|'')\),!0\}catch/,
     why: "zod's test of whether `Function('')` is allowed; the extension's policy refuses it, so zod validates without it",
   },
 ];
+
+/**
+ * Whether the code web-ext flagged is the known code, not new code in the
+ * same file: the flagged line, around the flagged column, must match.
+ */
+function flaggedCodeMatches(warning, pattern) {
+  if (!warning.file || typeof warning.line !== 'number') return false;
+  let source;
+  try {
+    source = readFileSync(path.join(dir, warning.file), 'utf8');
+  } catch {
+    return false;
+  }
+  const text = source.split('\n')[warning.line - 1] ?? '';
+  const column = typeof warning.column === 'number' ? warning.column : 0;
+  return pattern.test(text.slice(Math.max(0, column - 80), column + 80));
+}
 
 const bin = path.resolve('node_modules/.bin/web-ext');
 const run = spawnSync(
@@ -50,7 +71,12 @@ const line = (m) => `${m.code} ${m.file ?? 'manifest.json'}: ${m.message}`;
 const problems = [];
 for (const error of report.errors ?? []) problems.push(`error: ${line(error)}`);
 for (const warning of report.warnings ?? []) {
-  const known = KNOWN.find((k) => k.code === warning.code && k.file.test(warning.file ?? ''));
+  const known = KNOWN.find(
+    (k) =>
+      k.code === warning.code &&
+      k.file.test(warning.file ?? '') &&
+      flaggedCodeMatches(warning, k.code_at),
+  );
   if (known) console.log(`known warning (${known.why}): ${line(warning)}`);
   else problems.push(`warning: ${line(warning)}`);
 }
