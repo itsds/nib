@@ -1,14 +1,23 @@
 import preact from '@preact/preset-vite';
 import { defineConfig } from 'wxt';
 
-// Manifest and permissions follow docs/PLAN.md section 3.9.
-// Content scripts are never declared here: they are registered at runtime,
-// only for the sites you enable (Phase 1).
+/**
+ * Nib's add-on ID in Firefox (Phase 6a). It is permanent once AMO signs a
+ * version: later versions must keep it, or Firefox treats them as another
+ * add-on.
+ */
+const GECKO_ID = 'nib@itsds';
+
+/**
+ * Manifest and permissions follow docs/PLAN.md section 3.9, in Chrome and in
+ * Firefox. Content scripts are never declared here: they are registered at
+ * runtime, only for the sites you enable (Phase 1).
+ */
 export default defineConfig({
   srcDir: 'src',
   // Explicit imports only: every file says where its APIs come from.
   imports: false,
-  manifest: {
+  manifest: ({ browser }) => ({
     name: 'Nib',
     description:
       'A personal, Grammarly-style writing assistant. Underlines mistakes and rewrites text with Claude.',
@@ -29,8 +38,51 @@ export default defineConfig({
         description: 'Turn live checking on or off for this site',
       },
     },
+    ...(browser === 'firefox' ? firefoxOnly : {}),
+  }),
+  zip: {
+    // The sources AMO reviews next to a signed build (Phase 6a, task 6a.10):
+    // what `npm ci && npm run build:firefox` needs, nothing generated.
+    excludeSources: [
+      '.output/**',
+      '.wxt/**',
+      'coverage/**',
+      'playwright-report/**',
+      'test-results/**',
+      'web-ext-artifacts/**',
+      'docs/errors/**',
+      '.env*',
+    ],
   },
   vite: () => ({
     plugins: [preact()],
   }),
 });
+
+/**
+ * Firefox's own manifest fields (docs/PLAN.md, Phase 6a). WXT already turns
+ * the background into an event page (`background.scripts`), which is all
+ * Firefox runs.
+ */
+const firefoxOnly = {
+  browser_specific_settings: {
+    gecko: {
+      id: GECKO_ID,
+      // The first release where Firefox, on the desktop and on Android, knows
+      // the data-collection consent key below (desktop has it from 140, and
+      // `web-ext lint` checks Android's 142 too). Every API Nib uses is there
+      // (FFX-06: openPopup without a gesture needs 149).
+      strict_min_version: '142.0',
+      // Nib sends the text you write in web pages, mail and chat included, to
+      // Anthropic or to your LanguageTool server. Firefox shows this at
+      // install (FFX-10).
+      data_collection_permissions: {
+        required: ['websiteContent', 'personalCommunications'],
+      },
+    },
+  },
+  // FFX-09: Firefox's default MV3 policy adds upgrade-insecure-requests, which
+  // would send your LanguageTool server on http://localhost over https.
+  // Scripts stay Nib's own only (PLAN 3.10, rule 9).
+  content_security_policy: { extension_pages: "script-src 'self'" },
+};
