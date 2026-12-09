@@ -39,6 +39,7 @@ export async function storedEntries(serviceWorker: Worker): Promise<Record<strin
 export async function stopServiceWorker(
   context: BrowserContext,
   extensionId: string,
+  options: { restarts?: boolean } = {},
 ): Promise<void> {
   const internals = await context.newPage();
   await internals.goto('chrome://serviceworker-internals/');
@@ -47,6 +48,37 @@ export async function stopServiceWorker(
   });
   await expect(registration).toContainText('Running Status: RUNNING');
   await registration.getByRole('button', { name: 'Stop' }).click();
-  await expect(registration).toContainText('Running Status: STOPPED');
+  // With a tab still talking to it, Chrome starts the worker again at once,
+  // too soon to see it stopped (`restarts`): the caller checks what follows.
+  if (!options.restarts) await expect(registration).toContainText('Running Status: STOPPED');
   await internals.close();
+}
+
+/**
+ * The options tab a button opened, or brought forward, at `section`: its
+ * heading has focus (task 5.5). A tab already open is reused, so look in
+ * every tab rather than wait for a new one.
+ */
+export async function optionsAt(context: BrowserContext, section: string): Promise<Page> {
+  const heading = `${section}-heading`;
+  let found: Page | undefined;
+  await expect
+    .poll(
+      async () => {
+        for (const page of context.pages()) {
+          if (!/\/options\.html/.test(page.url())) continue;
+          const focused = await page
+            .evaluate((id) => document.activeElement?.id === id, heading)
+            .catch(() => false);
+          if (focused) {
+            found = page;
+            return true;
+          }
+        }
+        return false;
+      },
+      { message: `Options open at ${section}, its heading focused` },
+    )
+    .toBe(true);
+  return found as Page;
 }

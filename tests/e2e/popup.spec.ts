@@ -145,7 +145,7 @@ test('NET-01: without a key the popup asks you to add one; with a key it says no
   await expect(popup.getByTestId('nib-popup-key')).toContainText(
     'Add your Claude API key to start rewriting.',
   );
-  await expect(popup.getByRole('button', { name: 'Open options' })).toBeVisible();
+  await expect(popup.getByRole('button', { name: 'Add your key' })).toBeVisible();
 
   await saveKey(context);
   await popup.reload();

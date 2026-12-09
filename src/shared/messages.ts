@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { browser } from 'wxt/browser';
-import { MAX_BATCH, MAX_DICTIONARY_WORD, MAX_REWRITE_CHARS } from './constants';
+import { MAX_BATCH, MAX_DICTIONARY_WORD, MAX_REWRITE_CHARS, OPTIONS_SECTIONS } from './constants';
 import { ERROR_CODES, NibError, type ErrorCode } from './errors';
 import { isOrigin } from './guards';
 import { COMMAND_NAMES, LOG_EVENTS, LOG_LEVELS } from './log';
@@ -132,7 +132,8 @@ export const requestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('category.off'), category: z.enum(CATEGORIES) }),
   /** What a content script needs to know. Content scripts can't read chrome.storage (PLAN 3.10, rule 1). */
   z.object({ type: z.literal('content.config') }),
-  z.object({ type: z.literal('options.open') }),
+  /** Open Options, at one section when an error names the setting that fixes it (task 5.5). */
+  z.object({ type: z.literal('options.open'), section: z.enum(OPTIONS_SECTIONS).optional() }),
   z.object({ type: z.literal('site.toggle'), origin: originSchema, enabled: z.boolean() }),
   z.object({ type: z.literal('pause.set'), until: z.number().int().nonnegative().nullable() }),
   /** A content script showed a one-time notice (FLD-20): don't show it again. */

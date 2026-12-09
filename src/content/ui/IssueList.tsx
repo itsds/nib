@@ -1,8 +1,11 @@
+import type { OptionsSection } from '../../shared/constants';
+import type { ErrorCode } from '../../shared/errors';
 import type { Category } from '../../shared/settings';
 import { type BadgeState, badgeLabel } from '../live/badge-state';
 import { type Kind, colorOf } from '../live/style';
 import { CATEGORY_LABELS } from './Card';
 import { trusted } from './events';
+import { Recovery } from './Recovery';
 
 /**
  * The field's suggestions at the top of the panel the Badge opens (docs/
@@ -27,6 +30,19 @@ export interface PanelIssues {
   fixable: number;
   fixAll: () => void;
   open: (id: string) => void;
+  /** Options at the setting that fixes the Badge's error or budget (task 5.5). */
+  openOptions: (section: OptionsSection) => void;
+}
+
+export interface IssueListProps extends PanelIssues {
+  /** False when the panel's rewrite error already offers the same way out. */
+  recovery?: boolean;
+}
+
+/** The live error the Badge shows, as a rewrite error code. */
+export function liveCode(state: BadgeState): ErrorCode | null {
+  if (state.kind === 'error') return state.code;
+  return state.kind === 'budget' ? 'BUDGET_EXCEEDED' : null;
 }
 
 /** What a screen reader says for an issue: one sentence, not "has → have". */
@@ -38,7 +54,15 @@ export function spoken(issue: Pick<PanelIssue, 'category' | 'original' | 'fix'>)
 /** A long document lists this many; the rest are counted. */
 export const MAX_LISTED = 50;
 
-export function IssueList({ state, issues, fixable, fixAll, open }: PanelIssues) {
+export function IssueList({
+  state,
+  issues,
+  fixable,
+  fixAll,
+  open,
+  openOptions,
+  recovery = true,
+}: IssueListProps) {
   const listed = issues.slice(0, MAX_LISTED);
   return (
     <section
@@ -61,6 +85,15 @@ export function IssueList({ state, issues, fixable, fixAll, open }: PanelIssues)
           </button>
         )}
       </div>
+      {/* Live checks try again on their own: the way out is a setting, if any. */}
+      {recovery && liveCode(state) && (
+        <Recovery
+          code={liveCode(state) ?? 'UNKNOWN'}
+          canRetry={false}
+          canOverride={false}
+          openOptions={openOptions}
+        />
+      )}
       {listed.length > 0 && (
         <ul class="issues-list">
           {listed.map((issue) => (

@@ -1,6 +1,6 @@
 import type { BrowserContext, Page, Worker } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { badge } from './helpers';
+import { badge, optionsAt } from './helpers';
 import { TEH, checkCalls, storedSettings, underlinesIn } from './live-helpers';
 import { openSite, pressCommand, serveFixtures } from './sites';
 
@@ -38,7 +38,7 @@ async function setCaps(options: Page, daily: string, monthly: string): Promise<v
   await expect(options.getByTestId('budget-result')).toHaveText('Budget saved.');
 }
 
-test('NET-07: at the monthly cap live checks pause and the toolbar shows "$"; a higher cap lets them resume', async ({
+test('NET-07, NET-12: at the monthly cap live checks pause until the 1st and the toolbar shows "$"; a higher cap lets them resume', async ({
   context,
   extensionId,
   serviceWorker,
@@ -65,8 +65,20 @@ test('NET-07: at the monthly cap live checks pause and the toolbar shows "$"; a 
   await page.keyboard.type('Remember to buy teh milk');
   const pageBadge = page.getByTestId('nib-badge');
   await expect(pageBadge).toHaveAttribute('data-state', 'budget');
+  // NET-12: the month's cap, not "until tomorrow".
+  await expect(pageBadge).toHaveAttribute(
+    'aria-label',
+    "Nib: This month's budget is used up: live checks wait until the 1st",
+  );
   expect(await underlinesIn(serviceWorker, page, 'note')).toEqual([]);
   expect(await checkCalls(serviceWorker)).toEqual([]);
+  // The panel says the same and opens Options at the budget.
+  await pageBadge.click();
+  const issues = page.getByTestId('nib-issues');
+  await expect(issues).toContainText("This month's budget is used up");
+  await issues.getByRole('button', { name: 'Budget settings' }).click();
+  // The address is cleared after, so the next button moves there again.
+  await expect(await optionsAt(context, 'budget')).toHaveURL(/options\.html$/);
 
   // A higher cap reaches the open tab: checks start again and the "$" goes.
   await setCaps(options, '5', '20');

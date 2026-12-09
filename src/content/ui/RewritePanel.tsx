@@ -2,14 +2,15 @@ import type { CSSProperties } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { wordDiff } from '../../core/diff';
 import { type RewriteWarning, reviewRewrite } from '../../core/review';
-import { MAX_REWRITE_CHARS } from '../../shared/constants';
+import { MAX_REWRITE_CHARS, type OptionsSection } from '../../shared/constants';
 import { ERROR_INFO } from '../../shared/errors';
 import type { RewriteMode } from '../../shared/messages';
 import type { ConnectRewrite } from '../../shared/rewrite-client';
 import type { ScopeKind } from '../scope';
 import { type RunErrorCode, useRewrite } from './useRewrite';
 import { trusted } from './events';
-import { IssueList, type PanelIssues } from './IssueList';
+import { IssueList, type PanelIssues, liveCode } from './IssueList';
+import { Recovery } from './Recovery';
 
 /**
  * The Rewrite Panel (docs/PLAN.md section 3.4 and task 1.4). Everything the
@@ -37,7 +38,8 @@ export interface PanelActions {
   /** The source as it is now, for "Run again" after an edit (RWR-04). */
   refresh?: () => PanelSource;
   copy: (text: string) => Promise<boolean>;
-  openOptions: () => void;
+  /** Options, at the section that fixes an error when there is one (task 5.5). */
+  openOptions: (section?: OptionsSection) => void;
   close: () => void;
 }
 
@@ -348,7 +350,13 @@ export function RewritePanel({
         </button>
       </header>
 
-      {issues && <IssueList {...issues} />}
+      {issues && (
+        <IssueList
+          {...issues}
+          // One "Add your key" is enough: the rewrite error offers it already.
+          recovery={state.phase !== 'error' || liveCode(issues.state) !== state.code}
+        />
+      )}
 
       {isScratch && (
         <label class="scratch">
@@ -439,22 +447,14 @@ export function RewritePanel({
         {state.phase === 'error' && (
           <div class="message problem" role="alert" data-testid="nib-error" data-code={state.code}>
             <p>{errorText(state.code)}</p>
-            <div class="row">
-              {state.code === 'NO_KEY' || state.code === 'BAD_KEY' ? (
-                <button type="button" onClick={trusted(actions.openOptions)}>
-                  Open Nib options
-                </button>
-              ) : (
-                <button type="button" onClick={trusted(() => retry())}>
-                  Retry
-                </button>
-              )}
-              {state.code === 'BUDGET_EXCEEDED' && state.canOverride && (
-                <button type="button" class="secondary" onClick={trusted(() => retry(true))}>
-                  Rewrite anyway
-                </button>
-              )}
-            </div>
+            <Recovery
+              code={state.code}
+              canRetry
+              canOverride={state.canOverride}
+              openOptions={actions.openOptions}
+              retry={() => retry()}
+              override={() => retry(true)}
+            />
           </div>
         )}
         {empty && (

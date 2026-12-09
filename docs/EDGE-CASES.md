@@ -180,6 +180,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | NET-09 | Request too large | Split and retry; otherwise a clear error | 3 | U |
 | NET-10 | Day or month boundary | Budget rolls over by your local date | 4 | U |
 | NET-11 | Proxy, VPN or firewall blocks `api.anthropic.com` | Clear connection error with a hint | 0 | U |
+| NET-12 | Monthly cap reached (the day's cap is not) | Badge says this month's budget is used up and live checks wait until the 1st, not "until tomorrow"; the budget error offers Options → Budget | 5 | U+E |
 
 ## EXT — Browser extension platform
 

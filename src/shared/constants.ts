@@ -66,3 +66,19 @@ export const STORAGE_KEYS = {
 } as const;
 
 export const CONSOLE_URL = 'https://platform.claude.com/';
+
+/** The Options page's sections, by their element id: `options.html#budget` opens at one (task 5.5). */
+export const OPTIONS_SECTIONS = [
+  'key',
+  'sites',
+  'dictionary',
+  'writing',
+  'checking',
+  'budget',
+  'usage',
+  'models',
+  'shortcuts',
+  'transfer',
+  'diagnostics',
+] as const;
+export type OptionsSection = (typeof OPTIONS_SECTIONS)[number];

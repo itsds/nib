@@ -260,7 +260,8 @@ button.issue:hover {
   flex: 1;
 }
 
-button {
+button,
+a.button-link {
   font: inherit;
   font-weight: 600;
   padding: 6px 12px;
@@ -271,7 +272,14 @@ button {
   cursor: pointer;
 }
 
+/* A link that looks like a button: the Anthropic Console (task 5.5). */
+a.button-link {
+  display: inline-block;
+  text-decoration: none;
+}
+
 button.secondary,
+a.button-link.secondary,
 button.mode {
   background: transparent;
   color: var(--nib-accent);
@@ -304,6 +312,7 @@ button[aria-disabled='true'] {
 }
 
 button:focus-visible,
+a:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
   outline: 3px solid var(--nib-focus);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
+import { OPTIONS_SECTIONS, type OptionsSection } from '../../shared/constants';
 import { BudgetSection } from './BudgetSection';
 import { CheckingSection } from './CheckingSection';
 import { DiagnosticsSection } from './DiagnosticsSection';
@@ -35,11 +36,36 @@ function useHash(): [string, (next: string) => void] {
   ];
 }
 
+/** `options.html#budget`: the section an error's button opened Options at (task 5.5). */
+export function sectionOf(hash: string): OptionsSection | null {
+  const id = hash.slice(1);
+  return (OPTIONS_SECTIONS as readonly string[]).includes(id) ? (id as OptionsSection) : null;
+}
+
+/**
+ * Brings the section into view and moves focus to its heading, so a screen
+ * reader starts there. The address is cleared after, so the next button
+ * that opens the same section moves there again.
+ */
+function useSection(hash: string, ready: boolean): void {
+  const section = sectionOf(hash);
+  useEffect(() => {
+    if (!section || !ready) return;
+    const heading = document.getElementById(section)?.querySelector('h2');
+    if (!heading) return;
+    heading.setAttribute('tabindex', '-1');
+    heading.focus({ preventScroll: true });
+    heading.closest('section')?.scrollIntoView({ block: 'start' });
+    history.replaceState(null, '', location.pathname + location.search);
+  }, [section, ready]);
+}
+
 export function App() {
   const version = browser.runtime.getManifest().version;
   const handle = useSettings();
   const [hash, setHash] = useHash();
   const welcome = hash === WELCOME_HASH;
+  useSection(hash, handle.settings !== null);
 
   return (
     <main class="page">

@@ -5,6 +5,7 @@ import { RewritePanel } from '../../content/ui/RewritePanel';
 import { type BudgetState, budgetState, formatUsd } from '../../core/cost';
 import { DebugToggle } from '../../debug/DebugToggle';
 import { pauseEnd, pauseLabel, pauseState } from '../../core/pause';
+import type { OptionsSection } from '../../shared/constants';
 import { type KeyState, type ResponseOf, sendRequest } from '../../shared/messages';
 import { connectRewrite } from '../../shared/rewrite-client';
 import {
@@ -45,8 +46,11 @@ async function currentTabUrl(tabId: number | null): Promise<string | undefined> 
   }
 }
 
-function openOptions(): void {
-  void sendRequest({ type: 'options.open' }).finally(() => window.close());
+/** Options; at one section when an error names the setting that fixes it (task 5.5). */
+function openOptions(section?: OptionsSection): void {
+  void sendRequest({ type: 'options.open', ...(section ? { section } : {}) }).finally(() =>
+    window.close(),
+  );
 }
 
 const FORMALITY_LABEL: Record<Formality, string> = {
@@ -152,7 +156,7 @@ export function App({ tabId }: { tabId: number | null }) {
     <main class="popup">
       <header class="popup-header">
         <h1>Nib</h1>
-        <button type="button" class="link" onClick={openOptions}>
+        <button type="button" class="link" onClick={() => openOptions()}>
           Options
         </button>
       </header>
@@ -160,16 +164,16 @@ export function App({ tabId }: { tabId: number | null }) {
       {key === 'missing' && (
         <section class="card problem" data-testid="nib-popup-key" role="alert">
           <p>Add your Claude API key to start rewriting.</p>
-          <button type="button" onClick={openOptions}>
-            Open options
+          <button type="button" onClick={() => openOptions('key')}>
+            Add your key
           </button>
         </section>
       )}
       {key === 'invalid' && (
         <section class="card problem" data-testid="nib-popup-key" role="alert">
           <p>Your API key didn't work. Check it in Options.</p>
-          <button type="button" onClick={openOptions}>
-            Open options
+          <button type="button" onClick={() => openOptions('key')}>
+            Check your key
           </button>
         </section>
       )}
