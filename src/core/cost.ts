@@ -1,3 +1,4 @@
+import { LANGUAGETOOL_MODEL } from '../shared/engine-settings';
 import type { Usage } from '../shared/messages';
 
 /**
@@ -25,6 +26,8 @@ export const PRICES: Readonly<Record<string, Price>> = {
   'claude-opus-5-5': { input: 4, output: 20 },
   'claude-opus-5': { input: 5, output: 25 },
   'claude-fable-5-2': { input: 8, output: 40 },
+  // A LanguageTool server you run costs Nib nothing (Phase 6c, LTE-17).
+  [LANGUAGETOOL_MODEL]: { input: 0, output: 0 },
 };
 
 /** A model missing from the table is priced as the most expensive one: spend is never under-counted. */

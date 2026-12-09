@@ -13,6 +13,9 @@ import { createHandlers, currentKeyState } from '../background/handlers';
 import { createKeyStatusStore } from '../background/key-status';
 import { createOptionsOpener } from '../background/options-page';
 import { createCheckQueue } from '../background/queue';
+import { LanguageToolEngine } from '../engine/languagetool';
+import { LT_CHECKS_PER_MINUTE } from '../shared/constants';
+import { serverPattern } from '../shared/engine-settings';
 import { createRewritePortHandler } from '../background/rewrite-port';
 import { createRouter } from '../background/router';
 import { createSecretStore } from '../background/secrets';
@@ -101,6 +104,9 @@ export default defineBackground(() => {
   const budget = createBudget({ settings, onStatus: (status) => void toolbar.setBudget(status) });
   // Live checks (Phase 3): one queue for every tab, and the answers cache in storage.session.
   const checkQueue = createCheckQueue();
+  // LanguageTool (Phase 6c): the real client in every build; E2E serves it a fake server.
+  const server = new LanguageToolEngine();
+  const serverQueue = createCheckQueue({ perMinute: LT_CHECKS_PER_MINUTE });
   const router = createRouter({
     runtimeId: browser.runtime.id,
     extensionOrigin: browser.runtime.getURL('/'),
@@ -126,9 +132,13 @@ export default defineBackground(() => {
         secrets,
         keyStatus,
         engine,
+        server,
+        hasAccess: (serverUrl) =>
+          browser.permissions.contains({ origins: [serverPattern(serverUrl)] }),
         cache: createCheckCache({ area: sessionArea() }),
         dismissed: createDismissStore(),
         queue: checkQueue,
+        serverQueue,
         budget,
         log,
         isOnline: () => navigator.onLine,
@@ -187,6 +197,7 @@ export default defineBackground(() => {
   // A closed tab's checks stop: waiting ones never start, running ones are aborted.
   browser.tabs.onRemoved.addListener((tabId) => {
     checkQueue.cancelOwner(ownerOf({ tab: { id: tabId } }));
+    serverQueue.cancelOwner(ownerOf({ tab: { id: tabId } }));
   });
 
   // EXT-04: a site permission removed in chrome://extensions disables that site.

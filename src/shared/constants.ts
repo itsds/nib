@@ -18,6 +18,11 @@ export const MAX_REWRITE_CHARS = 20_000;
 export const INFLIGHT_PER_FIELD = { inFlight: 1, queued: 1 } as const;
 export const INFLIGHT_GLOBAL = 4;
 export const RATE_LIMIT_CHECKS_PER_MINUTE = 30;
+/**
+ * LanguageTool's queue (Phase 6c): a server you run costs nothing per check,
+ * so it may take more; the per-field rules are the same.
+ */
+export const LT_CHECKS_PER_MINUTE = 120;
 
 export const CHECK_TIMEOUT_MS = 15_000;
 export const REWRITE_TIMEOUT_MS = 90_000;
