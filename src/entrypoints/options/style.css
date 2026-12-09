@@ -236,6 +236,22 @@ label.check {
   margin: 6px 0;
 }
 
+/* A choice with a name and a line of help under it (Checking engine). */
+label.check.choice {
+  align-items: flex-start;
+  margin: 10px 0;
+}
+
+label.check.choice input {
+  margin-top: 2px;
+}
+
+label.check.choice > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 input[type='checkbox'],
 input[type='radio'] {
   flex: none;

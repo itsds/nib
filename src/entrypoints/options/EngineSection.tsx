@@ -86,17 +86,16 @@ function useAccess(url: string | null): boolean | null {
 export function EngineSection({ handle }: { handle: SettingsHandle }) {
   const { settings } = handle;
   const saved = settings?.engine ?? null;
-  const [address, setAddress] = useState<string | null>(null);
+  // What you typed; until then, the saved address. Read in the same render as
+  // the settings, so `options.html#engine` finds this section's heading.
+  const [draft, setAddress] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
   const access = useAccess(saved?.languageToolUrl ?? null);
 
-  useEffect(() => {
-    if (saved && address === null) setAddress(saved.languageToolUrl);
-  }, [saved, address]);
-
-  if (!saved || address === null) return null;
+  if (!saved) return null;
   const engine = saved;
+  const address = draft ?? engine.languageToolUrl;
 
   const typed = normalizeServerUrl(address);
   const addressError = typed.ok ? null : SERVER_URL_MESSAGES[typed.problem];
@@ -176,7 +175,7 @@ export function EngineSection({ handle }: { handle: SettingsHandle }) {
       <fieldset>
         <legend>Live checks use</legend>
         {ENGINES.map((choice) => (
-          <label class="check" key={choice.id}>
+          <label class="check choice" key={choice.id}>
             <input
               type="radio"
               name="engine"
@@ -185,7 +184,8 @@ export function EngineSection({ handle }: { handle: SettingsHandle }) {
               onChange={() => void choose(choice.id)}
             />
             <span>
-              {choice.name} <span class="muted">{choice.help}</span>
+              <strong>{choice.name}</strong>
+              <span class="muted">{choice.help}</span>
             </span>
           </label>
         ))}

@@ -138,6 +138,8 @@ export function RewritePanel({
   const isScratch = source.kind === 'scratchpad';
   const text = isScratch ? scratch : source.text;
   const tooLong = isScratch ? scratch.length > MAX_REWRITE_CHARS : source.tooLong;
+  // LTE-01: say that rewrites need a key, unless the Badge's summary above says so already.
+  const keyNotice = keyMissing && !(issues && liveCode(issues.state) === 'NO_KEY');
   const canApply = Boolean(actions.replace) && source.kind !== 'page' && !isScratch;
 
   // Focus moves into the panel as soon as it opens, before the next key press
@@ -435,7 +437,7 @@ export function RewritePanel({
       )}
 
       <div class="body">
-        {state.phase === 'idle' && !tooLong && keyMissing && (
+        {state.phase === 'idle' && !tooLong && keyNotice && (
           <div class="message" role="status" data-testid="nib-needs-key">
             <p>Rewrites use Claude and need your API key. Live checks can work without one.</p>
             <button type="button" onClick={trusted(() => actions.openOptions('key'))}>
@@ -443,7 +445,7 @@ export function RewritePanel({
             </button>
           </div>
         )}
-        {state.phase === 'idle' && !tooLong && !keyMissing && (
+        {state.phase === 'idle' && !tooLong && !keyNotice && (
           <p class="muted">
             {isScratch ? 'Paste text, then choose a mode.' : 'Choose how to rewrite it.'}
           </p>
