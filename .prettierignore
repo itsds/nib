@@ -4,6 +4,8 @@ node_modules/
 coverage/
 playwright-report/
 test-results/
+playwright-report-firefox/
+test-results-firefox/
 package-lock.json
 public/
 *.md

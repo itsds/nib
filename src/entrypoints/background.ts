@@ -155,6 +155,18 @@ export default defineBackground(() => {
     },
   });
 
+  if (import.meta.env.MODE === 'e2e') {
+    // The Firefox E2E sends Options' requests through this: Playwright can't
+    // drive Firefox's extension pages (task 6a.9). Same checks as a message.
+    Object.assign(globalThis, {
+      nibTestRequest: (message: unknown) =>
+        router.handle(message, {
+          id: browser.runtime.id,
+          url: browser.runtime.getURL('/options.html'),
+        }),
+    });
+  }
+
   async function startup(): Promise<void> {
     const { changed } = await settings.migrateStored();
     if (changed) log.info('settings.migrated');

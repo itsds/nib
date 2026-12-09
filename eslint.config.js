@@ -65,6 +65,8 @@ export default tseslint.config(
       'coverage/',
       'playwright-report/',
       'test-results/',
+      'playwright-report-firefox/',
+      'test-results-firefox/',
     ],
   },
   js.configs.recommended,

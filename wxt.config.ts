@@ -49,6 +49,8 @@ export default defineConfig({
       'coverage/**',
       'playwright-report/**',
       'test-results/**',
+      'playwright-report-firefox/**',
+      'test-results-firefox/**',
       'web-ext-artifacts/**',
       'docs/errors/**',
       '.env*',
