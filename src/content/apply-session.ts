@@ -23,6 +23,7 @@ import {
   wholeFieldRange,
 } from './scope';
 import { rangeText } from './text';
+import type { ContentDiagKind } from '../shared/log';
 import type { ActionResult } from './ui/RewritePanel';
 
 /**
@@ -47,7 +48,7 @@ export interface ApplySessionDeps {
   copy(text: string): Promise<boolean>;
   toast(text: string, ok: boolean): void;
   /** A diagnostics event: counts and lengths only, never text. */
-  diag(kind: string, meta?: { ok?: boolean; count?: number; chars?: number }): void;
+  diag(kind: ContentDiagKind, meta?: { ok?: boolean; count?: number; chars?: number }): void;
 }
 
 export interface ApplySession {

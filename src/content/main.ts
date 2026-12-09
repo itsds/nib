@@ -2,7 +2,7 @@ import { h, render } from 'preact';
 import { browser } from 'wxt/browser';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { CLEAR_SWEEP_MS, HOVER_OPEN_MS, type OptionsSection } from '../shared/constants';
-import { log } from '../shared/log';
+import { type ContentDiagKind, log } from '../shared/log';
 import { type LiveIssue, type ResponseOf, pushSchema, sendRequest } from '../shared/messages';
 import { connectRewrite } from '../shared/rewrite-client';
 import type { Adapter } from './adapters/adapter';
@@ -743,7 +743,10 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   }
 
   /** A diagnostics event for the background's log: kinds and counts, never text (APL-10). */
-  function diag(kind: string, meta: { ok?: boolean; count?: number; chars?: number } = {}): void {
+  function diag(
+    kind: ContentDiagKind,
+    meta: { ok?: boolean; count?: number; chars?: number } = {},
+  ): void {
     log.info('diag', { kind, ...meta });
     void sendRequest({ type: 'diag.event', event: 'diag', meta: { kind, ...meta } }).catch(() =>
       invalid(),

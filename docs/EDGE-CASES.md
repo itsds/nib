@@ -207,12 +207,13 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | PRV-01 | Site not enabled | Read no text and make no request unless you act (hotkey, context menu, Scratchpad) | 1 | E |
 | PRV-02 | Sensitive fields (FLD-03/04) on an enabled site | Never read them | 1 | E |
 | PRV-03 | API key | Never in content scripts, pages, logs or default exports | 0 | U+E |
-| PRV-04 | Storage and logs | No raw text on disk; diagnostics hold lengths, timings and codes only | 0/4 | U |
+| PRV-04 | Storage and logs | No raw text on disk; diagnostics hold lengths, timings and codes only | 0/4/5 | U+E |
 | PRV-05 | Model output | Render as text only (`textContent`) | 1 | Lint+E |
 | PRV-06 | Messages from the page (`window.postMessage`) | Ignore them; validate runtime messages and check the sender | 0 | U |
 | PRV-07 | Trusted Types or strict CSP pages (Gmail, GitHub) | No `innerHTML`; use constructable stylesheets; pass on the strict fixture | 2 | E |
 | PRV-08 | What is sent to Anthropic | Only the paragraphs being checked, plus dictionary and style profile; documented in USAGE.md | 4 | U+Docs |
 | PRV-09 | Shared computer | USAGE.md explains where the key is stored; recommend a Console spend limit and revoking the key if needed | 4 | U+Docs |
+| PRV-10 | A content script reports a diagnostics event (`diag.event`) | Only what Nib's content scripts send: the event `diag`, a kind from a fixed list (how an edit was applied, Fix all) and the fields `ok`, `count` and `chars`. Any other event name, kind or field is refused, so neither page text nor a forged event ("key saved") reaches the log | 5 | U |
 
 ## SITE — Site-specific behaviour (confirm in Phase 2, re-check in Phase 5)
 

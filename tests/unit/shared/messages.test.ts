@@ -32,7 +32,12 @@ describe('request validation', () => {
       { type: 'budget.status' },
       { type: 'site.toggle', origin: 'https://claude.ai', enabled: true },
       { type: 'pause.set', until: null },
-      { type: 'diag.event', event: 'startup', meta: { ms: 3 } },
+      {
+        type: 'diag.event',
+        event: 'diag',
+        meta: { kind: 'apply.insert-text', ok: true, chars: 12 },
+      },
+      { type: 'diag.event', event: 'diag', meta: { kind: 'fix-all', count: 3, ok: true } },
     ]) {
       expect(requestSchema.safeParse(message).success, JSON.stringify(message)).toBe(true);
     }
@@ -51,6 +56,28 @@ describe('request validation', () => {
       { ...check, paragraphs: Array.from({ length: 9 }, (_, i) => ({ id: `p${i}`, text: 'x' })) },
       { type: 'site.toggle', origin: 'https://claude.ai/path', enabled: true },
       { type: 'diag.event', event: 'free text here' },
+    ]) {
+      expect(requestSchema.safeParse(message).success, JSON.stringify(message)).toBe(false);
+    }
+  });
+
+  it('PRV-10: a content script reports only its own diagnostics: kinds from a list, counts, no text', () => {
+    const diag = (meta: unknown, event = 'diag') => ({ type: 'diag.event', event, meta });
+    for (const message of [
+      // Another event name: a script in the content world can't log "key saved" or a fake error.
+      diag({ kind: 'apply.setter' }, 'key.saved'),
+      diag({ kind: 'apply.setter' }, 'engine.error'),
+      // A kind that isn't one of the content scripts' own, even a well-formed one.
+      diag({ kind: 'hello' }),
+      diag({ kind: 'settings.export' }),
+      // Any other field, text above all.
+      diag({ kind: 'apply.paste', text: 'Dear Sam, see you at 5' }),
+      diag({ kind: 'apply.paste', origin: 'https://claude.ai' }),
+      diag({ kind: 'apply.paste', chars: '12' }),
+      diag({ kind: 'apply.paste', count: -1 }),
+      diag({ kind: 'apply.paste', count: 1.5 }),
+      diag(undefined),
+      { type: 'diag.event', event: 'diag' },
     ]) {
       expect(requestSchema.safeParse(message).success, JSON.stringify(message)).toBe(false);
     }

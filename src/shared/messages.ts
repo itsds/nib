@@ -3,7 +3,7 @@ import { browser } from 'wxt/browser';
 import { MAX_BATCH, MAX_DICTIONARY_WORD, MAX_REWRITE_CHARS, OPTIONS_SECTIONS } from './constants';
 import { ERROR_CODES, NibError, type ErrorCode } from './errors';
 import { isOrigin } from './guards';
-import { COMMAND_NAMES, LOG_EVENTS, LOG_LEVELS } from './log';
+import { COMMAND_NAMES, CONTENT_DIAG_KINDS, LOG_EVENTS, LOG_LEVELS } from './log';
 import { CATEGORIES, FORMALITIES } from './settings';
 import { usageStoreSchema } from './usage';
 
@@ -138,10 +138,22 @@ export const requestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('pause.set'), until: z.number().int().nonnegative().nullable() }),
   /** A content script showed a one-time notice (FLD-20): don't show it again. */
   z.object({ type: z.literal('notice.shown'), notice: z.enum(['other-checker']) }),
+  /**
+   * A content script's diagnostics event (PRV-10): a kind from a fixed list
+   * and counts, nothing else. Its own event name only, so a page's script
+   * in Nib's content world couldn't log "key saved" either.
+   */
   z.object({
     type: z.literal('diag.event'),
-    event: z.enum(LOG_EVENTS),
-    meta: z.record(z.string(), z.unknown()).optional(),
+    event: z.literal('diag'),
+    meta: z
+      .object({
+        kind: z.enum(CONTENT_DIAG_KINDS),
+        ok: z.boolean().optional(),
+        count: z.number().int().nonnegative().max(1_000_000).optional(),
+        chars: z.number().int().nonnegative().max(10_000_000).optional(),
+      })
+      .strict(),
   }),
   /** Export settings (task 4.8): the key only if you ticked it. Built in the background. */
   z.object({ type: z.literal('settings.export'), includeKey: z.boolean() }),
