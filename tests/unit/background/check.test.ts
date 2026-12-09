@@ -163,7 +163,10 @@ async function setup(options: Options = {}) {
           ),
         )),
   );
-  const server: CheckServer = { kind: 'languagetool', test: vi.fn(), check: serverCheck };
+  const serverTest = vi.fn<CheckServer['test']>(() =>
+    Promise.resolve({ ok: true, latencyMs: 12, version: '6.8' }),
+  );
+  const server: CheckServer = { kind: 'languagetool', test: serverTest, check: serverCheck };
   const access = { allowed: options.access ?? true };
   const hasAccess = vi.fn((_url: string) => Promise.resolve(access.allowed));
   const budget = createBudget({ settings, area: mem.area, now: () => NOW });
@@ -203,6 +206,7 @@ async function setup(options: Options = {}) {
     failure,
     check,
     serverCheck,
+    serverTest,
     hasAccess,
     access,
     budget,
@@ -872,5 +876,61 @@ describe('lanes', () => {
     expect(ownerOf({})).toBe('tab:none');
     expect(laneOf({ tab: { id: 4 }, frameId: 2 }, 'f')).toBe('tab:4:2:f');
     expect(laneOf({ tab: { id: 4 } }, 'f')).toBe('tab:4:0:f');
+  });
+});
+
+describe('server.test (Options → Test connection, Phase 6c)', () => {
+  const extensionPage: HandlerContext = { sender: { id: 'x' }, fromExtensionPage: true };
+
+  it('sends the test to the address, and logs whether it is local, never the address (LTE-20)', async () => {
+    const { handlers, serverTest, log } = await setup();
+    const reply = await handlers['server.test'](
+      { type: 'server.test', url: 'http://localhost:8081' },
+      extensionPage,
+    );
+    expect(reply).toEqual({ ok: true, latencyMs: 12, version: '6.8' });
+    expect(serverTest).toHaveBeenCalledWith('http://localhost:8081');
+    const logged = JSON.stringify(log.entries());
+    expect(logged).toContain('languagetool.test');
+    expect(logged).not.toContain('localhost');
+  });
+
+  it("LTE-07: without Chrome's access it answers LT_NO_ACCESS and sends nothing", async () => {
+    const { handlers, serverTest } = await setup({ access: false });
+    const reply = await handlers['server.test'](
+      { type: 'server.test', url: 'http://localhost:8081' },
+      extensionPage,
+    );
+    expect(reply).toEqual({ ok: false, code: 'LT_NO_ACCESS' });
+    expect(serverTest).not.toHaveBeenCalled();
+  });
+
+  it('LTE-18: offline, a server on another computer is not tried; one on this computer is', async () => {
+    const { handlers, serverTest } = await setup({ online: false });
+    expect(
+      await handlers['server.test'](
+        { type: 'server.test', url: 'https://lt.example.org' },
+        extensionPage,
+      ),
+    ).toEqual({ ok: false, code: 'OFFLINE' });
+    expect(serverTest).not.toHaveBeenCalled();
+    expect(
+      await handlers['server.test'](
+        { type: 'server.test', url: 'http://127.0.0.1:8081' },
+        extensionPage,
+      ),
+    ).toMatchObject({ ok: true });
+  });
+
+  it('a failed test passes its code on', async () => {
+    const { handlers, serverTest, log } = await setup();
+    serverTest.mockResolvedValueOnce({ ok: false, code: 'LT_UNREACHABLE' });
+    expect(
+      await handlers['server.test'](
+        { type: 'server.test', url: 'http://localhost:8081' },
+        extensionPage,
+      ),
+    ).toEqual({ ok: false, code: 'LT_UNREACHABLE' });
+    expect(JSON.stringify(log.entries())).toContain('LT_UNREACHABLE');
   });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { formatUsd, localMonth } from '../../core/cost';
+import { LANGUAGETOOL_MODEL } from '../../shared/engine-settings';
 import { sendRequest } from '../../shared/messages';
 import { OTHER_MODELS, type PeriodStats, type UsageStore, monthTotal } from '../../shared/usage';
 
@@ -63,6 +64,13 @@ function Summary({ total }: { total: PeriodStats }) {
   );
 }
 
+/** How the dashboard names a "model": LanguageTool is your own server, at $0 (LTE-17). */
+export function modelLabel(model: string): string {
+  if (model === OTHER_MODELS) return 'Other models';
+  if (model === LANGUAGETOOL_MODEL) return 'LanguageTool (your server, free)';
+  return model;
+}
+
 function ModelTable({ total }: { total: PeriodStats }) {
   const models = Object.entries(total.models).sort(([, a], [, b]) => b.usd - a.usd);
   if (models.length === 0) return null;
@@ -89,7 +97,7 @@ function ModelTable({ total }: { total: PeriodStats }) {
       <tbody>
         {models.map(([model, stats]) => (
           <tr key={model}>
-            <th scope="row">{model === OTHER_MODELS ? 'Other models' : model}</th>
+            <th scope="row">{modelLabel(model)}</th>
             <td class="num">{n(stats.requests)}</td>
             <td class="num">{n(stats.inTokens)}</td>
             <td class="num">{n(stats.outTokens)}</td>
@@ -182,7 +190,8 @@ export function UsageSection() {
       <h2 id="usage-heading">Usage</h2>
       <p class="muted">
         Costs are Nib's estimates from the token counts Claude reports and the price list in Nib.
-        Your bill is in the Anthropic Console. Nib keeps numbers only, never your text.
+        Your bill is in the Anthropic Console. Checks by your LanguageTool server cost $0. Nib keeps
+        numbers only, never your text.
       </p>
       <div class="row">
         <label for="usage-month">Month</label>

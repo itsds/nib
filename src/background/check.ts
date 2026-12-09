@@ -9,7 +9,7 @@ import { isPaused } from '../core/pause';
 import type { CheckResult, CheckServer, Engine } from '../engine/engine';
 import { LT_MAPPING_VERSION } from '../engine/languagetool';
 import { CHECK_PROMPT_VERSION } from '../engine/prompts/check';
-import { LANGUAGETOOL_MODEL, checkNeedsNetwork } from '../shared/engine-settings';
+import { LANGUAGETOOL_MODEL, checkNeedsNetwork, isLocalServer } from '../shared/engine-settings';
 import { NibError } from '../shared/errors';
 import type { Logger } from '../shared/log';
 import type { CheckResultMessage, RequestOf, Usage } from '../shared/messages';
@@ -81,6 +81,7 @@ export interface CheckHandlers {
   'check.request': Handler<'check.request'>;
   'check.cancel': Handler<'check.cancel'>;
   'dismiss.add': Handler<'dismiss.add'>;
+  'server.test': Handler<'server.test'>;
 }
 
 function tabIdOf(sender: Sender): number | null {
@@ -494,6 +495,24 @@ export function createCheckHandlers(deps: CheckDeps): CheckHandlers {
       // The usage dashboard counts it (task 4.6); a failed count changes nothing else.
       await budget.count('dismissed').catch(() => undefined);
       return { result };
+    },
+
+    // Options → Test connection (Phase 6c): a fixed sentence, never your text.
+    // The log says whether the server is on this computer, never its address (LTE-20).
+    'server.test': async ({ url }) => {
+      const local = isLocalServer(url);
+      let result: Awaited<ReturnType<CheckServer['test']>>;
+      if (!(await hasAccess(url).catch(() => false))) result = { ok: false, code: 'LT_NO_ACCESS' };
+      else if (!local && !isOnline()) result = { ok: false, code: 'OFFLINE' };
+      else result = await server.test(url);
+      const kind = `languagetool.test.${local ? 'local' : 'remote'}`;
+      log.info(
+        'diag',
+        result.ok
+          ? { kind, ok: true, ms: result.latencyMs }
+          : { kind, ok: false, code: result.code },
+      );
+      return result;
     },
   };
 }

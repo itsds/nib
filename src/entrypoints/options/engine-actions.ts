@@ -1,5 +1,8 @@
 import { browser } from 'wxt/browser';
 import { type CheckEngine, serverPattern, usesLanguageTool } from '../../shared/engine-settings';
+import { NibError } from '../../shared/errors';
+import { type ResponseOf, type SendFn, sendRequest } from '../../shared/messages';
+import { accessNeeded } from '../../shared/server-access';
 import type { Settings } from '../../shared/settings';
 
 /**
@@ -17,6 +20,8 @@ export interface EngineChoice {
 }
 
 export type EngineOutcome = 'saved' | 'refused' | 'invalid';
+
+export type ServerTestOutcome = ResponseOf<'server.test'>;
 
 /** The parts of chrome.permissions this needs. */
 export interface RequestPermissions {
@@ -50,4 +55,39 @@ export async function chooseEngine(
     engine: { ...current.engine, check: next.check, languageToolUrl: next.languageToolUrl },
   }));
   return saved ? 'saved' : 'invalid';
+}
+
+/** The parts of chrome.permissions Test connection needs. */
+export interface TestPermissions extends RequestPermissions {
+  remove(permissions: { origins: string[] }): Promise<boolean>;
+}
+
+export interface TestDeps {
+  permissions?: TestPermissions;
+  /** The settings as they are after the test. */
+  current: () => Promise<Settings>;
+  send?: SendFn;
+}
+
+/**
+ * Options → Test connection: Chrome is asked for access to the address you
+ * typed (Nib can't reach it otherwise), then the background sends a fixed
+ * sentence there, never your text. Access nothing else needs (Claude still
+ * chosen, or another address) is given back straight after (LTE-08).
+ */
+export async function testServer(url: string, deps: TestDeps): Promise<ServerTestOutcome> {
+  const permissions = deps.permissions ?? browser.permissions;
+  if (!(await requestServerAccess(url, permissions))) return { ok: false, code: 'LT_NO_ACCESS' };
+  let result: ServerTestOutcome;
+  try {
+    result = await sendRequest({ type: 'server.test', url }, deps.send);
+  } catch (error) {
+    result = { ok: false, code: error instanceof NibError ? error.code : 'UNKNOWN' };
+  }
+  const pattern = serverPattern(url);
+  const settings = await deps.current().catch(() => null);
+  if (settings && !accessNeeded(settings, pattern)) {
+    await permissions.remove({ origins: [pattern] }).catch(() => false);
+  }
+  return result;
 }

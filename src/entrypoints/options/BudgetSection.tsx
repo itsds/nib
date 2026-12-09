@@ -73,6 +73,16 @@ export function BudgetSection({ handle }: { handle: SettingsHandle }) {
   return (
     <section class="card" id="budget" aria-labelledby="budget-heading">
       <h2 id="budget-heading">Budget</h2>
+      {handle.settings.engine.check !== 'claude' && (
+        <p class="muted" data-testid="budget-languagetool">
+          LanguageTool checks run on your own server: they cost $0 and never count toward these
+          caps. Rewrites
+          {handle.settings.engine.check === 'hybrid'
+            ? ' and Claude’s half of hybrid checks'
+            : ''}{' '}
+          do.
+        </p>
+      )}
       {status && (
         <div class="spends">
           <Spend

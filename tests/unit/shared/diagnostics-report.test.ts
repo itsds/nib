@@ -55,6 +55,38 @@ describe('Copy diagnostics (task 4.7)', () => {
     }
   });
 
+  it('LTE-20: the report names the engine and where its server runs, never the address', () => {
+    const base = {
+      version: '1.1.0',
+      userAgent: UA,
+      keyState: 'missing' as const,
+      entries: [],
+      now: 0,
+    };
+    const claude = diagnosticsReport({ ...base, settings: defaultSettings() });
+    expect(claude).toContain('live checks: claude\n');
+    expect(claude).not.toContain('localhost');
+    const local = diagnosticsReport({
+      ...base,
+      settings: {
+        ...defaultSettings(),
+        engine: { check: 'languagetool', languageToolUrl: 'http://localhost:8081' },
+      },
+    });
+    expect(local).toContain('live checks: languagetool; LanguageTool server: this computer');
+    const remote = diagnosticsReport({
+      ...base,
+      settings: {
+        ...defaultSettings(),
+        engine: { check: 'hybrid', languageToolUrl: 'https://lt.secret-intranet.example' },
+      },
+    });
+    expect(remote).toContain('live checks: hybrid; LanguageTool server: another computer');
+    for (const report of [local, remote]) {
+      expect(report).not.toMatch(/localhost|8081|secret-intranet/);
+    }
+  });
+
   it("reads Chrome's version from the user agent", () => {
     expect(browserVersion(UA)).toBe('Chrome 131.0.6778.85');
     expect(browserVersion('Something else')).toBe('unknown');
