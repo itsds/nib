@@ -2,6 +2,7 @@ import { isPaused } from '../core/pause';
 import type { Engine } from '../engine/engine';
 import type { OptionsSection } from '../shared/constants';
 import { addWords } from '../shared/dictionary';
+import { checkNeedsKey, checkNeedsNetwork } from '../shared/engine-settings';
 import { type Logger, sanitizeMeta } from '../shared/log';
 import type { KeyState } from '../shared/messages';
 import type { SettingsStore } from '../shared/settings';
@@ -128,6 +129,11 @@ export function createHandlers(deps: HandlerDeps): Handlers {
                 debounceMs: current.ui.debounceMs,
                 hoverDelayMs: current.ui.hoverDelayMs,
                 hideSpellcheck: current.ui.hideNativeSpellcheck,
+                needsKey: checkNeedsKey(current.engine.check),
+                needsNetwork: checkNeedsNetwork(
+                  current.engine.check,
+                  current.engine.languageToolUrl,
+                ),
               },
             }
           : {}),

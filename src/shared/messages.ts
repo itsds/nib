@@ -210,6 +210,16 @@ export const liveConfigSchema = z
     hoverDelayMs: z.number().int().nonnegative(),
     /** Hide the browser's own spelling underlines in the fields Nib checks (task 4.9). */
     hideSpellcheck: z.boolean(),
+    /**
+     * Phase 6c: live checks need your API key (Claude). LanguageTool and
+     * hybrid don't: hybrid's LanguageTool half works without one (LTE-01).
+     */
+    needsKey: z.boolean(),
+    /**
+     * Live checks wait for a connection: Claude, or a LanguageTool server on
+     * another computer (LTE-18). Never the server's address (LTE-20).
+     */
+    needsNetwork: z.boolean(),
   })
   .strict();
 export type LiveConfigMessage = z.infer<typeof liveConfigSchema>;

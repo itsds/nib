@@ -148,6 +148,30 @@ describe('site registry', () => {
     expect(sent).toContainEqual({ tabId: 3, message: { type: 'site.disabled', origin: GMAIL } });
   });
 
+  it("LTE-08: turning off a site on the LanguageTool server's host keeps the access the server needs", async () => {
+    const LOCAL = 'http://localhost:3000';
+    const { registry, settings, granted } = setup({ granted: ['http://localhost/*'] });
+    await settings.update((s) => ({
+      ...s,
+      engine: { check: 'languagetool', languageToolUrl: 'http://localhost:8081' },
+    }));
+    await registry.enable(LOCAL);
+    await registry.disable(LOCAL);
+    expect((await settings.get()).sites).toEqual({});
+    expect(granted.has('http://localhost/*')).toBe(true);
+  });
+
+  it('LTE-08: turning off one of two enabled sites on the same host keeps the access the other needs', async () => {
+    const { registry, settings, granted } = setup({ granted: ['http://localhost/*'] });
+    await registry.enable('http://localhost:3000');
+    await registry.enable('http://localhost:4000');
+    await registry.disable('http://localhost:3000');
+    expect(Object.keys((await settings.get()).sites)).toEqual(['http://localhost:4000']);
+    expect(granted.has('http://localhost/*')).toBe(true);
+    await registry.disable('http://localhost:4000');
+    expect(granted.size).toBe(0);
+  });
+
   it('disabling a site that was never registered is harmless', async () => {
     const { registry } = setup();
     await expect(registry.disable(GMAIL)).resolves.toBeUndefined();
