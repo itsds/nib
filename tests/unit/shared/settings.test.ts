@@ -87,8 +87,49 @@ describe('migrate', () => {
       },
     };
     const result = migrate(v1);
-    expect(result).toEqual({ ...v1, schemaVersion: 2, onboarded: true });
+    expect(result).toEqual({
+      ...v1,
+      schemaVersion: 3,
+      onboarded: true,
+      engine: { check: 'claude', languageToolUrl: 'http://localhost:8081' },
+    });
     expect(settingsSchema.safeParse(result).success).toBe(true);
+  });
+
+  it('LTE-19: version 2 settings move to version 3: Claude checks, the default LanguageTool address, the rest kept', () => {
+    const v2 = {
+      ...defaultSettings(),
+      schemaVersion: 2,
+      onboarded: true,
+      dictionary: ['Anthropic', 'Zoë'],
+      dialect: 'en-GB',
+      models: { check: 'claude-sonnet-5-5', rewrite: 'claude-opus-5' },
+    } as Record<string, unknown>;
+    delete v2.engine;
+    const result = migrate(v2);
+    expect(result).toEqual({
+      ...v2,
+      schemaVersion: 3,
+      engine: { check: 'claude', languageToolUrl: 'http://localhost:8081' },
+    });
+  });
+
+  it('LTE-19: version 3 settings keep their engine; an unknown engine or a bad address falls back alone', () => {
+    const chosen = { check: 'hybrid', languageToolUrl: 'https://lt.example.org/api' };
+    expect(migrate({ ...defaultSettings(), engine: chosen }).engine).toEqual(chosen);
+    expect(
+      migrate({
+        ...defaultSettings(),
+        engine: { check: 'gpt', languageToolUrl: chosen.languageToolUrl },
+      }).engine,
+    ).toEqual({ check: 'claude', languageToolUrl: chosen.languageToolUrl });
+    // Plain http to another computer isn't a stored address (LTE-09).
+    expect(
+      migrate({
+        ...defaultSettings(),
+        engine: { check: 'languagetool', languageToolUrl: 'http://lt.example.org' },
+      }).engine,
+    ).toEqual({ check: 'languagetool', languageToolUrl: 'http://localhost:8081' });
   });
 
   it('EXT-12: version 0 settings go through every step to the current version', () => {
@@ -236,7 +277,7 @@ describe('settings store', () => {
     expect(await store.migrateStored()).toEqual({ changed: false });
   });
 
-  it('EXT-12: migrateStored upgrades stored version 1 settings to version 2 and keeps the dictionary', async () => {
+  it('EXT-12: migrateStored upgrades stored version 1 settings to the current version and keeps the dictionary', async () => {
     const words = Array.from({ length: 120 }, (_, i) => `term${i}`);
     const mem = memoryStorage({
       [KEY]: { ...defaultSettings(), schemaVersion: 1, onboarded: undefined, dictionary: words },
@@ -244,7 +285,7 @@ describe('settings store', () => {
     const store = createSettingsStore(mem.area, mem.changes);
     expect(await store.migrateStored()).toEqual({ changed: true });
     const saved = mem.data.get(KEY) as Record<string, unknown>;
-    expect(saved.schemaVersion).toBe(2);
+    expect(saved.schemaVersion).toBe(SETTINGS_VERSION);
     expect(saved.onboarded).toBe(true);
     expect(saved.dictionary).toEqual(words);
   });

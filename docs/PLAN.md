@@ -205,7 +205,7 @@ Every reply is an envelope: `{ok: true, data}` or `{ok: false, code}`. Messages 
 
 ```ts
 interface Settings {
-  schemaVersion: 2;
+  schemaVersion: 3;
   onboarded: boolean;                     // first-run setup finished or skipped (v2, Phase 4)
   enabled: boolean;                       // global switch
   pausedUntil: number | null;             // epoch ms
@@ -213,6 +213,8 @@ interface Settings {
   dialect: 'en-US' | 'en-GB' | 'en-IN' | 'en-AU' | 'en-CA';
   models: { check: string; rewrite: string };            // default claude-haiku-5-5 / claude-opus-5-5
   effort: { check: 'low' | 'medium'; rewrite: 'low' | 'medium' | 'high' };
+  engine: { check: 'claude' | 'languagetool' | 'hybrid';            // live checks (v3, Phase 6c); rewrites always use Claude
+            languageToolUrl: string };                               // default http://localhost:8081, normalised (LTE-09)
   categories: Record<'spelling'|'grammar'|'punctuation'|'word_choice'|'clarity'|'tone', boolean>;
   minConfidence: 'high' | 'medium';       // default 'high' for underlines
   dictionary: string[];                   // case-insensitive match, max 5,000 entries
@@ -225,7 +227,7 @@ interface SiteSettings { live: boolean; formality: 'casual' | 'neutral' | 'forma
 // The API key is stored separately under its own key and is never part of exports by default.
 ```
 
-Migrations: `migrate(old) -> Settings` runs on every startup. Defaults are deep-merged. Unit tests cover every version step. A migration never wipes the dictionary (`EXT-12`). Version 2 (Phase 4) adds `onboarded`: settings saved by an earlier version were set up already, so they move to `onboarded: true`; a fresh install starts with `false`.
+Migrations: `migrate(old) -> Settings` runs on every startup. Defaults are deep-merged. Unit tests cover every version step. A migration never wipes the dictionary (`EXT-12`). Version 2 (Phase 4) adds `onboarded`: settings saved by an earlier version were set up already, so they move to `onboarded: true`; a fresh install starts with `false`. Version 3 (Phase 6c) adds `engine`: Claude, as before, and LanguageTool's default address (LTE-19).
 
 **Preset sites and their formality:** Gmail (neutral), Outlook web (neutral), LinkedIn (formal), claude.ai (casual), chatgpt.com (casual), Slack web (casual), WhatsApp Web (casual), GitHub (neutral). On first run you tick which ones to enable.
 
@@ -567,7 +569,7 @@ Exit criteria
 This changes locked decision D-05 (the engine) and the permissions in section 3.9: proposed in the Phase 6c PR, with the reason.
 
 Tasks
-- [ ] 6c.1 Settings version 3: `engine.check` (`claude` · `languagetool` · `hybrid`, default `claude`) and `engine.languageToolUrl` (default `http://localhost:8081`), with the migration, settings export and import, and the address normalised and checked (plain http only for this computer) (LTE-09, LTE-19).
+- [x] 6c.1 Settings version 3: `engine.check` (`claude` · `languagetool` · `hybrid`, default `claude`) and `engine.languageToolUrl` (default `http://localhost:8081`), with the migration, settings export and import, and the address normalised and checked (plain http only for this computer) (LTE-09, LTE-19).
 - [ ] 6c.2 `src/engine/languagetool.ts`: the LanguageTool client (`POST /v2/check`, `GET /v2/languages` for Test), its reply validated with zod, and each match mapped to a Nib issue: category, exact original and context, confidence, the dialect, casual and formal levels, names and acronyms, non-English text, split paragraphs. Errors map to new codes. Unit tests on LanguageTool replies recorded from a real 6.8 server (LTE-02–LTE-06, LTE-10–LTE-15).
 - [ ] 6c.3 Background: each check runs the engine the settings name. LanguageTool has its own queue (same per-field rules), the cache is keyed by engine and address, hybrid merges the two halves, the server's access is checked before any request, offline and budget rules follow the engine, and LanguageTool checks are recorded at $0 (LTE-07, LTE-16–LTE-18, LTE-21).
 - [ ] 6c.4 Access to the server: Options asks Chrome for it when you turn LanguageTool or hybrid on, or change the address; it is given back when you turn the engine off, unless an enabled site on the same host needs it, and turning such a site off keeps it. Content scripts learn whether the engine needs a key; the toolbar shows no "!" for a missing key while LanguageTool checks (LTE-01, LTE-08).
