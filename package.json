@@ -1,6 +1,6 @@
 {
   "name": "nib",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "A personal, Grammarly-style writing assistant for the browser, powered by the Claude API.",
   "license": "UNLICENSED",

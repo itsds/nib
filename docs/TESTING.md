@@ -312,11 +312,43 @@ On every push and PR: `npm ci` → `npm run check` → `npm run build` → `npm 
 
 ## 9. Release checklist (v1.0 and every later release)
 
-- [ ] CI green on `main`; the version number bumped in `package.json`
+- [ ] CI green on `main`; the version number bumped in `package.json` (1.0.0 is in the Phase 5 PR; CI on `main` once it is merged)
 - [ ] `npm run eval` passes every gate; report committed
 - [ ] Manual checklist (section 6) passed on all Tier 1 sites; results in the PR
 - [ ] Soak test (4 h) and stress test passed (PLAN 5.2, 5.3)
-- [ ] Security review (PLAN 3.10) done: `grep -R "innerHTML\|outerHTML\|insertAdjacentHTML\|document.write" src` is empty; the key never leaves the background; no text in storage or logs
+- [x] Security review (PLAN 3.10) done: `grep -R "innerHTML\|outerHTML\|insertAdjacentHTML\|document.write" src` is empty; the key never leaves the background; no text in storage or logs
 - [ ] No open P0/P1/P2 bugs
-- [ ] `CHANGELOG.md` updated; USAGE.md matches the build
+- [x] `CHANGELOG.md` updated; USAGE.md matches the build
 - [ ] Tag pushed; GitHub release with a zipped `.output/chrome-mv3`
+
+### How to release
+
+Run these on your own computer from a clean checkout of `main`, after the PR is merged. The version comes from `package.json`. Sessions in the cloud can't push tags, and the tag is yours to make.
+
+1. Build and zip, and check the build:
+
+   ```bash
+   git checkout main && git pull && npm ci && npm run check && npm run build && npm run verify:build && npm run zip
+   ```
+
+   `npm run zip` writes `.output/nib-1.0.0-chrome.zip`. Unzip it into a new folder, load it in `chrome://extensions` (Load unpacked) and do the smoke test: the popup opens, Options shows version 1.0.0, a rewrite on the practice page works.
+
+2. Tag the merge commit and push the tag:
+
+   ```bash
+   git tag -a v1.0.0 -m "Nib 1.0.0"
+   ```
+
+   ```bash
+   git push origin v1.0.0
+   ```
+
+3. Publish the release with the zip and the release notes:
+
+   ```bash
+   gh release create v1.0.0 .output/nib-1.0.0-chrome.zip --title "Nib 1.0.0" --notes-file docs/RELEASE-NOTES-1.0.0.md
+   ```
+
+   Without `gh`: GitHub → Releases → **Draft a new release**, pick the tag `v1.0.0`, title "Nib 1.0.0", paste `docs/RELEASE-NOTES-1.0.0.md`, attach the zip and publish.
+
+4. Tick the last box above, PLAN 5.9 and the exit criteria, and set Phase 5 to Done with the tag in the status table of `CLAUDE.md`.

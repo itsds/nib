@@ -544,6 +544,7 @@ Tasks
 - [x] 5.8 Finish USAGE.md and the README; write `CHANGELOG.md`.
   - `docs/USAGE.md` describes v1.0: what each error's button does, the panel by keyboard, screen readers, and the troubleshooting rows that changed. The README has the v1.0 status, the long-run, debug and zip scripts, and the new documents. `CHANGELOG.md` covers 0.0.1 to 1.0.0, one release per phase.
 - [ ] 5.9 Tag `v1.0.0`; GitHub release with a zipped build.
+  - **Open: yours, after the merge.** Ready: `package.json` is 1.0.0, `npm run zip` builds `.output/nib-1.0.0-chrome.zip` (checked: it loads as Nib 1.0.0 and passes `npm run verify:build`), and the release notes are in `docs/RELEASE-NOTES-1.0.0.md`. The commands to tag `v1.0.0` and publish the release are in `docs/TESTING.md` section 9, "How to release". Tag only when the release checklist above them is ticked.
 
 Exit criteria
 - [ ] The release checklist in `docs/TESTING.md` is fully ticked.
