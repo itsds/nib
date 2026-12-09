@@ -118,6 +118,61 @@ test('APL-03: contenteditable — Replace changes the whole field; Ctrl+Z restor
   await expect.poll(() => textOf(page, '#plain')).toBe(original);
 });
 
+/**
+ * APL-14: Replace with the keyboard and Ctrl+Z straight after, while Nib is
+ * still reading its edit back. The undo is yours: Nib doesn't put the
+ * rewrite back over it.
+ */
+async function replaceThenUndo(page: Page, landed: () => Promise<boolean>): Promise<void> {
+  await page.getByRole('button', { name: 'Replace', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(landed, { intervals: [5] }).toBe(true);
+  await page.keyboard.press('Control+z');
+}
+
+test('APL-14: textarea — Ctrl+Z straight after Replace stays undone', async ({
+  context,
+  extensionId,
+  serviceWorker,
+  setScenario,
+}) => {
+  const args = { context, extensionId, serviceWorker, setScenario };
+  const rewrite = 'I have an apple. They are going to the park at 5 pm on May 3.';
+  const page = await openSite(args, 'textarea', [rewrite]);
+  const field = page.locator('#ta');
+  const original = await field.inputValue();
+  await field.click();
+  await polish(page, args.serviceWorker);
+
+  await replaceThenUndo(page, async () => (await field.inputValue()) === rewrite);
+  await expect(page.getByTestId('nib-status')).toHaveText('Replaced.');
+  await expect(field).toHaveValue(original);
+  // Still undone a while later: nothing was tried again.
+  await page.waitForTimeout(300);
+  await expect(field).toHaveValue(original);
+});
+
+test('APL-14: contenteditable — Ctrl+Z straight after Replace stays undone, with no clipboard fallback', async ({
+  context,
+  extensionId,
+  serviceWorker,
+  setScenario,
+}) => {
+  const args = { context, extensionId, serviceWorker, setScenario };
+  const rewrite = 'I have an apple. They are going to the park.';
+  const page = await openSite(args, 'contenteditable', [rewrite]);
+  const original = await textOf(page, '#plain');
+  await page.locator('#plain').click();
+  await polish(page, args.serviceWorker);
+
+  await replaceThenUndo(page, async () => (await textOf(page, '#plain')) === rewrite);
+  await expect(page.getByTestId('nib-status')).toHaveText('Replaced.');
+  expect(await textOf(page, '#plain')).toBe(original);
+  await page.waitForTimeout(300);
+  expect(await textOf(page, '#plain')).toBe(original);
+  await expect(page.getByTestId('nib-toast')).toHaveCount(0);
+});
+
 test('APL-03: contenteditable selection — only the selected words change', async ({
   context,
   extensionId,

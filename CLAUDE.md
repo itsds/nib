@@ -18,7 +18,7 @@
 | 2 | Text engine and editor adapters | Done | |
 | 3 | Live checking and underlines | Done (real eval run open: needs an API key) | |
 | 4 | Personalisation, privacy and cost controls | Done | |
-| 5 | Hardening and release v1.0 | Not started | |
+| 5 | Hardening and release v1.0 | Done (open, yours: 5.1 checks on real sites, 5.2 the full 4-hour soak, 5.7 eval with a key, 3 days of use, the tag and release) | |
 | 6 | Optional add-ons | Not started | |
 
 ## Workflow for every session

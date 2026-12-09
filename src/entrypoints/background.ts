@@ -11,6 +11,7 @@ import { createDiagnostics } from '../background/diagnostics';
 import { createDismissStore } from '../background/dismissed';
 import { createHandlers, currentKeyState } from '../background/handlers';
 import { createKeyStatusStore } from '../background/key-status';
+import { createOptionsOpener } from '../background/options-page';
 import { createCheckQueue } from '../background/queue';
 import { createRewritePortHandler } from '../background/rewrite-port';
 import { createRouter } from '../background/router';
@@ -83,6 +84,19 @@ export default defineBackground(() => {
   const diagnostics = createDiagnostics({ log, area: sessionArea() });
   void diagnostics.load();
 
+  // An error's button opens Options at the setting that fixes it (task 5.5).
+  const openOptions = createOptionsOpener({
+    pageUrl: browser.runtime.getURL('/options.html'),
+    openOptionsPage: () => browser.runtime.openOptionsPage(),
+    tabs: async () =>
+      (await browser.runtime.getContexts({ contextTypes: ['TAB'] })).filter(
+        (context) => context.frameId === 0,
+      ),
+    show: (tabId, url) => browser.tabs.update(tabId, { url, active: true }),
+    focusWindow: (windowId) => browser.windows.update(windowId, { focused: true }),
+    create: (url) => browser.tabs.create({ url }),
+  });
+
   const engine = createEngine();
   const budget = createBudget({ settings, onStatus: (status) => void toolbar.setBudget(status) });
   // Live checks (Phase 3): one queue for every tab, and the answers cache in storage.session.
@@ -103,7 +117,7 @@ export default defineBackground(() => {
         sites,
         budget,
         diagnostics,
-        openOptions: () => browser.runtime.openOptionsPage(),
+        openOptions,
         // Developer builds only (task 2.12): production builds drop the overlay.
         ...(import.meta.env.MODE !== 'production' ? { debugOverlay: readDebugOverlay } : {}),
       }),

@@ -1,15 +1,16 @@
 import type { CSSProperties } from 'preact';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { wordDiff } from '../../core/diff';
 import { type RewriteWarning, reviewRewrite } from '../../core/review';
-import { MAX_REWRITE_CHARS } from '../../shared/constants';
+import { MAX_REWRITE_CHARS, type OptionsSection } from '../../shared/constants';
 import { ERROR_INFO } from '../../shared/errors';
 import type { RewriteMode } from '../../shared/messages';
 import type { ConnectRewrite } from '../../shared/rewrite-client';
 import type { ScopeKind } from '../scope';
 import { type RunErrorCode, useRewrite } from './useRewrite';
 import { trusted } from './events';
-import { IssueList, type PanelIssues } from './IssueList';
+import { IssueList, type PanelIssues, liveCode } from './IssueList';
+import { Recovery } from './Recovery';
 
 /**
  * The Rewrite Panel (docs/PLAN.md section 3.4 and task 1.4). Everything the
@@ -37,7 +38,8 @@ export interface PanelActions {
   /** The source as it is now, for "Run again" after an edit (RWR-04). */
   refresh?: () => PanelSource;
   copy: (text: string) => Promise<boolean>;
-  openOptions: () => void;
+  /** Options, at the section that fixes an error when there is one (task 5.5). */
+  openOptions: (section?: OptionsSection) => void;
   close: () => void;
 }
 
@@ -124,6 +126,7 @@ export function RewritePanel({
   const { state, start, cancel } = useRewrite(connect);
   const rootRef = useRef<HTMLDivElement>(null);
   const firstRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const scratchRef = useRef<HTMLTextAreaElement>(null);
 
   const isScratch = source.kind === 'scratchpad';
@@ -133,8 +136,44 @@ export function RewritePanel({
 
   // Focus moves into the panel as soon as it opens, before the next key press
   // (keyboard use, OVL-15 style). A layout effect runs before paint.
+  // Focus never falls out of the panel (task 5.4). A button you used can go
+  // away or turn disabled (Retry, Cancel, Replace while it applies, Back to
+  // original): focus then moves to the mode you chose, the first mode or
+  // Close. Focus you move elsewhere on purpose is left alone.
+  const keepFocusRef = useRef(false);
   useLayoutEffect(() => {
-    (isScratch ? scratchRef.current : firstRef.current)?.focus();
+    const root = rootRef.current;
+    if (!keepFocusRef.current || !root) return;
+    const inside = (root.getRootNode() as ShadowRoot | Document).activeElement;
+    const lost =
+      document.activeElement === document.body ||
+      document.activeElement === null ||
+      (inside instanceof HTMLButtonElement && inside.disabled);
+    if (!lost) return;
+    const target = [
+      root.querySelector<HTMLButtonElement>('button.mode.active'),
+      firstRef.current,
+      closeRef.current,
+    ].find((button) => button && !button.disabled);
+    target?.focus();
+  });
+  useEffect(() => {
+    // A click outside the panel lets focus go, even to nothing.
+    const onPointerDown = (event: PointerEvent) => {
+      const root = rootRef.current;
+      if (root && !event.composedPath().includes(root)) keepFocusRef.current = false;
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, []);
+
+  // With nothing to run (too long or empty, RWR-17) it goes to Close, so Esc
+  // and Tab still work: focus is never left behind in the editor.
+  useLayoutEffect(() => {
+    const first = firstRef.current;
+    if (isScratch) scratchRef.current?.focus();
+    else if (first && !first.disabled) first.focus();
+    else closeRef.current?.focus();
   }, [isScratch]);
 
   const review = useMemo(
@@ -153,6 +192,13 @@ export function RewritePanel({
   const incomplete = review?.warnings.some((w) => w.kind === 'incomplete') ?? false;
   const result = review && !empty ? review.text : null;
   const running = state.phase === 'thinking' || state.phase === 'streaming';
+
+  // The output isn't read aloud as it streams: a screen reader hears when it
+  // is ready, then can read it (task 5.4).
+  const ready = state.phase === 'done' && !empty;
+  useEffect(() => {
+    if (ready) setStatus({ text: 'Rewrite ready.', ok: true });
+  }, [ready, state]);
 
   function run(mode: RewriteMode, overrides: { confirmOverBudget?: boolean; text?: string } = {}) {
     const input = overrides.text ?? text;
@@ -236,6 +282,15 @@ export function RewritePanel({
     );
   }
 
+  function onFocusIn() {
+    keepFocusRef.current = true;
+  }
+
+  function onFocusOut(event: FocusEvent) {
+    // Focus moved somewhere on purpose (within the panel, focusin sets it again).
+    if (event.relatedTarget) keepFocusRef.current = false;
+  }
+
   function onKeyDown(event: KeyboardEvent) {
     // Keys typed in the panel never reach the site's shortcuts (Gmail, Slack…).
     event.stopPropagation();
@@ -272,6 +327,8 @@ export function RewritePanel({
       onKeyDown={onKeyDown}
       onKeyUp={(e) => e.stopPropagation()}
       onKeyPress={(e) => e.stopPropagation()}
+      onFocusIn={onFocusIn}
+      onFocusOut={onFocusOut}
     >
       <header class="panel-header">
         <span class="brand" aria-hidden="true">
@@ -282,6 +339,7 @@ export function RewritePanel({
           {SCOPE_LABELS[source.kind]}
         </span>
         <button
+          ref={closeRef}
           type="button"
           class="icon"
           aria-label="Close"
@@ -292,7 +350,13 @@ export function RewritePanel({
         </button>
       </header>
 
-      {issues && <IssueList {...issues} />}
+      {issues && (
+        <IssueList
+          {...issues}
+          // One "Add your key" is enough: the rewrite error offers it already.
+          recovery={state.phase !== 'error' || liveCode(issues.state) !== state.code}
+        />
+      )}
 
       {isScratch && (
         <label class="scratch">
@@ -320,9 +384,17 @@ export function RewritePanel({
               type="button"
               {...(index === 0 ? { ref: firstRef } : {})}
               class={'request' in state && state.request.mode === mode ? 'mode active' : 'mode'}
-              disabled={running || !text.trim()}
+              data-mode={mode}
+              disabled={!text.trim()}
+              // While a rewrite runs they stay focusable, so the one you
+              // pressed keeps focus (task 5.4).
+              aria-disabled={running ? 'true' : undefined}
               aria-pressed={'request' in state && state.request.mode === mode}
-              onClick={trusted(() => (mode === 'custom' ? setCustomOpen(true) : run(mode)))}
+              onClick={trusted(() => {
+                if (running) return;
+                if (mode === 'custom') setCustomOpen(true);
+                else run(mode);
+              })}
             >
               {MODE_LABELS[mode]}
             </button>
@@ -335,7 +407,7 @@ export function RewritePanel({
           class="custom"
           onSubmit={(e) => {
             e.preventDefault();
-            run('custom');
+            if (!running) run('custom');
           }}
         >
           <label for="nib-instruction">Instruction</label>
@@ -346,7 +418,11 @@ export function RewritePanel({
             placeholder="e.g. Make it sound more confident"
             onInput={(e) => setInstruction(e.currentTarget.value)}
           />
-          <button type="submit" disabled={running || !instruction.trim() || !text.trim()}>
+          <button
+            type="submit"
+            disabled={!instruction.trim() || !text.trim()}
+            aria-disabled={running ? 'true' : undefined}
+          >
             Rewrite
           </button>
         </form>
@@ -363,26 +439,22 @@ export function RewritePanel({
             Thinking…
           </p>
         )}
-        {state.phase === 'cancelled' && <p class="muted">Cancelled. Nothing was changed.</p>}
+        {state.phase === 'cancelled' && (
+          <p class="muted" role="status">
+            Cancelled. Nothing was changed.
+          </p>
+        )}
         {state.phase === 'error' && (
           <div class="message problem" role="alert" data-testid="nib-error" data-code={state.code}>
             <p>{errorText(state.code)}</p>
-            <div class="row">
-              {state.code === 'NO_KEY' || state.code === 'BAD_KEY' ? (
-                <button type="button" onClick={trusted(actions.openOptions)}>
-                  Open Nib options
-                </button>
-              ) : (
-                <button type="button" onClick={trusted(() => retry())}>
-                  Retry
-                </button>
-              )}
-              {state.code === 'BUDGET_EXCEEDED' && state.canOverride && (
-                <button type="button" class="secondary" onClick={trusted(() => retry(true))}>
-                  Rewrite anyway
-                </button>
-              )}
-            </div>
+            <Recovery
+              code={state.code}
+              canRetry
+              canOverride={state.canOverride}
+              openOptions={actions.openOptions}
+              retry={() => retry()}
+              override={() => retry(true)}
+            />
           </div>
         )}
         {empty && (

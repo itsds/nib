@@ -71,7 +71,7 @@ test('EXT-01: the events outlive a service worker restart', async ({
   await fromExtensionPage(context, {
     type: 'diag.event',
     event: 'diag',
-    meta: { kind: 'before-restart', count: 7 },
+    meta: { kind: 'apply.undo', count: 7 },
   });
   // Saved a moment after it is written.
   await expect
@@ -80,11 +80,11 @@ test('EXT-01: the events outlive a service worker restart', async ({
         JSON.stringify((await chrome.storage.session.get('nib.diagnostics'))['nib.diagnostics']),
       ),
     )
-    .toContain('before-restart');
+    .toContain('apply.undo');
   await stopServiceWorker(context, extensionId);
 
   const options = await diagnosticsPage(context, extensionId);
   await expect(
-    options.getByTestId('diag-list').locator('tr', { hasText: 'kind=before-restart' }),
+    options.getByTestId('diag-list').locator('tr', { hasText: 'kind=apply.undo' }),
   ).toContainText('count=7');
 });

@@ -14,7 +14,12 @@ import type { MockScenarioInput } from '../../src/engine/mock';
  * fresh persistent Chromium profile per test. Nothing here reaches the
  * network: the mock engine answers every request (docs/TESTING.md section 4).
  */
-export const EXTENSION_PATH = path.resolve(import.meta.dirname, '../../.output/chrome-mv3-e2e');
+export const EXTENSION_PATH = path.resolve(
+  import.meta.dirname,
+  '../..',
+  // The long soak run (task 5.2) loads a copy, so builds made meanwhile don't change it.
+  process.env.NIB_EXTENSION_DIR ?? '.output/chrome-mv3-e2e',
+);
 
 interface Fixtures {
   context: BrowserContext;

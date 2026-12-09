@@ -28,6 +28,24 @@ export const LOG_EVENTS = [
 ] as const;
 export type LogEvent = (typeof LOG_EVENTS)[number];
 
+/**
+ * The diagnostics kinds a content script may report (PRV-10): how an edit
+ * went in (task 1.8: `apply.<strategy>`, a rollback, the clipboard, a
+ * failure, Back to original) and Fix all. The background refuses any other.
+ */
+export const CONTENT_DIAG_KINDS = [
+  'apply.insert-text',
+  'apply.setter',
+  'apply.beforeinput',
+  'apply.paste',
+  'apply.clipboard',
+  'apply.rollback',
+  'apply.failed',
+  'apply.undo',
+  'fix-all',
+] as const;
+export type ContentDiagKind = (typeof CONTENT_DIAG_KINDS)[number];
+
 export const REJECT_REASONS = ['sender', 'schema', 'context', 'unhandled'] as const;
 export type RejectReason = (typeof REJECT_REASONS)[number];
 

@@ -1,8 +1,8 @@
 import { h, render } from 'preact';
 import { browser } from 'wxt/browser';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
-import { CLEAR_SWEEP_MS, HOVER_OPEN_MS } from '../shared/constants';
-import { log } from '../shared/log';
+import { CLEAR_SWEEP_MS, HOVER_OPEN_MS, type OptionsSection } from '../shared/constants';
+import { type ContentDiagKind, log } from '../shared/log';
 import { type LiveIssue, type ResponseOf, pushSchema, sendRequest } from '../shared/messages';
 import { connectRewrite } from '../shared/rewrite-client';
 import type { Adapter } from './adapters/adapter';
@@ -19,7 +19,7 @@ import { otherChecker, otherCheckerNotice } from './fields/other-checker';
 import { createFieldWatcher, fieldFor } from './fields/watcher';
 import { type Layer, createLayer } from './layer';
 import { type LiveField, createLiveField } from './live/field';
-import { type BadgeState, badgeState, nextMidnight } from './live/badge-state';
+import { type BadgeState, type BudgetLimit, badgeState, budgetResetAt } from './live/badge-state';
 import { fixAll, fixAllMessage, fixAllTargets } from './live/fix-all';
 import { closedGate } from './live/gates';
 import {
@@ -303,8 +303,27 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     ? location.origin
     : [...(location.ancestorOrigins ?? [])].find(isOrigin);
 
-  /** NET-07: the background said today's budget is used up; nothing is sent until then. */
+  /** NET-07: the background said a budget is used up; nothing is sent until then. */
   let budgetStopUntil = 0;
+  /** NET-12: which cap that was, so the Badge says "tomorrow" or "the 1st". */
+  let budgetLimit: BudgetLimit = 'day';
+
+  /** NET-07, NET-12: a check hit a cap. Ask the background which one, once, then wait for it. */
+  function budgetReached(): void {
+    const now = Date.now();
+    if (budgetStopUntil > now) return;
+    budgetLimit = 'day';
+    budgetStopUntil = budgetResetAt('day', now);
+    void sendRequest({ type: 'budget.status' })
+      .then((status) => {
+        if (status.state !== 'stop' || budgetStopUntil === 0) return;
+        budgetLimit = status.limit;
+        budgetStopUntil = budgetResetAt(status.limit, Date.now());
+        scheduleBadge();
+        refreshPanelIssues();
+      })
+      .catch(() => invalid());
+  }
 
   function liveGate(): Gate | null {
     const live = config.live;
@@ -408,9 +427,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   function onLiveUpdate(live: LiveField): void {
     overlay?.schedule();
     const status = live.status();
-    if (status.state === 'error' && status.code === 'BUDGET_EXCEEDED') {
-      budgetStopUntil = nextMidnight(Date.now());
-    }
+    if (status.state === 'error' && status.code === 'BUDGET_EXCEEDED') budgetReached();
     // The Badge moves only when its state changes: no layout work while you type.
     if (
       state.badge &&
@@ -447,7 +464,15 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       issues: live?.issues() ?? [],
       gate: liveGate(),
       keyState: config.keyState,
+      budgetLimit,
     });
+  }
+
+  /** Options, at the section that fixes an error (task 5.5). */
+  function openOptions(section?: OptionsSection): void {
+    void sendRequest({ type: 'options.open', ...(section ? { section } : {}) }).catch(() =>
+      invalid(),
+    );
   }
 
   /** The suggestions listed in the panel, with Fix all (task 3.9). */
@@ -471,6 +496,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         closePanel(true);
         if (!cards.show(live, id)) toast(CARD_MESSAGES.stale, true);
       },
+      openOptions,
     };
   }
 
@@ -717,7 +743,10 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   }
 
   /** A diagnostics event for the background's log: kinds and counts, never text (APL-10). */
-  function diag(kind: string, meta: { ok?: boolean; count?: number; chars?: number } = {}): void {
+  function diag(
+    kind: ContentDiagKind,
+    meta: { ok?: boolean; count?: number; chars?: number } = {},
+  ): void {
     log.info('diag', { kind, ...meta });
     void sendRequest({ type: 'diag.event', event: 'diag', meta: { kind, ...meta } }).catch(() =>
       invalid(),
@@ -727,9 +756,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
   function actionsFor(applier: ApplySession | null): PanelActions {
     const base: PanelActions = {
       copy: (text) => copyText(text, layer),
-      openOptions: () => {
-        void sendRequest({ type: 'options.open' }).catch(() => invalid());
-      },
+      openOptions,
       close: () => closePanel(true),
     };
     if (!applier) return base;

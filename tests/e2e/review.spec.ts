@@ -126,6 +126,29 @@ test('RWR-10: more than 20,000 characters asks you to select a part and sends no
   expect((await page.locator('#ta').inputValue()).length).toBe(20_005);
 });
 
+test('RWR-17: with nothing to run (too long, or empty) focus still moves into the panel, and Esc closes it', async ({
+  context,
+  extensionId,
+  serviceWorker,
+  setScenario,
+}) => {
+  const page = await openSite({ context, extensionId, serviceWorker, setScenario }, 'textarea', [
+    'x',
+  ]);
+  const field = page.locator('#ta');
+  const panel = page.getByTestId('nib-panel');
+  for (const value of ['word '.repeat(4_001), '']) {
+    await field.evaluate((el: HTMLTextAreaElement, text) => (el.value = text), value);
+    await field.click();
+    await pressCommand(serviceWorker, page);
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Close' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(field).toBeFocused();
+  }
+});
+
 test('NET-09: when the API says the request is too large, the panel asks for a smaller part and changes nothing', async ({
   context,
   extensionId,

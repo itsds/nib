@@ -64,32 +64,66 @@ function outcome(result: ReplaceResult): string {
   return result.status === 'applied' ? `applied:${result.edit.strategy}` : result.status;
 }
 
-export function installContentTestHook(
-  options: ContentHookOptions = {},
-): (adapter: Adapter) => void {
-  const history: Adapter[] = [];
-  const info = (adapter: Adapter, index: number): AdapterInfo => ({
-    index,
+/**
+ * One adapter the frame made. A destroyed adapter is held weakly, so the hook
+ * never keeps a closed field's DOM alive: a soak test that opens and closes
+ * compose windows for hours measures Nib's memory, not the hook's (task 5.2).
+ * What it was is kept in `last`, for when it is gone.
+ */
+interface Entry {
+  strong: Adapter | null;
+  weak: WeakRef<Adapter>;
+  last: Omit<AdapterInfo, 'index'>;
+}
+
+function describe(adapter: Adapter): Omit<AdapterInfo, 'index'> {
+  return {
     kind: adapter.kind,
     id: adapter.el.id,
     quirk: adapter.quirk?.name ?? null,
     destroyed: adapter.destroyed,
     watching: adapter.watching(),
-  });
+  };
+}
+
+export function installContentTestHook(
+  options: ContentHookOptions = {},
+): (adapter: Adapter) => void {
+  const entries: Entry[] = [];
+  const alive = (entry: Entry): Adapter | undefined => entry.strong ?? entry.weak.deref();
+  /** Every adapter still in memory, with its index. */
+  const adapters = (): [Adapter, number][] =>
+    entries.flatMap((entry, index) => {
+      const adapter = alive(entry);
+      return adapter ? [[adapter, index] as [Adapter, number]] : [];
+    });
+  const info = (entry: Entry, index: number): AdapterInfo => {
+    const adapter = alive(entry);
+    return { index, ...(adapter ? describe(adapter) : { ...entry.last, watching: 0 }) };
+  };
   const at = (index: number): Adapter => {
-    const adapter = history[index];
+    const entry = entries[index];
+    const adapter = entry && alive(entry);
     if (!adapter) throw new Error(`nibTestContent: no adapter ${index}`);
     return adapter;
   };
   const api = {
-    history: () => history.map(info),
+    history: () => entries.map(info),
     /** The newest live adapter for a field that matches this CSS selector. */
     find(selector: string): AdapterInfo | null {
-      for (let i = history.length - 1; i >= 0; i -= 1) {
-        const adapter = history[i] as Adapter;
-        if (!adapter.destroyed && adapter.el.matches(selector)) return info(adapter, i);
+      for (let i = entries.length - 1; i >= 0; i -= 1) {
+        const entry = entries[i] as Entry;
+        const adapter = entry.strong;
+        if (adapter && !adapter.destroyed && adapter.el.matches(selector)) return info(entry, i);
       }
       return null;
+    },
+    /**
+     * Destroyed adapters still in memory: after a garbage collection this is
+     * 0 unless something keeps a closed field alive (a leak; task 5.2).
+     */
+    retained(): number {
+      return entries.filter((entry) => !entry.strong && entry.weak.deref()).length;
     },
     text(index: number): AdapterText {
       const adapter = at(index);
@@ -137,10 +171,11 @@ export function installContentTestHook(
     },
     /** Live fields still running in this frame, and adapters still watching (memory tests). */
     counters() {
+      const all = adapters().map(([adapter]) => adapter);
       return {
-        live: history.filter((adapter) => options.live?.(adapter)).length,
-        watching: history.reduce((sum, adapter) => sum + adapter.watching(), 0),
-        adapters: history.filter((adapter) => !adapter.destroyed).length,
+        live: all.filter((adapter) => options.live?.(adapter)).length,
+        watching: all.reduce((sum, adapter) => sum + adapter.watching(), 0),
+        adapters: all.filter((adapter) => !adapter.destroyed).length,
         overlay: options.overlay?.()?.size() ?? 0,
       };
     },
@@ -190,5 +225,18 @@ export function installContentTestHook(
     },
   };
   Object.assign(globalThis, { nibTestContent: api });
-  return (adapter) => history.push(adapter);
+  return (adapter) => {
+    const entry: Entry = { strong: adapter, weak: new WeakRef(adapter), last: describe(adapter) };
+    entries.push(entry);
+    // Once destroyed (after its own clean-up has run), hold it weakly.
+    adapter.signal.addEventListener(
+      'abort',
+      () =>
+        setTimeout(() => {
+          entry.last = describe(adapter);
+          entry.strong = null;
+        }, 0),
+      { once: true },
+    );
+  };
 }

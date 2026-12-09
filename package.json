@@ -1,6 +1,6 @@
 {
   "name": "nib",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "A personal, Grammarly-style writing assistant for the browser, powered by the Claude API.",
   "license": "UNLICENSED",
@@ -24,6 +24,8 @@
     "test:unit": "vitest run --coverage",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:unit",
     "test:e2e": "npm run build:e2e && npm run build:fixtures && playwright test",
+    "test:soak": "npm run build:e2e && npm run build:fixtures && playwright test --config playwright.long.config.ts soak",
+    "test:stress": "npm run build:e2e && npm run build:fixtures && playwright test --config playwright.long.config.ts stress",
     "eval": "node tests/eval/run-eval.ts",
     "verify:build": "node scripts/verify-build.mjs"
   },
@@ -45,6 +47,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitest/coverage-v8": "5.1.2",
+    "axe-core": "4.14.1",
     "ckeditor5": "49.2.0",
     "draft-js": "0.11.7",
     "eslint": "10.16.0",

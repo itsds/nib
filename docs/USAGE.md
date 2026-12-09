@@ -1,6 +1,6 @@
 # Using Nib
 
-> **Build status.** This guide describes Nib v1.0. Nib is built in phases (see the status table in `CLAUDE.md`). Today (Phase 4) everything below works except what Phase 5 adds: the checks on every site, the soak and stress tests and the accessibility pass. A first run walks you through the key, your sites and your budget. Nib rewrites text on any site (hotkey, the Badge, or right-click → **Rewrite with Nib**) and, on sites you turned on, checks as you write, with cards, **Fix all**, a dictionary and a style profile. Options also holds your sites, the writing and checking settings, a daily and a monthly budget, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts and settings export and import.
+> This guide describes Nib v1.0. Nib rewrites text on any site (hotkey, the Badge, or right-click → **Rewrite with Nib**) and, on sites you turned on, checks as you write, with cards, **Fix all**, a dictionary and a style profile. A first run walks you through the key, your sites and your budget. Options also holds your sites, the writing and checking settings, a daily and a monthly budget, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts and settings export and import. What changed in each version is in [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## 1. What you need (one time)
 
@@ -56,6 +56,19 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 
 **The card** opens when you hover an underline (or press `Alt+Shift+J`). It shows the fix and why, with **Dismiss**, **Add to dictionary** (spelling) and **Turn off** that type. **Dismiss** hides that suggestion in that sentence for 30 days, in every tab; the same mistake elsewhere is still marked. Nib remembers a fingerprint of the suggestion, never your text.
 
+**When something goes wrong**, the message comes with its way out. In the rewrite panel and in the Badge's panel:
+
+| Button | Shown when | It opens |
+|---|---|---|
+| **Add your key** / **Check your key** | No key saved, or Anthropic rejected it | Options at **Anthropic API key** |
+| **Check models** | A model wasn't found, or Claude rejected the request | Options at **Models** |
+| **Budget settings** | A daily or monthly cap is used up | Options at **Budget** |
+| **Open Anthropic Console** | A billing or permission problem on your Anthropic account | platform.claude.com |
+| **Retry** | Trying again can help (busy, offline, timed out, cut off). The rewrite panel only: live checks try again by themselves at your next pause | Runs the rewrite again |
+| **Rewrite anyway** | A cap is used up and **Hard stop** is off | Runs this one rewrite over the cap |
+
+"Text too long" has no button: select a smaller part and press `Ctrl+Shift+Space` again. Every message, with a picture of each, is in [`docs/ERRORS.md`](ERRORS.md).
+
 **Fix all:** click the Badge → the panel lists the box's suggestions → **Fix all**. This applies only clear spelling, grammar and punctuation fixes, never style, from the last to the first. Any whose text changed meanwhile are skipped, and a note says how many went in, for example "Applied 5 of 6". Click a suggestion in the list to open its card.
 
 **Options** (right-click the toolbar icon → Options), section by section. Every change reaches open tabs at once:
@@ -83,6 +96,9 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 | No key until you choose one | Turn checking as you type on or off for the site you're on (a short note says which). On a site Nib isn't on, it opens the popup |
 | In a card: `Enter` / `Esc` / `Tab` | Accept / close (back to your text) / move between buttons |
 | In the panel: `Esc` | Cancel (stops the request; nothing changes) |
+| In the panel: `Tab` / `Shift+Tab` | Move between its buttons, and out of the panel |
+
+**Keyboard only and screen readers.** Everything Nib shows can be reached with the keyboard: the panel opens with focus in it, focus stays there while a rewrite runs or a button goes away, and `Esc` always puts you back in your text. Screen readers read a card's fix and its reason, each suggestion in the Badge's list as a sentence ("Grammar: has, change to have."), and say when a rewrite is ready. The box you type in reads as it does without Nib.
 
 **Options → Keyboard shortcuts** lists each one as Chrome has it now ("Not set" if it has no key) and opens `chrome://extensions/shortcuts`, where you change them. Chrome doesn't give an extension a key it already uses itself, so if one says "Not set", choose a key there.
 
@@ -121,8 +137,8 @@ On another computer or Chrome profile: install Nib, then **Import settings…**.
 
 | Symptom | Fix |
 |---|---|
-| No underlines anywhere | Popup: is the site enabled and not paused? Badge "!" means a key problem; open Options → Test |
-| Badge shows **$** ("budget") | You hit your daily or monthly cap. Live checks wait until midnight, or until the 1st for the monthly cap (your local time). Raise the cap in Options → Budget, or wait. From 80% of a cap the toolbar icon shows an amber **$**; at the cap it turns red |
+| No underlines anywhere | Popup: is the site enabled and not paused? A Badge **!** means a problem: click the Badge, and its panel says what and offers the way out (for a key problem, **Add your key** or **Check your key**) |
+| Badge shows **$** ("budget") | You hit your daily or monthly cap. Its tooltip says which: live checks wait until midnight, or until the 1st for the monthly cap (your local time). Click the Badge → **Budget settings** to raise the cap, or wait. From 80% of a cap the toolbar icon shows an amber **$**; at the cap it turns red |
 | Badge shows **○** ("offline") | Your computer is offline; checks resume by themselves when it's back. If you are online, check your VPN or firewall (it must reach api.anthropic.com) |
 | Badge shows **‖** | Nib is paused. Popup → **Resume** |
 | Underlines slightly off after a site update | Reload the tab. If it persists, file a bug with diagnostics |

@@ -5,7 +5,9 @@ import {
   badgeGlyph,
   badgeLabel,
   badgeState,
+  budgetResetAt,
   nextMidnight,
+  nextMonthStart,
 } from '../../../src/content/live/badge-state';
 
 const base: BadgeInput = {
@@ -36,7 +38,17 @@ describe('badgeState (task 3.9)', () => {
   it('USR-05, NET-05, NET-07: a closed gate says why', () => {
     expect(state({ gate: 'paused' })).toEqual({ kind: 'paused' });
     expect(state({ gate: 'offline' })).toEqual({ kind: 'offline' });
-    expect(state({ gate: 'budget' })).toEqual({ kind: 'budget' });
+    expect(state({ gate: 'budget' })).toEqual({ kind: 'budget', limit: 'day' });
+  });
+
+  it('NET-12: the budget state says which cap was reached', () => {
+    expect(state({ gate: 'budget', budgetLimit: 'month' })).toEqual({
+      kind: 'budget',
+      limit: 'month',
+    });
+    expect(
+      state({ status: { state: 'error', code: 'BUDGET_EXCEEDED' }, budgetLimit: 'month' }),
+    ).toEqual({ kind: 'budget', limit: 'month' });
   });
 
   it('ignores gates that only wait: typing, a hidden tab', () => {
@@ -50,6 +62,7 @@ describe('badgeState (task 3.9)', () => {
     expect(state({ status: { state: 'paused' } })).toEqual({ kind: 'paused' });
     expect(state({ status: { state: 'error', code: 'BUDGET_EXCEEDED' } })).toEqual({
       kind: 'budget',
+      limit: 'day',
     });
     expect(state({ status: { state: 'error', code: 'OFFLINE' } })).toEqual({ kind: 'offline' });
     expect(state({ status: { state: 'error', code: 'RATE_LIMITED' } })).toEqual({
@@ -98,7 +111,16 @@ describe('badgeLabel and badgeGlyph', () => {
     [{ kind: 'ok' }, 'All good: no suggestions', '✓'],
     [{ kind: 'paused' }, 'Nib is paused', '‖'],
     [{ kind: 'offline' }, "You're offline: checks resume when you're back online", '○'],
-    [{ kind: 'budget' }, "Today's budget is used up: live checks wait until tomorrow", '$'],
+    [
+      { kind: 'budget', limit: 'day' },
+      "Today's budget is used up: live checks wait until tomorrow",
+      '$',
+    ],
+    [
+      { kind: 'budget', limit: 'month' },
+      "This month's budget is used up: live checks wait until the 1st",
+      '$',
+    ],
   ];
 
   it.each(cases)('%j reads %s and shows %s', (badge, label, glyph) => {
@@ -119,5 +141,22 @@ describe('nextMidnight (NET-07)', () => {
     expect(nextMidnight(evening)).toBe(new Date(2026, 11, 9, 0, 0).getTime());
     const justAfter = new Date(2026, 11, 9, 0, 0, 1).getTime();
     expect(nextMidnight(justAfter)).toBe(new Date(2026, 11, 10, 0, 0).getTime());
+  });
+});
+
+describe('nextMonthStart and budgetResetAt (NET-12)', () => {
+  it('is local midnight on the 1st of next month, also across a year', () => {
+    expect(nextMonthStart(new Date(2026, 10, 30, 23, 59).getTime())).toBe(
+      new Date(2026, 11, 1).getTime(),
+    );
+    expect(nextMonthStart(new Date(2026, 11, 1, 0, 0, 1).getTime())).toBe(
+      new Date(2027, 0, 1).getTime(),
+    );
+  });
+
+  it('waits for the cap that was reached', () => {
+    const now = new Date(2026, 11, 8, 21, 30).getTime();
+    expect(budgetResetAt('day', now)).toBe(nextMidnight(now));
+    expect(budgetResetAt('month', now)).toBe(nextMonthStart(now));
   });
 });

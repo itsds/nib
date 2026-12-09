@@ -270,8 +270,8 @@ describe('content and popup handlers', () => {
       log: createLogger(),
       isOnline: () => true,
       sites: registry,
-      openOptions: () => {
-        opened.push('options');
+      openOptions: (section) => {
+        opened.push(section ? `options#${section}` : 'options');
         return Promise.resolve();
       },
       now: () => NOW,
@@ -479,6 +479,15 @@ describe('content and popup handlers', () => {
       opened: true,
     });
     expect(opened).toEqual(['options']);
+  });
+
+  it('options.open can open at a section (task 5.5), and refuses one that does not exist', async () => {
+    const { handlers, opened } = withSites();
+    await handlers['options.open']?.({ type: 'options.open', section: 'budget' }, ctx);
+    expect(opened).toEqual(['options#budget']);
+    expect(requestSchema.safeParse({ type: 'options.open', section: 'nowhere' }).success).toBe(
+      false,
+    );
   });
 
   it('site.toggle enables and disables through the registry', async () => {

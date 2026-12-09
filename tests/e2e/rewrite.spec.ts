@@ -77,6 +77,10 @@ test('NET-01: without a key the panel says to add one and links to the options p
   await pressCommand(serviceWorker, page);
   await page.getByRole('button', { name: 'Polish' }).click();
   await expect(page.getByTestId('nib-error')).toHaveAttribute('data-code', 'NO_KEY');
-  await expect(page.getByRole('button', { name: 'Open Nib options' })).toBeVisible();
+  await expect(
+    page.getByTestId('nib-error').getByRole('button', { name: 'Add your key' }),
+  ).toBeVisible();
+  // Once: the Badge's summary above doesn't repeat it.
+  await expect(page.getByRole('button', { name: 'Add your key' })).toHaveCount(1);
   expect(await mockCalls()).toEqual([]);
 });

@@ -25,6 +25,9 @@ export const CATEGORY_LABELS: Readonly<Record<Category, string>> = {
   tone: 'Tone',
 };
 
+/** One card shows at a time, in Nib's own Shadow DOM: a fixed id can't clash. */
+const REASON_ID = 'nib-card-reason';
+
 /** At most this many fixes are offered; the first is the main one. */
 export const MAX_FIXES = 3;
 
@@ -118,6 +121,8 @@ export function Card({ id, issue, anchor, viewport, tone, focused, actions }: Ca
       class="suggestion"
       role="dialog"
       aria-label={`${label} suggestion`}
+      // A screen reader reads the reason with the card's name (task 5.4).
+      aria-describedby={issue.explanation ? REASON_ID : undefined}
       data-testid="nib-card"
       data-kind={issue.kind}
       data-tone={tone}
@@ -164,7 +169,11 @@ export function Card({ id, issue, anchor, viewport, tone, focused, actions }: Ca
           </button>
         ))}
       </div>
-      {issue.explanation && <p class="suggestion-reason">{issue.explanation}</p>}
+      {issue.explanation && (
+        <p id={REASON_ID} class="suggestion-reason">
+          {issue.explanation}
+        </p>
+      )}
       <div class="suggestion-actions">
         <button
           type="button"

@@ -124,6 +124,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | APL-11 | Replacement contains `@`, `:` or `#`, which can open site autocompletes | Apply with paste (or the editor's replacement event), never typed while another way works; verify no popup is left open | 2 | E+M |
 | APL-12 | Field became read-only before you clicked Accept | Abort with a message | 2 | E |
 | APL-13 | Editors that rebuild their DOM on every change (Draft.js, Slate) | Resolve ranges right before applying; never cache ranges across ticks | 2 | E |
+| APL-14 | You undo (Ctrl+Z) or type in the field a moment after Replace or Accept, while Nib is still reading its edit back | Your input wins: an edit that had landed counts as applied, and nothing is tried again or rolled back over what you did (no second attempt that would put the text back and wipe your undo step) | 5 | E |
 
 ## RWR — Rewrite panel
 
@@ -145,6 +146,8 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | RWR-14 | Hotkey with no field focused and no selection | Open in Scratchpad mode | 1 | E |
 | RWR-15 | Page navigates or the field disappears while the panel is open | Close the panel; abort the request | 1 | E |
 | RWR-16 | Several rewrites in a row | Each is a separate undo step; "Back to original" while the panel is open | 1 | E |
+| RWR-17 | The panel opens with nothing it can run: text too long (RWR-10) or empty | Focus still moves into the panel (to Close), so Esc and Tab work from the keyboard; it is never left in the editor | 5 | E |
+| RWR-18 | The button you pressed in the panel goes away or turns disabled: Retry or Cancel, a mode while its rewrite runs, Back to original | Focus stays in the panel, on the mode you chose, the first mode or Close; it never drops to the page, where a screen reader loses its place and Esc no longer reaches Nib | 5 | E |
 
 ## LLM — Model behaviour and quality
 
@@ -177,6 +180,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | NET-09 | Request too large | Split and retry; otherwise a clear error | 3 | U |
 | NET-10 | Day or month boundary | Budget rolls over by your local date | 4 | U |
 | NET-11 | Proxy, VPN or firewall blocks `api.anthropic.com` | Clear connection error with a hint | 0 | U |
+| NET-12 | Monthly cap reached (the day's cap is not) | Badge says this month's budget is used up and live checks wait until the 1st, not "until tomorrow"; the budget error offers Options → Budget | 5 | U+E |
 
 ## EXT — Browser extension platform
 
@@ -203,12 +207,13 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | PRV-01 | Site not enabled | Read no text and make no request unless you act (hotkey, context menu, Scratchpad) | 1 | E |
 | PRV-02 | Sensitive fields (FLD-03/04) on an enabled site | Never read them | 1 | E |
 | PRV-03 | API key | Never in content scripts, pages, logs or default exports | 0 | U+E |
-| PRV-04 | Storage and logs | No raw text on disk; diagnostics hold lengths, timings and codes only | 0/4 | U |
+| PRV-04 | Storage and logs | No raw text on disk; diagnostics hold lengths, timings and codes only | 0/4/5 | U+E |
 | PRV-05 | Model output | Render as text only (`textContent`) | 1 | Lint+E |
 | PRV-06 | Messages from the page (`window.postMessage`) | Ignore them; validate runtime messages and check the sender | 0 | U |
 | PRV-07 | Trusted Types or strict CSP pages (Gmail, GitHub) | No `innerHTML`; use constructable stylesheets; pass on the strict fixture | 2 | E |
 | PRV-08 | What is sent to Anthropic | Only the paragraphs being checked, plus dictionary and style profile; documented in USAGE.md | 4 | U+Docs |
 | PRV-09 | Shared computer | USAGE.md explains where the key is stored; recommend a Console spend limit and revoking the key if needed | 4 | U+Docs |
+| PRV-10 | A content script reports a diagnostics event (`diag.event`) | Only what Nib's content scripts send: the event `diag`, a kind from a fixed list (how an edit was applied, Fix all) and the fields `ok`, `count` and `chars`. Any other event name, kind or field is refused, so neither page text nor a forged event ("key saved") reaches the log | 5 | U |
 
 ## SITE — Site-specific behaviour (confirm in Phase 2, re-check in Phase 5)
 

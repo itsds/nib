@@ -2,7 +2,7 @@
 
 A personal, Grammarly-style writing assistant for the browser. Nib underlines real mistakes as you type in Gmail, claude.ai, LinkedIn, Slack and more, fixes them in one click, and rewrites a selection or a whole message on demand: polish, professional, friendly, concise. It runs on the Claude API with your own key.
 
-**Status:** Phase 0 (foundation) is done (`v0.0.1`), Phase 1 (rewrite MVP) is done (`v0.1.0`), and Phases 2 (text engine and editor adapters), 3 (live checking and underlines) and 4 (personalisation, privacy and cost controls) are done; Phase 5 (hardening and release v1.0) is next. Nib tests and saves your API key and rewrites text on any site: the hotkey, the Nib badge or the context menu open a panel that streams a rewrite you can Replace, Insert below or Copy, and `Ctrl+Z` undoes it. On sites you turn on, Nib checks as you write: after a pause it underlines mistakes in red, blue or violet, a card offers the fix with Accept, Dismiss, Add to dictionary and Turn off, the Badge counts the suggestions and offers **Fix all**, and sending a message clears its underlines. A first run walks you through the key, your sites and a budget. Options manages your sites, dictionary, style profile and checking settings, daily and monthly caps with a hard stop, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts, and settings export and import. The popup turns Nib on or off per site, sets its formality, pauses it, shows the day's and month's spend and has a Scratchpad, and there is a practice page. Nib reads every common editor exactly (Gmail, Outlook, ProseMirror, Lexical, Quill, Draft.js, Slate, TinyMCE, CKEditor 5, frames and shadow roots) and edits only the characters a fix changes. See the status table in [CLAUDE.md](CLAUDE.md) and the phases in [docs/PLAN.md](docs/PLAN.md).
+**Status:** v1.0 release candidate. Phases 0 to 4 are done, and Phase 5 (hardening and release v1.0) is done except for the steps that need a person or an API key: the manual checklist on real sites, the full 4-hour soak, the final prompt eval, three days of real use and the `v1.0.0` tag. See [CHANGELOG.md](CHANGELOG.md). Nib tests and saves your API key and rewrites text on any site: the hotkey, the Nib badge or the context menu open a panel that streams a rewrite you can Replace, Insert below or Copy, and `Ctrl+Z` undoes it. On sites you turn on, Nib checks as you write: after a pause it underlines mistakes in red, blue or violet, a card offers the fix with Accept, Dismiss, Add to dictionary and Turn off, the Badge counts the suggestions and offers **Fix all**, and sending a message clears its underlines. A first run walks you through the key, your sites and a budget. Options manages your sites, dictionary, style profile and checking settings, daily and monthly caps with a hard stop, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts, and settings export and import. The popup turns Nib on or off per site, sets its formality, pauses it, shows the day's and month's spend and has a Scratchpad, and there is a practice page. Nib reads every common editor exactly (Gmail, Outlook, ProseMirror, Lexical, Quill, Draft.js, Slate, TinyMCE, CKEditor 5, frames and shadow roots) and edits only the characters a fix changes. See the status table in [CLAUDE.md](CLAUDE.md) and the phases in [docs/PLAN.md](docs/PLAN.md).
 
 ## Quick start
 
@@ -30,6 +30,9 @@ cd ~/Apps/nib && npm ci && npm run build
 | `npm run build` | Production build into `.output/chrome-mv3` |
 | `npm run check` | Typecheck, lint, format check, unit tests with coverage |
 | `npm run test:e2e` | Builds with the mock engine, then runs Playwright against the real extension. Costs nothing |
+| `npm run test:soak` / `npm run test:stress` | The long runs: a 4-hour soak and the stress cases, on fixtures with the mock engine. Not in CI |
+| `npm run build:debug` | A developer build with the debug overlay, in `.output/chrome-mv3-debug` |
+| `npm run zip` | Zips the production build for a release |
 | `npm run verify:build` | Checks the production build: manifest, no mock code, the key stays in the background |
 | `npm run eval` | Prompt-quality eval against the real API (needs `ANTHROPIC_API_KEY`; costs cents). `npm run eval -- --dry-run` is free |
 
@@ -41,6 +44,9 @@ Unit and E2E tests never call the Claude API. Only `npm run eval` does, and it p
 | [docs/EDGE-CASES.md](docs/EDGE-CASES.md) | Every edge case with expected behaviour and its test |
 | [docs/TESTING.md](docs/TESTING.md) | Tests, fixtures, eval gates, manual and release checklists |
 | [docs/USAGE.md](docs/USAGE.md) | Install, daily use, shortcuts, costs, troubleshooting |
+| [docs/ERRORS.md](docs/ERRORS.md) | Every error state with a screenshot |
+| [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md) | The v1.0 security and privacy review |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release |
 | [CLAUDE.md](CLAUDE.md) | Rules for Claude Code sessions in this repo |
 
 Personal project, not affiliated with Grammarly or Anthropic.

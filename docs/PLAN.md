@@ -529,14 +529,23 @@ Your hands-on check: go through onboarding from scratch in a fresh Chrome profil
 
 Tasks
 - [ ] 5.1 The full manual checklist on every Tier 1 site (and Tier 2 as best effort). Record results in `docs/TESTING.md`.
+  - **Open: yours, with a real key.** The results tables are ready in `docs/TESTING.md` section 6.1: G1–G12 per Tier 1 site, every `SITE-*` row, P1–P4, the accessibility checks A1–A3 (section 6.2), the pages Nib can't work on, Tier 2 and a bugs table.
 - [ ] 5.2 Soak test: 4 hours of simulated typing on fixtures. Memory stays flat (under 5 MB growth), with no leaked observers.
-- [ ] 5.3 Stress test: 10 compose windows, a 20,000-character field, pasting 50 paragraphs.
-- [ ] 5.4 Accessibility pass: keyboard only; screen reader labels; focus never trapped or lost.
-- [ ] 5.5 Error UX review: every error code has a message and a recovery action, with a screenshot of each state.
-- [ ] 5.6 Security review against 3.10: grep for banned APIs, confirm the key never leaves the background, no text in storage or logs, strict CSP fixture passes.
+  - **Open: yours.** `npm run test:soak` (`tests/long/soak.spec.ts`, MockEngine, not in CI). Two runs in the cloud session were stopped by restarts of its machine: the first at about 3.5 hours with no report, the second at minute 122. Since then the soak writes its report at every sample. Report: `tests/long/reports/2026-12-09-soak-stopped-at-122min.md`. Every limit was met up to minute 122: worst heap growth 1.51 MB in the Gmail-like tab, 1.11 MB in the chat tab and 0.68 MB in the service worker; nothing left watching a closed window; no closed field in memory; no errors. To finish: run `npm run test:soak` on a computer that stays awake for about 4 hours, commit the report it writes to `tests/long/reports/`, then tick this box and the release-checklist item.
+- [x] 5.3 Stress test: 10 compose windows, a 20,000-character field, pasting 50 paragraphs.
+  - `npm run test:stress` (`tests/long/stress.spec.ts`, MockEngine, about a minute, not in CI). Report: `tests/long/reports/2026-12-08-stress.md`. It found RWR-17 (with text too long or empty, focus stayed in the editor and Esc couldn't close the panel), now fixed.
+- [x] 5.4 Accessibility pass: keyboard only; screen reader labels; focus never trapped or lost.
+  - `tests/e2e/a11y.spec.ts`: axe-core (WCAG 2.2 A and AA) on the popup, Options and every state of Nib's UI on a page, light and dark; keyboard-only runs through a card, the panel and the suggestion list. Fixed: focus fell to the page when the button you pressed went away or turned disabled (Retry, Cancel, a mode while it ran; RWR-18, new); a suggestion's name didn't hold the words it shows (WCAG 2.5.3) and read "has → have"; the card's reason wasn't read with it; nothing said when a rewrite was ready or cancelled. A real screen reader is still your check A2 (`docs/TESTING.md` section 6.2).
+- [x] 5.5 Error UX review: every error code has a message and a recovery action, with a screenshot of each state.
+  - `docs/ERRORS.md`: each code's message, recovery action and buttons, with screenshots in `docs/errors/` (a rewrite and a live check for each), generated and checked by `tests/e2e/errors.spec.ts`. Fixed: the recovery actions in `src/shared/errors.ts` now all lead somewhere (`src/content/ui/Recovery.tsx`): Options opens at the section that fixes the error (key, models, budget), the Console opens for billing and permissions, and the Badge's panel offers the same for live checks; only the key errors used to offer anything but Retry. NET-12 (new): at the monthly cap the Badge said "until tomorrow"; it now says "until the 1st".
+- [x] 5.6 Security review against 3.10: grep for banned APIs, confirm the key never leaves the background, no text in storage or logs, strict CSP fixture passes.
+  - `docs/SECURITY-REVIEW.md`: every rule holds, with its evidence. Added: PRV-10 (new), a content script's diagnostics limited to its own kinds and counts; `tests/e2e/security.spec.ts`, which shows a content script is refused Nib's storage (PRV-03) and scans Nib's files in the Chrome profile for the text you typed and the text Claude wrote (PRV-04). `npm audit --audit-level=high`: 0 vulnerabilities.
 - [ ] 5.7 Final eval run; save the report to `tests/eval/reports/`.
-- [ ] 5.8 Finish USAGE.md and the README; write `CHANGELOG.md`.
+  - **Open: needs your API key.** The harness and dataset pass a dry run on the v1.0 code (`tests/eval/reports/2026-12-09-check-v1-dry-run.md`, nothing sent). The real run sends 300 requests, about $0.06 (at most $0.33): `ANTHROPIC_API_KEY=sk-ant-… npm run eval`, then commit the report it writes to `tests/eval/reports/`. It also closes task 3.12. If a gate fails, the prompt needs tuning before the release.
+- [x] 5.8 Finish USAGE.md and the README; write `CHANGELOG.md`.
+  - `docs/USAGE.md` describes v1.0: what each error's button does, the panel by keyboard, screen readers, and the troubleshooting rows that changed. The README has the v1.0 status, the long-run, debug and zip scripts, and the new documents. `CHANGELOG.md` covers 0.0.1 to 1.0.0, one release per phase.
 - [ ] 5.9 Tag `v1.0.0`; GitHub release with a zipped build.
+  - **Open: yours, after the merge.** Ready: `package.json` is 1.0.0, `npm run zip` builds `.output/nib-1.0.0-chrome.zip` (checked: it loads as Nib 1.0.0 and passes `npm run verify:build`), and the release notes are in `docs/RELEASE-NOTES-1.0.0.md`. The commands to tag `v1.0.0` and publish the release are in `docs/TESTING.md` section 9, "How to release". Tag only when the release checklist above them is ticked.
 
 Exit criteria
 - [ ] The release checklist in `docs/TESTING.md` is fully ticked.

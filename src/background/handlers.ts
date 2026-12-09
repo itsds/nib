@@ -1,5 +1,6 @@
 import { isPaused } from '../core/pause';
 import type { Engine } from '../engine/engine';
+import type { OptionsSection } from '../shared/constants';
 import { addWords } from '../shared/dictionary';
 import { type Logger, sanitizeMeta } from '../shared/log';
 import type { KeyState } from '../shared/messages';
@@ -24,7 +25,7 @@ export interface HandlerDeps {
   onKeyStateChange?: (state: KeyState) => Promise<void>;
   sites?: SiteRegistry;
   budget?: Pick<Budget, 'status' | 'count' | 'usage'>;
-  openOptions?: () => Promise<void>;
+  openOptions?: (section?: OptionsSection) => Promise<void>;
   now?: () => number;
   /** Developer builds only: reads the debug overlay switch (task 2.12). */
   debugOverlay?: () => Promise<boolean>;
@@ -133,8 +134,8 @@ export function createHandlers(deps: HandlerDeps): Handlers {
       };
     },
 
-    'options.open': async () => {
-      await deps.openOptions?.();
+    'options.open': async (request) => {
+      await deps.openOptions?.(request.section);
       return { opened: true };
     },
 

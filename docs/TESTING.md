@@ -15,6 +15,8 @@
 | `npm run check` | `tsc --noEmit`, ESLint, Prettier check, Vitest unit tests | Before every commit (CI runs it too) |
 | `npm run test` | Vitest in watch mode | While developing |
 | `npm run test:e2e` | Build with `MockEngine`, then Playwright against the fixtures | Before every PR (CI runs it too) |
+| `npm run test:soak` | The soak test (PLAN 5.2): 4 hours of simulated writing on the fixtures with `MockEngine` (`SOAK_MINUTES` to change it); writes a report to `tests/long/reports/` | Before a release, and after changes to fields, observers, the overlay or caches |
+| `npm run test:stress` | The stress test (PLAN 5.3): ten compose windows, a 20,000-character field, 50 pasted paragraphs, with `MockEngine`; writes a report to `tests/long/reports/` | Before a release, and after changes to checking, batching or layout |
 | `npm run build:debug` | A developer build with the debug overlay (`wxt build --mode debug`) into `.output/chrome-mv3-debug`; `verify:build` proves the production build has none of it | When checking what Nib reads on a real site |
 | `npm run eval` | Real API calls on the eval dataset (needs `ANTHROPIC_API_KEY`); prints metrics and cost. `npm run eval -- --dry-run` sends nothing and checks the dataset and the harness | When a prompt, model or effort changes; at the exit of Phase 3 and later phases |
 
@@ -66,12 +68,20 @@
 - Phase 2: extract → anchor → apply round trip on every fixture; quote and signature exclusion; mentions are opaque; frames and shadow roots; strict CSP; the debug overlay's boxes sit on the text Nib reads; another checker on the page gets a one-time notice.
 - Phase 3: underlines appear after the pause; accept/undo; fuzz (random typing plus late responses: never a wrong underline); IME composition; send clears (Enter, a Send button, a claude.ai-style reset) and route changes; Fix all with stale items; Badge states; dismiss memory across tabs; layout accuracy (below); hover card doesn't steal Enter; Nib's layer against hostile site CSS and top z-index layers; copying underlined text copies text only.
 - Phase 4: onboarding; site add/remove with a permission prompt; dictionary updates open tabs live; writing and checking settings reach open tabs (USR-06); budget caps and hard stop with mocked usage (NET-07); the usage dashboard; diagnostics (copy, restart, clear); settings export with and without the key and import into a second Chrome profile (EXT-06), invalid files refused; hiding the browser's spellcheck and putting it back (FLD-17); the shortcuts list, the `toggle-site` hotkey (USR-04) and Chrome assigning every default hotkey (EXT-13).
+- Phase 5: accessibility (`a11y.spec.ts`, USR-10): axe-core's WCAG 2.2 A and AA rules on the popup, Options and every state of Nib's UI on a page (Badge, card, panel, error, toast), in the light and the dark theme; keyboard only through a card, the panel and the suggestion list, with focus never trapped and never lost to the page (RWR-17, RWR-18); the card and each suggestion named for a screen reader by what they show (WCAG 2.5.3).
+- Phase 5: error UX (`errors.spec.ts`): every error code, as a rewrite and as a live check ends with it, shows its message and its way out (Options at the section that fixes it, the Anthropic Console, Retry, or nothing where nothing helps); the service worker stopped mid-rewrite shows "Connection lost." with Retry (TIM-13); the monthly cap says "until the 1st" (NET-12). `NIB_ERROR_SHOTS=1 npx playwright test errors` also saves a screenshot of each state to `docs/errors/` and regenerates `docs/ERRORS.md`.
+- Phase 5: security (`security.spec.ts`, task 5.6): code in the content scripts' world is refused `chrome.storage` (PRV-03); after a live check, Fix all and a rewrite, a scan of Nib's stores in the Chrome profile finds neither what you typed nor what Claude wrote back, while a canary Nib does write is found (PRV-04). `docs/SECURITY-REVIEW.md` maps every rule of PLAN 3.10 to its evidence.
 
 **Layout accuracy test:** for each drawn underline, compare its rect with the target word's `Range.getClientRects()`. The tolerance is 2 px, at zoom 67/100/150% (the test also runs 50% and 200%, OVL-04), after scrolling the page and the inner container, inside a transformed parent, and after a compose window finishes animating.
 
 **Performance tests**
 - Typing at 60 wpm for 300 characters: Nib's input handler p95 under 2 ms (measured with `performance.mark` wrappers in test builds); no long task over 50 ms attributed to Nib (`PerformanceObserver` for `longtask`).
 - Memory: open and close 50 fields; heap growth under 5 MB after garbage collection; no detached observers (check counters in test builds).
+
+**Long tests** (`tests/long/`, Phase 5). They use the same harness and fixtures, run one at a time with `playwright.long.config.ts`, and stay out of `npm run test:e2e` and CI: the soak takes hours, the stress test minutes. Each writes a markdown report to `tests/long/reports/`; the release PR commits the run's reports.
+
+- **Soak** (`npm run test:soak`, PLAN 5.2): a Gmail-like tab and a chat tab stay open for 4 hours. Each round opens a compose window, types a sentence at about 80 words a minute, waits for its underlines and takes one turn (Accept from a hover card; Accept, Ctrl+Z and Dismiss; a whole-message rewrite with Replace; or Fix all from the Badge), then closes the window; the chat tab types a message, waits for its underline and sends it with Enter, and every tenth round first goes to another channel and back. Every 10 minutes, with no compose window open, it samples each tab's heap after garbage collection, the renderer's DOM nodes and listeners, Nib's counters, the closed fields still in memory, the service worker's heap and storage, and the p95 of Nib's input handlers since the sample before. Pass: heap growth under 5 MB in each tab and in the service worker, nothing left watching a closed window, the chat tab's counters unchanged, no closed field kept in memory, no error logged by a page, a content script or the service worker. A sample that fails ends the run early, with a report. The report is also written at every sample, marked in progress, so a run that is stopped (a machine that restarts) keeps what it measured. `SOAK_MINUTES`, `SOAK_SAMPLE_MINUTES` and `SOAK_KEY_DELAY` shorten it for a trial; `NIB_EXTENSION_DIR` and `NIB_FIXTURE_DIR` point it at a copy of the build, so builds made meanwhile don't change it; `SOAK_SNAPSHOT_DIR` saves a heap snapshot of the Gmail-like tab at every sample, to compare two in DevTools' Memory panel when growth needs explaining.
+- **Stress** (`npm run test:stress`, PLAN 5.3): ten compose windows written in turn (each gets its own three issues, Accept lands in its own window, closing them leaves nothing behind); a 20,000-character textarea (103 paragraphs, 102 typos, checked in batches of at most 8, only visible underlines drawn, the last issue accepted, a 20,007-character rewrite refused with "select a part", a 20,000-character rewrite streamed in 40 pieces, replaced and undone in one step); and 50 paragraphs pasted with Ctrl+V into a textarea, a contenteditable, ProseMirror and Quill (each paragraph asked about once, in batches of at most 8). Throughout: input handler p95 under 2 ms and no long task over 50 ms.
 
 ## 5. Prompt-quality eval (`npm run eval`)
 
@@ -185,6 +195,103 @@ At the end of Phase 2, the check is what Nib reads: load the `npm run build:debu
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Gmail | | | | | | | | | n/a | | | | | |
 
+### 6.1 v1.0 results (Phase 5, task 5.1)
+
+To fill in by hand with the production build (`npm run build`, load `.output/chrome-mv3`) and a real key; a full pass costs a few cents. Write ✓ (passes), ✗ plus a bug number from the table at the end (fails), or n/a. A ✗ is filed with the bug template (section 7) and gets its severity (PLAN section 7). Copy the filled tables into the release PR.
+
+**Setup**
+
+| Item | Value |
+|---|---|
+| Date | |
+| Nib version (popup) | |
+| Chrome version (`chrome://version`) | |
+| Operating system | |
+| Tester | |
+
+**Tier 1: general checks (G1–G12 above)**
+
+G9 is for sites where Enter sends. On LinkedIn and GitHub, check it where it applies (LinkedIn messaging; nowhere on GitHub, where Ctrl+Enter submits a comment and Enter adds a line).
+
+| Site | G1 | G2 | G3 | G4 | G5 | G6 | G7 | G8 | G9 | G10 | G11 | G12 | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Gmail | | | | | | | | | n/a | | | | |
+| claude.ai | | | | | | | | | | | | | |
+| ChatGPT | | | | | | | | | | | | | |
+| LinkedIn | | | | | | | | | | | | | |
+| Slack (web) | | | | | | | | | | | | | |
+| WhatsApp Web | | | | | | | | | | | | | |
+| Outlook (web) | | | | | | | | | n/a | | | | |
+| GitHub | | | | | | | | | n/a | | | | |
+
+**Tier 1: site rows (`SITE-*` in `docs/EDGE-CASES.md`)**
+
+| ID | Check | Result | Notes |
+|---|---|---|---|
+| SITE-GM-01 | Gmail: new email, reply, inline reply and pop-out window all get underlines, cards and the rewrite panel | | |
+| SITE-GM-02 | Gmail: the quoted email and your signature get no underlines, and a whole-message rewrite leaves them out | | |
+| SITE-GM-03 | Gmail: Smart Compose's grey text gets no underline; Tab still accepts it | | |
+| SITE-GM-04 | Gmail: after an Accept or a Replace, "Saving…" / "Draft saved" appears | | |
+| SITE-GM-05 | Gmail: three dots → Plain text mode; checks and rewrites still work | | |
+| SITE-OL-01 | Outlook: compose and reply work; the reply history gets no underlines and isn't rewritten | | |
+| SITE-CL-01 | claude.ai: Enter sends and Shift+Enter adds a line, also while a hover card is showing | | |
+| SITE-CL-02 | claude.ai: markdown, code (inline and fenced) and XML tags such as `<doc>` get no underlines | | |
+| SITE-CL-03 | claude.ai: an attached file or pasted-content chip is never edited across | | |
+| SITE-CL-04 | claude.ai: after sending, the underlines and the Badge count clear | | |
+| SITE-CL-05 | claude.ai: editing an earlier message checks that box on its own | | |
+| SITE-GPT-01 | ChatGPT: SITE-CL-01 to 05 again on chatgpt.com | | |
+| SITE-LI-01 | LinkedIn: the post composer (modal) and comments work; an @mention stays whole after Accept and Replace | | |
+| SITE-SL-01 | Slack: message box, thread reply and editing a message work; a fix never opens the `:` emoji picker | | |
+| SITE-WA-01 | WhatsApp Web: Enter sends; emoji stay whole; a fix lands in the right place | | |
+| SITE-GH-01 | GitHub: comment, issue and PR boxes work; text inside code fences gets no underlines; the Preview tab shows the fixed text | | |
+
+**Once in your own Chrome (P1–P4 above, A1–A3 in section 6.2)**
+
+| # | Result | Notes |
+|---|---|---|
+| P1 | | |
+| P2 | | |
+| P3 | | |
+| P4 | | |
+| A1 | | |
+| A2 | | |
+| A3 | | |
+
+**Pages Nib can't work on**
+
+| ID | Check | Result | Notes |
+|---|---|---|---|
+| FLD-18 | Google Docs: the popup says the editor isn't supported and offers the Scratchpad; the Scratchpad rewrites and copies | | |
+| EXT-07 | `chrome://settings`, the Chrome Web Store and a PDF: the popup says "Not available on this page"; the Scratchpad still works | | |
+| FLD-08 | A code editor (for example github.dev or the CodeSandbox editor): no underlines and no Badge | | |
+
+**Tier 2 (best effort: G1, G2, G3, G7 and G9 where Enter sends)**
+
+| Site | G1 | G2 | G3 | G7 | G9 | Notes |
+|---|---|---|---|---|---|---|
+| X | | | | | | Draft.js: Accept and Replace go through paste (SITE-X-01) |
+| Reddit | | | | | n/a | |
+| Notion | | | | | n/a | |
+| Discord (web) | | | | | | |
+| Telegram (web) | | | | | | |
+| Teams (web) | | | | | | |
+| Gemini | | | | | | |
+| Jira / Confluence | | | | | n/a | |
+
+**Bugs found**
+
+| # | Severity | Site | Summary | Status |
+|---|---|---|---|---|
+| | | | | |
+
+### 6.2 Accessibility checks (once, in your own Chrome)
+
+| # | Check | Pass when |
+|---|---|---|
+| A1 | Keyboard only, on Gmail: Tab into a new email, type two mistakes and pause; `Alt+Shift+J`, then Tab, Enter and Esc in the card; `Ctrl+Shift+Space`, Tab through the panel, Esc | The card opens with focus on Accept; Tab moves between its buttons and stays in the card; Enter applies; Esc puts the caret back where it was. In the panel, Tab reaches every button; Esc cancels and focus is back in the email |
+| A2 | With a screen reader (ChromeVox, NVDA or VoiceOver), on claude.ai: type a mistake, pause, then `Alt+Shift+J` | The prompt box reads as it does with Nib off; the card reads the fix, the reason and each button; the Badge reads "Nib" with its state |
+| A3 | Popup and Options with the keyboard only | Every control can be reached and used; the focus ring is always visible; nothing traps focus |
+
 ## 7. Bug report template (paste into a session)
 
 ```text
@@ -205,11 +312,43 @@ On every push and PR: `npm ci` → `npm run check` → `npm run build` → `npm 
 
 ## 9. Release checklist (v1.0 and every later release)
 
-- [ ] CI green on `main`; the version number bumped in `package.json`
+- [ ] CI green on `main`; the version number bumped in `package.json` (1.0.0 is in the Phase 5 PR; CI on `main` once it is merged)
 - [ ] `npm run eval` passes every gate; report committed
 - [ ] Manual checklist (section 6) passed on all Tier 1 sites; results in the PR
-- [ ] Soak test (4 h) and stress test passed (PLAN 5.2, 5.3)
-- [ ] Security review (PLAN 3.10) done: `grep -R "innerHTML\|outerHTML\|insertAdjacentHTML\|document.write" src` is empty; the key never leaves the background; no text in storage or logs
+- [ ] Soak test (4 h) and stress test passed (PLAN 5.2, 5.3) (stress passed: `tests/long/reports/2026-12-08-stress.md`; soak: 122 of 240 minutes recorded with every limit met, the full run is open: PLAN 5.2)
+- [x] Security review (PLAN 3.10) done: `grep -R "innerHTML\|outerHTML\|insertAdjacentHTML\|document.write" src` is empty; the key never leaves the background; no text in storage or logs
 - [ ] No open P0/P1/P2 bugs
-- [ ] `CHANGELOG.md` updated; USAGE.md matches the build
+- [x] `CHANGELOG.md` updated; USAGE.md matches the build
 - [ ] Tag pushed; GitHub release with a zipped `.output/chrome-mv3`
+
+### How to release
+
+Run these on your own computer from a clean checkout of `main`, after the PR is merged. The version comes from `package.json`. Sessions in the cloud can't push tags, and the tag is yours to make.
+
+1. Build and zip, and check the build:
+
+   ```bash
+   git checkout main && git pull && npm ci && npm run check && npm run build && npm run verify:build && npm run zip
+   ```
+
+   `npm run zip` writes `.output/nib-1.0.0-chrome.zip`. Unzip it into a new folder, load it in `chrome://extensions` (Load unpacked) and do the smoke test: the popup opens, Options shows version 1.0.0, a rewrite on the practice page works.
+
+2. Tag the merge commit and push the tag:
+
+   ```bash
+   git tag -a v1.0.0 -m "Nib 1.0.0"
+   ```
+
+   ```bash
+   git push origin v1.0.0
+   ```
+
+3. Publish the release with the zip and the release notes:
+
+   ```bash
+   gh release create v1.0.0 .output/nib-1.0.0-chrome.zip --title "Nib 1.0.0" --notes-file docs/RELEASE-NOTES-1.0.0.md
+   ```
+
+   Without `gh`: GitHub → Releases → **Draft a new release**, pick the tag `v1.0.0`, title "Nib 1.0.0", paste `docs/RELEASE-NOTES-1.0.0.md`, attach the zip and publish.
+
+4. Tick the last box above, PLAN 5.9 and the exit criteria, and set Phase 5 to Done with the tag in the status table of `CLAUDE.md`.

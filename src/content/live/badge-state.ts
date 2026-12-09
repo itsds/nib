@@ -22,11 +22,14 @@ export type BadgeState =
   | { kind: 'paused' }
   /** NET-05: no network; checks resume on the `online` event. */
   | { kind: 'offline' }
-  /** NET-07: today's budget is used up. */
-  | { kind: 'budget' }
+  /** NET-07, NET-12: the day's or the month's budget is used up. */
+  | { kind: 'budget'; limit: BudgetLimit }
   | { kind: 'error'; code: ErrorCode };
 
 export type BadgeKind = BadgeState['kind'];
+
+/** Which cap stopped live checks: the day's (until midnight) or the month's (until the 1st). */
+export type BudgetLimit = 'day' | 'month';
 
 export interface BadgeInput {
   /** Live checking runs in this field: the site's switch is on and the field can be checked. */
@@ -37,6 +40,8 @@ export interface BadgeInput {
   /** The first closed gate in front of live checks. */
   gate: Gate | null;
   keyState: KeyState;
+  /** NET-12: which cap the background last said was reached. */
+  budgetLimit?: BudgetLimit;
 }
 
 /** The colour of the most important issue: correctness, then clarity, then tone. */
@@ -56,14 +61,15 @@ export function badgeState(input: BadgeInput): BadgeState {
     case 'offline':
       return { kind: 'offline' };
     case 'budget':
-      return { kind: 'budget' };
+      return { kind: 'budget', limit: input.budgetLimit ?? 'day' };
     default:
       break;
   }
   const status = input.status ?? { state: 'idle' };
   if (status.state === 'paused') return { kind: 'paused' };
   if (status.state === 'error') {
-    if (status.code === 'BUDGET_EXCEEDED') return { kind: 'budget' };
+    if (status.code === 'BUDGET_EXCEEDED')
+      return { kind: 'budget', limit: input.budgetLimit ?? 'day' };
     if (status.code === 'OFFLINE') return { kind: 'offline' };
     return { kind: 'error', code: status.code };
   }
@@ -89,7 +95,9 @@ export function badgeLabel(state: BadgeState): string {
     case 'offline':
       return "You're offline: checks resume when you're back online";
     case 'budget':
-      return "Today's budget is used up: live checks wait until tomorrow";
+      return state.limit === 'month'
+        ? "This month's budget is used up: live checks wait until the 1st"
+        : "Today's budget is used up: live checks wait until tomorrow";
     case 'error':
       return ERROR_INFO[state.code].message;
   }
@@ -121,4 +129,15 @@ export function nextMidnight(now: number): number {
   const date = new Date(now);
   date.setHours(24, 0, 0, 0);
   return date.getTime();
+}
+
+/** Local midnight on the 1st of next month: when a monthly budget starts again (NET-12). */
+export function nextMonthStart(now: number): number {
+  const date = new Date(now);
+  return new Date(date.getFullYear(), date.getMonth() + 1, 1).getTime();
+}
+
+/** When live checks may try again after a cap was reached (NET-07, NET-12). */
+export function budgetResetAt(limit: BudgetLimit, now: number): number {
+  return limit === 'month' ? nextMonthStart(now) : nextMidnight(now);
 }
