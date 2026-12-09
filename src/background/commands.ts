@@ -1,4 +1,5 @@
 import type { Logger } from '../shared/log';
+import type { BrowserKind } from '../shared/platform';
 import type { Push } from '../shared/messages';
 import type { SettingsStore } from '../shared/settings';
 import { isOriginEnabled, originOf, pageSupport } from '../shared/sites';
@@ -54,6 +55,8 @@ export interface CommandsDeps {
   /** Your settings, for `toggle-site`. Without them the hotkey only logs. */
   settings?: Pick<SettingsStore, 'get' | 'update'>;
   log: Logger;
+  /** Which browser's restricted pages apply (FFX-08). Defaults to the build's. */
+  browser?: BrowserKind;
 }
 
 export type MenuContext = 'editable' | 'selection';
@@ -138,7 +141,11 @@ export function createCommands(deps: CommandsDeps) {
     if (ownPage(tab.url)) {
       return (await ask(tabId, source, frameId)) ? 'opened' : popup(tab.windowId);
     }
-    if (tab.url !== undefined && pageSupport(tab.url) !== 'ok') return popup(tab.windowId);
+    // Nothing is awaited before this, so Firefox before 149 still counts the
+    // popup as opened from your hotkey (FFX-06).
+    if (tab.url !== undefined && pageSupport(tab.url, deps.browser) !== 'ok') {
+      return popup(tab.windowId);
+    }
 
     // The hotkey goes to the focused frame; the menu names its frame.
     if (frameId === undefined && (await ask(tabId, source, undefined))) return 'opened';
@@ -188,7 +195,7 @@ export function createCommands(deps: CommandsDeps) {
    */
   async function toggleSite(tab: CommandTab): Promise<ToggleResult> {
     const { settings } = deps;
-    const origin = pageSupport(tab.url) === 'ok' ? originOf(tab.url) : null;
+    const origin = pageSupport(tab.url, deps.browser) === 'ok' ? originOf(tab.url) : null;
     let result: ToggleResult = 'failed';
     if (settings && origin && isOriginEnabled(await settings.get(), origin)) {
       const after = await settings.update((current) => {

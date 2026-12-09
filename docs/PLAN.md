@@ -601,7 +601,7 @@ Tasks
 - [x] 6a.2 `src/shared/platform.ts`: which browser the build is for, its name in the UI ("Firefox" in Firefox, Chrome's text unchanged), its shortcuts page, its restricted pages; `storage.local.setAccessLevel` only where it exists; diagnostics name Firefox and its version (FFX-08, FFX-11).
 - [x] 6a.3 The API key in Firefox: the background keeps it in the extension's own IndexedDB, never in `storage.local`; a key found in `storage.local` moves there; Options, export and import work the same (FFX-01, PRV-03).
 - [x] 6a.4 Permissions: every access request is the first thing its click does (Options: sites, presets, import, engine, Test connection, Allow access; the popup); access changed in about:addons or the extensions panel goes through EXT-04 and enables nothing by itself (FFX-03, FFX-04).
-- [ ] 6a.5 Hotkeys, the toolbar popup and the context menu: Options → Keyboard shortcuts lists Firefox's keys and opens its shortcuts page; the popup's fallback; both menu items (FFX-05, FFX-06).
+- [x] 6a.5 Hotkeys, the toolbar popup and the context menu: Options → Keyboard shortcuts lists Firefox's keys and opens its shortcuts page; the popup's fallback; both menu items (FFX-05, FFX-06).
 - [ ] 6a.6 Content scripts: styles in Nib's shadow root when Firefox won't adopt a constructed sheet; the Applier's events reach every editor through Firefox's Xray wrappers (FFX-07, FFX-13).
 - [ ] 6a.7 The event page: checks, rewrites, the cache and diagnostics survive Firefox stopping it; a running rewrite keeps it awake (FFX-02).
 - [ ] 6a.8 LanguageTool and hybrid in Firefox: the server on `http://localhost` is reachable from the event page, access is asked from Options, and the wording names Firefox (FFX-09, LTE-*).
