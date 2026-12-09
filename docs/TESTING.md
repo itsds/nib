@@ -155,6 +155,19 @@ npm run eval -- --help                    # every option
 
 Each run writes a report to `tests/eval/reports/<date>-<prompt-version>.md` (`…-dry-run.md` for a dry run): the gates, both arms side by side, the cost, the results by group and every wrong or missed issue. A PR that changes a prompt, model or effort includes its eval report.
 
+**LanguageTool and hybrid (Phase 6c, task 6c.9).** `--engine` picks the engine that checks, as Options → Checking engine does; `--lt-url` gives your server's address (default `http://localhost:8081`; start one as `docs/USAGE.md` section 8 says).
+
+```bash
+npm run eval -- --engine languagetool     # no key, costs nothing
+ANTHROPIC_API_KEY=… npm run eval -- --engine hybrid --arm adaptive
+```
+
+- `languagetool` sends each item to your server through `LanguageToolEngine` and the same issue pipeline: no key, no model, nothing billed, one arm. Test connection runs first; a server that isn't there, or isn't LanguageTool, stops the run (exit code 2) before any item. A timeout or a server error counts against its item.
+- `hybrid` runs both engines on each item and keeps LanguageTool's spelling, grammar and punctuation and Claude's word choice, clarity and tone (`keepsCategory`, LTE-16), as a live hybrid check does. It needs a key and bills only Claude's half. Unlike a live check, a failed half counts against the item.
+- The gates were set for Claude's prompt. For `languagetool` they are a comparison, not a release gate: LanguageTool finds no tone and little clarity, and its first suggestion is sometimes wrong ("She dont" → "don't"). The report says so at the top and never names the server's address.
+- Reports: `<date>-languagetool-<mapping>.md` and `<date>-hybrid-<prompt>-<mapping>.md`. The mapping's version (`LT_MAPPING_VERSION`, now `lt2`) changes whenever the mapping does; a PR that changes it includes a `languagetool` report.
+- `--dry-run` goes with Claude only, and `--arm` with Claude or hybrid.
+
 ## 6. Manual checklist for real sites
 
 Run on every Tier 1 site: at the end of Phases 1 (rewrite part), 3 (live part) and 5 (everything). Copy the results table into the PR.

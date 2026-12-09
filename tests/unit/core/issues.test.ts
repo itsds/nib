@@ -7,6 +7,7 @@ import {
   type RawIssue,
   byPriority,
   issueKey,
+  keepsCategory,
   matchQuoteStyle,
   runPipeline,
   toDictionary,
@@ -305,5 +306,17 @@ describe('runPipeline', () => {
         },
       ),
     );
+  });
+});
+
+describe('keepsCategory', () => {
+  it('LTE-16: hybrid keeps correctness from LanguageTool and the rest from Claude; other engines keep all', () => {
+    for (const category of CATEGORIES) {
+      const correctness = ['spelling', 'grammar', 'punctuation'].includes(category);
+      expect(keepsCategory('hybrid', 'languagetool', category)).toBe(correctness);
+      expect(keepsCategory('hybrid', 'claude', category)).toBe(!correctness);
+      expect(keepsCategory('claude', 'claude', category)).toBe(true);
+      expect(keepsCategory('languagetool', 'languagetool', category)).toBe(true);
+    }
   });
 });

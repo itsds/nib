@@ -198,6 +198,20 @@ export function isCorrectness(category: Category): boolean {
   return CORRECTNESS.has(category);
 }
 
+/**
+ * Which of an engine's issues a check keeps (LTE-16): in hybrid, LanguageTool's
+ * spelling, grammar and punctuation and Claude's word choice, clarity and
+ * tone. The background and the eval both use it.
+ */
+export function keepsCategory(
+  engine: Settings['engine']['check'],
+  source: 'claude' | 'languagetool',
+  category: Category,
+): boolean {
+  if (engine !== 'hybrid') return true;
+  return source === 'languagetool' ? isCorrectness(category) : !isCorrectness(category);
+}
+
 /** TXT-10, LLM-11: correctness first, then high confidence, then category, then the shorter span, then the earlier. */
 export function byPriority(a: LiveIssue, b: LiveIssue): number {
   return (

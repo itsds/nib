@@ -28,7 +28,7 @@ import type { CheckResult, CheckServer, ServerCheckRequest, ServerTestResult } f
  */
 
 /** Bump when the mapping changes: it is part of the cache key, so old answers aren't reused. */
-export const LT_MAPPING_VERSION = 'lt1';
+export const LT_MAPPING_VERSION = 'lt2';
 
 /** At most this many of LanguageTool's fixes are kept; the pipeline keeps 3 once duplicates go. */
 const MAX_FIXES = 5;
@@ -190,12 +190,16 @@ export function isUnknownWord(match: LanguageToolMatch): boolean {
 
 const SENTENCE_START = /(?:^|[.!?…]["'”’)\]]*\s|\n|:\s*["'“‘])\s*["'“‘([]*$/u;
 
+/** LTE-24: a title's period ends no sentence: "Dr. Oyelaran" is a name inside one. */
+const AFTER_TITLE = /(?:^|[^\p{L}])(?:Dr|Mr|Mrs|Ms|Mx|Prof|Rev|Capt|Lt|Sgt)\.\s+$/u;
+
 /**
  * At the start of the text, a line, a sentence or a quotation after a colon
  * (after any opening quotes or brackets).
  */
 export function atSentenceStart(text: string, at: number): boolean {
-  return SENTENCE_START.test(text.slice(Math.max(0, at - 40), at));
+  const before = text.slice(Math.max(0, at - 40), at);
+  return SENTENCE_START.test(before) && !AFTER_TITLE.test(before);
 }
 
 /**
@@ -281,6 +285,28 @@ export function widen(
   return { start: from, end: to, fixes: out };
 }
 
+/**
+ * LTE-22: a fix that changes only letter case ("omg" → "OMG", "mondays" →
+ * "Mondays"). LanguageTool's spell checker offers these too, so on a casual
+ * site, where its casing rules are off (LTE-12), they go as well.
+ */
+export function onlyCase(original: string, fix: string | undefined): boolean {
+  return (
+    fix !== undefined &&
+    fix !== original &&
+    fix.toLocaleLowerCase('en') === original.toLocaleLowerCase('en')
+  );
+}
+
+/**
+ * LTE-23: a fix that only adds or removes accents ("cafe" → "café",
+ * "Reykjavik" → "Reykjavík"): both spellings are English, so it goes.
+ */
+export function onlyAccents(original: string, fix: string | undefined): boolean {
+  const bare = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '');
+  return fix !== undefined && fix !== original && bare(fix) === bare(original);
+}
+
 export interface Unit {
   text: string;
   /** The text before a part of a long paragraph, sent with it (LTE-15). */
@@ -292,7 +318,11 @@ export interface Unit {
  * counts them (LTE-10): LanguageTool runs on Java, whose strings count the
  * same way, so emoji and combining marks need no conversion.
  */
-export function mapMatches(reply: LanguageToolReply, unit: Unit): RawIssue[] {
+export function mapMatches(
+  reply: LanguageToolReply,
+  unit: Unit,
+  formality: Formality = 'neutral',
+): RawIssue[] {
   const before = unit.contextBefore ?? '';
   const full = before + unit.text;
   const issues: RawIssue[] = [];
@@ -308,6 +338,9 @@ export function mapMatches(reply: LanguageToolReply, unit: Unit): RawIssue[] {
       if (looksLikeName(full, match.offset, original)) continue;
       unknownWords += countWords(original);
     }
+    const first = match.replacements[0]?.value;
+    if (onlyAccents(original, first)) continue;
+    if (formality === 'casual' && onlyCase(original, first)) continue;
     const fixes = match.replacements.slice(0, MAX_FIXES).map((r) => r.value);
     const span = widen(unit.text, start, end, fixes);
     issues.push({
@@ -401,7 +434,9 @@ export class LanguageToolEngine implements CheckServer {
     replies.forEach((reply, index) => {
       const unit = paragraphs[index];
       if (!unit) return;
-      for (const issue of mapMatches(reply, unit)) issues.push({ ...issue, paragraph_id: unit.id });
+      for (const issue of mapMatches(reply, unit, formality)) {
+        issues.push({ ...issue, paragraph_id: unit.id });
+      }
     });
     const usage = ZERO();
     return { issues, usage, billed: [usage], outcome: 'ok' };

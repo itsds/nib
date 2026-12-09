@@ -2,14 +2,24 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CheckRequest, CheckResult, Engine } from '../../../src/engine/engine';
+import { wordsAfter, wordsBefore } from '../../../src/core/issues';
+import type {
+  CheckRequest,
+  CheckResult,
+  CheckServer,
+  Engine,
+  ServerCheckRequest,
+  ServerTestResult,
+} from '../../../src/engine/engine';
 import { NibError } from '../../../src/shared/errors';
 import type { Issue } from '../../../src/shared/messages';
+import type { Category } from '../../../src/shared/settings';
 import {
   type EvalItem,
   GROUP_SIZES,
   type ItemRun,
   type ShownIssue,
+  hybridCheck,
   judge,
   loadDataset,
   main,
@@ -500,5 +510,263 @@ describe('command line', () => {
     expect(await main(['--help'], {}, { out: (t) => out.push(t) })).toBe(0);
     expect(out.join('\n')).toContain('--dry-run');
     expect(await main(['--nope'], {}, { err: () => undefined })).toBe(2);
+  });
+});
+
+describe('LanguageTool and hybrid (task 6c.9)', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** An issue on the first `original` in `text`, as an engine returns it. */
+  function found(text: string, original: string, fix: string, category: Category): Issue {
+    const start = text.indexOf(original);
+    return {
+      paragraph_id: 'p1',
+      original,
+      replacements: [fix],
+      context_before: wordsBefore(text, start).trim(),
+      context_after: wordsAfter(text, start + original.length).trim(),
+      category,
+      explanation: 'x',
+      confidence: 'high',
+    };
+  }
+
+  const free = { inTokens: 0, outTokens: 0, model: 'languagetool' };
+  const tested: ServerTestResult = { ok: true, latencyMs: 12, version: '6.8' };
+
+  function fakeServer(answer: (text: string) => Issue[], test: ServerTestResult = tested) {
+    const check = vi.fn((request: ServerCheckRequest) =>
+      Promise.resolve<CheckResult>({
+        issues: answer(request.paragraphs[0]?.text ?? ''),
+        usage: free,
+        billed: [free],
+        outcome: 'ok',
+      }),
+    );
+    const testServer = vi.fn((_url: string) => Promise.resolve(test));
+    return {
+      server: { kind: 'languagetool', check, test: testServer } as unknown as CheckServer,
+      check,
+      testServer,
+    };
+  }
+
+  function fakeClaude(answer: (text: string) => Issue[]) {
+    const usage = { inTokens: 1_000, outTokens: 100, model: 'claude-haiku-5-5' };
+    const check = vi.fn((request: CheckRequest) =>
+      Promise.resolve<CheckResult>({
+        issues: answer(request.paragraphs[0]?.text ?? ''),
+        usage,
+        billed: [usage],
+        outcome: 'ok',
+      }),
+    );
+    return {
+      engine: { kind: 'claude', check, testKey: vi.fn(), rewrite: vi.fn() } as unknown as Engine,
+      check,
+    };
+  }
+
+  it('--engine and --lt-url: LanguageTool has one arm, no dry run; the address is normalised', () => {
+    expect(parseArgs([])).toMatchObject({
+      checkEngine: 'claude',
+      languageToolUrl: 'http://localhost:8081',
+    });
+    expect(parseArgs(['--engine', 'languagetool', '--lt-url', 'localhost:8010/v2'])).toMatchObject({
+      checkEngine: 'languagetool',
+      languageToolUrl: 'http://localhost:8010',
+    });
+    expect(parseArgs(['--engine', 'hybrid', '--arm', 'off'])).toMatchObject({
+      checkEngine: 'hybrid',
+      arms: ['off'],
+    });
+    expect(() => parseArgs(['--engine', 'sideways'])).toThrow(/--engine/);
+    expect(() => parseArgs(['--engine', 'languagetool', '--dry-run'])).toThrow(/--dry-run/);
+    expect(() => parseArgs(['--engine', 'hybrid', '--dry-run'])).toThrow(/--dry-run/);
+    expect(() => parseArgs(['--engine', 'languagetool', '--arm', 'off'])).toThrow(/--arm/);
+    // LTE-09: plain http only for this computer.
+    expect(() => parseArgs(['--lt-url', 'http://lt.example.com'])).toThrow(/--lt-url: Plain http/);
+  });
+
+  it('LTE-01, LTE-17: LanguageTool alone needs no key, never calls Claude, costs $0, and the report names no address', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'nib-eval-'));
+    dirs.push(dir);
+    const { server, check, testServer } = fakeServer((text) =>
+      text.includes('tomorow') ? [found(text, 'tomorow', 'tomorrow', 'spelling')] : [],
+    );
+    const claude = fakeClaude(() => []);
+    const out: string[] = [];
+    const code = await main(
+      ['--engine', 'languagetool', '--group', 'one,clean', '--lt-url', 'localhost:8010'],
+      {},
+      {
+        engine: claude.engine,
+        server,
+        out: (t) => out.push(t),
+        err: () => undefined,
+        reportDir: dir,
+        date: new Date(2026, 11, 9),
+        dataset: [
+          item(),
+          item({ id: 'clean-01', group: 'clean', text: 'All is well.', expected: [] }),
+        ],
+      },
+    );
+    expect(testServer).toHaveBeenCalledWith('http://localhost:8010');
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(check.mock.calls[0]?.[0]).toMatchObject({
+      serverUrl: 'http://localhost:8010',
+      dialect: 'en-US',
+      formality: 'neutral',
+      paragraphs: [{ id: 'p1', text: 'Their going to send the report tomorow.' }],
+    });
+    expect(claude.check).not.toHaveBeenCalled();
+    // "Their" is missed: recall fails, and the run says the gates are Claude's.
+    expect(code).toBe(1);
+    expect(out.join('\n')).toContain("The gates were set for Claude's prompt");
+    const files = readdirSync(dir);
+    expect(files).toEqual(['2026-12-09-languagetool-lt2.md']);
+    const report = readFileSync(path.join(dir, files[0] ?? ''), 'utf8');
+    expect(report).toContain('# Check eval: languagetool-lt2, 2026-12-09');
+    expect(report).toContain(
+      '- Engine: LanguageTool 6.8 (a server on this computer), mapping `lt2`; no model, no key, nothing billed',
+    );
+    expect(report).toContain('LanguageTool (no model, no thinking)');
+    expect(report).toContain('missed "Their"');
+    expect(report).not.toContain('missed "tomorow"');
+    expect(report).toContain('$0.00');
+    expect(report).not.toMatch(/\$0\.0[1-9]|\$0\.[1-9]|\$[1-9]/);
+    expect(report).not.toContain('localhost');
+  });
+
+  it('LTE-02, LTE-05: a server that is not there stops the run before any item; a timeout counts against its item', async () => {
+    const down = fakeServer(() => [], { ok: false, code: 'LT_UNREACHABLE' });
+    const err: string[] = [];
+    const code = await main(
+      ['--engine', 'languagetool', '--no-report'],
+      {},
+      {
+        server: down.server,
+        out: () => undefined,
+        err: (t) => err.push(t),
+        dataset: [item()],
+      },
+    );
+    expect(code).toBe(2);
+    expect(down.check).not.toHaveBeenCalled();
+    expect(err.join('\n')).toContain(
+      'The eval stopped: LT_UNREACHABLE. Is your LanguageTool server running at http://localhost:8081?',
+    );
+
+    let n = 0;
+    const slow = fakeServer(() => []);
+    slow.check.mockImplementation(() =>
+      n++ === 0
+        ? Promise.reject(new NibError('LT_TIMEOUT'))
+        : Promise.resolve<CheckResult>({ issues: [], usage: free, billed: [free], outcome: 'ok' }),
+    );
+    const result = await runEval(dataset, {
+      dryRun: false,
+      arms: ['adaptive'],
+      model: 'claude-haiku-5-5',
+      effort: 'low',
+      groups: ['clean'],
+      limit: 3,
+      concurrency: 1,
+      maxUsd: 1,
+      apiKey: '',
+      checkEngine: 'languagetool',
+      server: slow.server,
+    });
+    expect(result.arms.map((a) => a.arm)).toEqual(['languagetool']);
+    expect(result.judged.metrics.errors).toBe(1);
+    expect(renderReport(result, '2026-12-09')).toContain('request failed (LT_TIMEOUT)');
+
+    // A server that goes away mid-run stops it too.
+    const gone = fakeServer(() => []);
+    gone.check.mockRejectedValue(new NibError('LT_UNREACHABLE'));
+    await expect(
+      runEval(dataset, {
+        dryRun: false,
+        arms: ['adaptive'],
+        model: 'claude-haiku-5-5',
+        effort: 'low',
+        groups: ['clean'],
+        limit: 2,
+        concurrency: 1,
+        maxUsd: 1,
+        apiKey: '',
+        checkEngine: 'languagetool',
+        server: gone.server,
+      }),
+    ).rejects.toMatchObject({ code: 'LT_UNREACHABLE' });
+  });
+
+  it('LTE-16: hybrid keeps LanguageTool’s spelling and Claude’s word choice, and bills only Claude', async () => {
+    // Each engine is right on its own half and wrong on the other: hybrid keeps only the right ones.
+    const { server } = fakeServer((text) => [
+      found(text, 'tomorow', 'tomorrow', 'spelling'),
+      found(text, 'Their', 'There', 'word_choice'),
+    ]);
+    const claude = fakeClaude((text) => [
+      found(text, 'Their', "They're", 'word_choice'),
+      found(text, 'tomorow', 'tomorrows', 'spelling'),
+    ]);
+    const result = await runEval([item()], {
+      dryRun: false,
+      arms: ['adaptive'],
+      model: 'claude-haiku-5-5',
+      effort: 'low',
+      groups: null,
+      limit: null,
+      concurrency: 1,
+      maxUsd: 1,
+      apiKey: 'sk-ant-x',
+      checkEngine: 'hybrid',
+      engine: claude.engine,
+      server,
+    });
+    const [score] = result.judged.scores;
+    expect(score).toMatchObject({ correct: 2, wrong: [], missed: [], shown: 2 });
+    expect(result.judged.metrics.usd).toBeGreaterThan(0);
+    expect(result.promptVersion).toBe('hybrid-check-v1-lt2');
+    const report = renderReport(result, '2026-12-09');
+    expect(report).toContain('# Check eval: hybrid-check-v1-lt2, 2026-12-09');
+    expect(report).toContain(
+      '- Engine: hybrid. Spelling, grammar and punctuation from LanguageTool 6.8 (a server on this computer)',
+    );
+    expect(report).toContain('word choice, clarity and tone from `claude-haiku-5-5`');
+
+    // hybridCheck merges the halves the same way on its own.
+    const merged = await hybridCheck(
+      () =>
+        server.check({
+          serverUrl: '',
+          dialect: 'en-US',
+          formality: 'neutral',
+          paragraphs: [{ id: 'p1', text: item().text }],
+        }),
+      () => claude.engine.check({ paragraphs: [{ id: 'p1', text: item().text }] } as CheckRequest),
+    );
+    expect(merged.issues.map((i) => `${i.original}→${i.replacements[0]}`)).toEqual([
+      'tomorow→tomorrow',
+      "Their→They're",
+    ]);
+
+    // Without a key, hybrid sends nothing.
+    const err: string[] = [];
+    expect(
+      await main(
+        ['--engine', 'hybrid'],
+        {},
+        { server, err: (t) => err.push(t), out: () => undefined },
+      ),
+    ).toBe(2);
+    expect(err.join('\n')).toContain(
+      'LanguageTool alone needs no key: npm run eval -- --engine languagetool',
+    );
   });
 });

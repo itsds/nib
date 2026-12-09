@@ -262,6 +262,9 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | LTE-19 | Settings version 3 | The migration adds the engine (Claude) and the default address and keeps everything else (EXT-12); an imported older file gets them too; export carries them | 6c | U |
 | LTE-20 | Privacy | Only the background calls the server; content scripts never get its address; diagnostics name the engine and whether the server is on this computer, never the address; nothing LanguageTool checked reaches storage or logs | 6c | U+E |
 | LTE-21 | You switch engines or change the address while pages are open | The next check uses the new engine (USR-06); answers are cached per engine and address, so switching back costs nothing | 6c | U+E |
+| LTE-22 | Casual chat: LanguageTool's spell checker offers a fix that only changes letter case ("omg" → "OMG", "tbh" → "TBH", "mondays" → "Mondays"). Found by the 6c.9 eval | On a casual site, no underline: case is left to you there, as LanguageTool's casing rules are off (LTE-12). Neutral and formal still show it | 6c | U+V |
+| LTE-23 | LanguageTool offers a fix that only adds or removes accents ("cafe" → "café", "Reykjavik" → "Reykjavík"). Found by the 6c.9 eval | No underline at any formality: both spellings are English | 6c | U+V |
+| LTE-24 | A name after a title: "Dr. Oyelaran", "Mr. Wójcik" (the title's period isn't the end of a sentence). Found by the 6c.9 eval | The name is treated as one inside a sentence (LTE-13): no spelling underline | 6c | U+V |
 
 ## USR — How you use it
 

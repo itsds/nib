@@ -1,7 +1,7 @@
 import {
   DROP_REASONS,
   type DropReason,
-  isCorrectness,
+  keepsCategory,
   runPipeline,
   toDictionary,
 } from '../core/issues';
@@ -13,7 +13,7 @@ import { LANGUAGETOOL_MODEL, checkNeedsNetwork, isLocalServer } from '../shared/
 import { NibError } from '../shared/errors';
 import type { Logger } from '../shared/log';
 import type { CheckResultMessage, RequestOf, Usage } from '../shared/messages';
-import type { Category, Settings, SettingsStore } from '../shared/settings';
+import type { Settings, SettingsStore } from '../shared/settings';
 import { isOriginEnabled, originOf } from '../shared/sites';
 import type { Budget } from './budget';
 import { type CachedIssue, type CheckCache, cacheKey } from './cache';
@@ -104,16 +104,6 @@ export function laneOf(sender: Sender, fieldKey: string): string {
 function halves<T>(items: readonly T[]): [T[], T[]] {
   const middle = Math.ceil(items.length / 2);
   return [items.slice(0, middle), items.slice(middle)];
-}
-
-/** Which of an engine's issues a check keeps (LTE-16). */
-export function keepsCategory(
-  engine: Settings['engine']['check'],
-  source: 'claude' | 'languagetool',
-  category: Category,
-): boolean {
-  if (engine !== 'hybrid') return true;
-  return source === 'languagetool' ? isCorrectness(category) : !isCorrectness(category);
 }
 
 export function createCheckHandlers(deps: CheckDeps): CheckHandlers {

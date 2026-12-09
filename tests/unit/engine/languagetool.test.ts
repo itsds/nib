@@ -17,6 +17,8 @@ import {
   mapMatches,
   parseReply,
   statusCode,
+  onlyAccents,
+  onlyCase,
   widen,
 } from '../../../src/engine/languagetool';
 import { LANGUAGETOOL_MODEL } from '../../../src/shared/engine-settings';
@@ -34,7 +36,7 @@ function reply(name: string): LanguageToolReply {
 /** A recorded case run through the mapping and the issue pipeline, as the background does. */
 function live(name: string) {
   const c = recordedCase(name);
-  return toLiveIssues(mapMatches(reply(name), c), c.text);
+  return toLiveIssues(mapMatches(reply(name), c, c.formality), c.text);
 }
 
 function summary(name: string) {
@@ -240,6 +242,84 @@ describe('mapping a match to an issue (LTE-10)', () => {
     expect(at(14, 5)).toEqual([]);
     expect(at(3, 0)).toEqual([]);
     expect(at(0, 5)).toHaveLength(1);
+  });
+});
+
+describe('casual case (LTE-22)', () => {
+  it('LTE-22: on a casual site a fix that only changes letter case goes; neutral and formal keep it', () => {
+    const base = reply('clean');
+    // Long enough that four unknown words don't make it look foreign (LTE-14).
+    const text = 'omg I will see you on mondays, and tbh I think teh plan works well for all of us';
+    const at = (original: string, fix: string) =>
+      match({
+        offset: text.indexOf(original),
+        length: original.length,
+        replacements: [{ value: fix }],
+      });
+    const matches = [
+      at('omg', 'OMG'),
+      at('mondays', 'Mondays'),
+      at('tbh', 'TBH'),
+      at('teh', 'the'),
+    ];
+    const originals = (formality: 'casual' | 'neutral' | 'formal') =>
+      mapMatches({ ...base, matches }, { text }, formality).map((i) => i.original);
+    expect(originals('casual')).toEqual(['teh']);
+    expect(originals('neutral')).toEqual(['omg', 'mondays', 'tbh', 'teh']);
+    expect(originals('formal')).toEqual(['omg', 'mondays', 'tbh', 'teh']);
+    // Only the first fix counts: it is the one the card offers first.
+    expect(onlyCase('omg', 'OMG')).toBe(true);
+    expect(onlyCase('Omg', 'Omg')).toBe(false);
+    expect(onlyCase('thx', 'Thanks')).toBe(false);
+    expect(onlyCase('ngl', undefined)).toBe(false);
+  });
+});
+
+describe('accents and titles (LTE-23, LTE-24)', () => {
+  it('LTE-23: a fix that only adds or removes accents goes, at every formality', () => {
+    const base = reply('clean');
+    const text =
+      'We met at the cafe in Reykjavik and the naive plan was teh best one we had all year.';
+    const at = (original: string, fix: string, id = 'EN_DIACRITICS_REPLACE') =>
+      match({
+        offset: text.indexOf(original),
+        length: original.length,
+        replacements: [{ value: fix }],
+        rule: { id, category: { id: 'TYPOS' }, issueType: 'misspelling' },
+        type: { typeName: 'Other' },
+      });
+    const matches = [
+      at('cafe', 'café', 'CAFE_DIACRITIC'),
+      at('Reykjavik', 'Reykjavík'),
+      at('naive', 'naïve'),
+      at('teh', 'the', 'MORFOLOGIK_RULE_EN_US'),
+    ];
+    for (const formality of ['casual', 'neutral', 'formal'] as const) {
+      expect(mapMatches({ ...base, matches }, { text }, formality).map((i) => i.original)).toEqual([
+        'teh',
+      ]);
+    }
+    expect(onlyAccents('cafe', 'café')).toBe(true);
+    expect(onlyAccents('café', 'cafe')).toBe(true);
+    expect(onlyAccents('cafe', 'cafes')).toBe(false);
+    expect(onlyAccents('cafe', 'cafe')).toBe(false);
+  });
+
+  it('LTE-24: a capitalised word after a title is inside the sentence, so a name there is kept', () => {
+    expect(atSentenceStart('Dr. Oyelaran', 4)).toBe(false);
+    expect(atSentenceStart('We met Mrs. Wójcik', 12)).toBe(false);
+    expect(atSentenceStart('Ask Prof. Adeyemi', 10)).toBe(false);
+    // An ordinary sentence end still starts a sentence.
+    expect(atSentenceStart('It rained. Oyelaran came', 11)).toBe(true);
+    // "Drs." or a word ending in "dr." is no title.
+    expect(atSentenceStart('I saw Sandr. Kayode', 13)).toBe(true);
+    const base = reply('clean');
+    const text = 'Dr. Oyelaran met Mr. Wójcik at the office.';
+    const name = (original: string) =>
+      match({ offset: text.indexOf(original), length: original.length });
+    expect(
+      mapMatches({ ...base, matches: [name('Oyelaran'), name('Wójcik')] }, { text }, 'formal'),
+    ).toEqual([]);
   });
 });
 
