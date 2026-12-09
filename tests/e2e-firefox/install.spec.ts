@@ -32,14 +32,26 @@ test('FFX-10, NET-01: the build installs as a temporary add-on with an event pag
   });
   expect(facts.userAgent).toMatch(/Firefox\/\d+/);
 
-  // NET-01: setup opens in a tab, at the welcome step.
+  // NET-01: setup opens in a tab, at the welcome step. Read from Firefox's
+  // own tab list: without the `tabs` permission, tabs.query may hide a URL.
   await expect
     .poll(() =>
-      nib.background(async () =>
-        (await chrome.tabs.query({}))
-          .map((tab) => tab.url ?? '')
-          .filter((u) => u.includes('options.html')),
-      ),
+      nib.parent(() => {
+        const g = globalThis as unknown as {
+          Services: {
+            wm: {
+              getEnumerator(type: string): Iterable<{
+                gBrowser: { tabs: { linkedBrowser: { currentURI: { spec: string } } }[] };
+              }>;
+            };
+          };
+        };
+        const urls: string[] = [];
+        for (const win of g.Services.wm.getEnumerator('navigator:browser')) {
+          for (const tab of win.gBrowser.tabs) urls.push(tab.linkedBrowser.currentURI.spec);
+        }
+        return urls.filter((u) => u.includes('options.html'));
+      }),
     )
     .toEqual([`${EXTENSION_ORIGIN}/options.html#welcome`]);
 });
