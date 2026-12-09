@@ -15,6 +15,9 @@
 | `npm run check` | `tsc --noEmit`, ESLint, Prettier check, Vitest unit tests | Before every commit (CI runs it too) |
 | `npm run test` | Vitest in watch mode | While developing |
 | `npm run test:e2e` | Build with `MockEngine`, then Playwright against the fixtures | Before every PR (CI runs it too) |
+| `npm run test:e2e:firefox` | Build the Firefox version with `MockEngine` (`.output/firefox-mv3-e2e`), then the Firefox E2E (section 4) against the same fixtures | CI runs it; locally when Playwright's Firefox is installed (`npx playwright install firefox`) |
+| `npm run build:firefox` / `npm run lint:firefox` | The Firefox build, and Mozilla's add-on linter on it (`web-ext lint`; fails on any error and on any warning not explained in `scripts/lint-firefox.mjs`) | CI runs both |
+| `npm run sign:firefox` | Signs the Firefox build as an unlisted add-on on AMO (USAGE.md section 14); `-- --dry-run` checks everything and contacts nobody | When you release a version (section 9) |
 | `npm run test:soak` | The soak test (PLAN 5.2): 4 hours of simulated writing on the fixtures with `MockEngine` (`SOAK_MINUTES` to change it); writes a report to `tests/long/reports/` | Before a release, and after changes to fields, observers, the overlay or caches |
 | `npm run test:stress` | The stress test (PLAN 5.3): ten compose windows, a 20,000-character field, 50 pasted paragraphs, with `MockEngine`; writes a report to `tests/long/reports/` | Before a release, and after changes to checking, batching or layout |
 | `npm run build:debug` | A developer build with the debug overlay (`wxt build --mode debug`) into `.output/chrome-mv3-debug`; `verify:build` proves the production build has none of it | When checking what Nib reads on a real site |
@@ -82,6 +85,24 @@
 
 - **Soak** (`npm run test:soak`, PLAN 5.2): a Gmail-like tab and a chat tab stay open for 4 hours. Each round opens a compose window, types a sentence at about 80 words a minute, waits for its underlines and takes one turn (Accept from a hover card; Accept, Ctrl+Z and Dismiss; a whole-message rewrite with Replace; or Fix all from the Badge), then closes the window; the chat tab types a message, waits for its underline and sends it with Enter, and every tenth round first goes to another channel and back. Every 10 minutes, with no compose window open, it samples each tab's heap after garbage collection, the renderer's DOM nodes and listeners, Nib's counters, the closed fields still in memory, the service worker's heap and storage, and the p95 of Nib's input handlers since the sample before. Pass: heap growth under 5 MB in each tab and in the service worker, nothing left watching a closed window, the chat tab's counters unchanged, no closed field kept in memory, no error logged by a page, a content script or the service worker. A sample that fails ends the run early, with a report. The report is also written at every sample, marked in progress, so a run that is stopped (a machine that restarts) keeps what it measured. `SOAK_MINUTES`, `SOAK_SAMPLE_MINUTES` and `SOAK_KEY_DELAY` shorten it for a trial; `NIB_EXTENSION_DIR` and `NIB_FIXTURE_DIR` point it at a copy of the build, so builds made meanwhile don't change it; `SOAK_SNAPSHOT_DIR` saves a heap snapshot of the Gmail-like tab at every sample, to compare two in DevTools' Memory panel when growth needs explaining.
 - **Stress** (`npm run test:stress`, PLAN 5.3): ten compose windows written in turn (each gets its own three issues, Accept lands in its own window, closing them leaves nothing behind); a 20,000-character textarea (103 paragraphs, 102 typos, checked in batches of at most 8, only visible underlines drawn, the last issue accepted, a 20,007-character rewrite refused with "select a part", a 20,000-character rewrite streamed in 40 pieces, replaced and undone in one step); and 50 paragraphs pasted with Ctrl+V into a textarea, a contenteditable, ProseMirror and Quill (each paragraph asked about once, in batches of at most 8). Throughout: input handler p95 under 2 ms and no long task over 50 ms.
+
+### Firefox E2E (`tests/e2e-firefox`, Phase 6a)
+
+`npm run test:e2e:firefox` runs the core flows in Firefox, with `MockEngine` and the fake LanguageTool server, on the same fixture pages. Playwright can't load an extension into Firefox, or open its `moz-extension://` pages, so the harness works around both:
+
+- **Loading Nib.** Each test starts Playwright's Firefox with a fresh profile and Firefox's debugger server on (`--start-debugger-server`). `tests/e2e-firefox/rdp.ts` speaks Firefox's remote debugging protocol, as about:debugging and `web-ext run` do: it installs `.output/firefox-mv3-e2e` as a temporary add-on, with a fixed UUID so Nib's pages have known addresses.
+- **Reaching the background.** `nib.background(fn)` runs code in Nib's event page through the debugger: Firefox's target watcher announces each of Nib's documents, the background page again after each restart, and the harness evaluates in the one with the E2E hook. A Worker-shaped wrapper lets the Chrome helpers (`tests/e2e/helpers.ts`) run unchanged, with `chrome` set to Firefox's `browser`. The E2E build exposes `nibTestRequest`, which sends a request as Options does, through the same router and checks; `verify:build` fails if it is in a production build.
+- **Acting as Firefox's own pages do.** `nib.grant` and `nib.revoke` change site access as about:addons → Permissions does (FFX-04); `nib.terminate` stops the event page as about:debugging's "Terminate background script" does (FFX-02). Firefox may put that off while the page is busy, so the test that stops it mid-rewrite (TIM-13) records what Firefox did and, if needed, forces the stop as a crash of the extension's process would.
+- **Errors.** A test fails if Firefox reports an error from Nib's scripts (the background, its pages and the content scripts) or a fixture page throws.
+
+Specs: `install.spec.ts` (the manifest, the welcome page, every default hotkey: FFX-10, FFX-05, EXT-13), `security.spec.ts` (the key in IndexedDB, not `storage.local`, and out of a content script's reach; after a live check, Fix all and a rewrite, a scan of Nib's stores in the Firefox profile finds neither what you typed nor what came back, while a canary in `storage.local` is found: FFX-01, PRV-03, PRV-04), `live.spec.ts` (underlines, cards, Accept, Ctrl+Z, Fix all and rewrites on every editor fixture, the strict-CSP page, the dictionary's context menu: FFX-07, FFX-13, PRV-07, USR-03), `lifecycle.spec.ts` (the event page stopped mid-use and Retry, access revoked or granted outside Nib, the popup's pending site, the toggle-site hotkey: FFX-02, FFX-03, FFX-04, EXT-01, EXT-04, PRV-01, TIM-13, USR-04), `languagetool.spec.ts` (LanguageTool and hybrid with no key, no access, $0 usage: FFX-09, LTE-01, LTE-07, LTE-16, LTE-17).
+
+What it can't cover, and where it is covered instead:
+- **The toolbar popup and Options** as pages: Playwright can't open `moz-extension://` pages in Firefox. Their logic is unit-tested, their requests go through `nibTestRequest`, and section 6.3 checks them by hand.
+- **The event page stopping on its own after 30 idle seconds:** Firefox never stops it while a debugger is attached. A stop is forced with `nib.terminate`; that a running rewrite keeps it awake is a unit test (`rewrite-port-firefox.test.ts`, FFX-02) and a manual check (6.3, F6).
+- **Firefox's permission prompts, signing and private windows:** section 6.3.
+
+Playwright's Firefox can't be downloaded in a cloud session, so the Firefox E2E runs in CI (the `firefox` job); on your computer, `npx playwright install firefox` once, then `npm run test:e2e:firefox`.
 
 ## 5. Prompt-quality eval (`npm run eval`)
 
@@ -305,6 +326,25 @@ G9 is for sites where Enter sends. On LinkedIn and GitHub, check it where it app
 | A2 | With a screen reader (ChromeVox, NVDA or VoiceOver), on claude.ai: type a mistake, pause, then `Alt+Shift+J` | The prompt box reads as it does with Nib off; the card reads the fix, the reason and each button; the Badge reads "Nib" with its state |
 | A3 | Popup and Options with the keyboard only | Every control can be reached and used; the focus ring is always visible; nothing traps focus |
 
+### 6.3 Firefox checks (once, in your own Firefox, Phase 6a)
+
+Firefox 142 or newer. F1 to F5 and F7 to F11 need no API key: use LanguageTool (USAGE.md section 8), or the mock build (`npm run build:firefox:e2e`, loaded from `.output/firefox-mv3-e2e`, where every check and rewrite answers from `MockEngine`).
+
+| # | Check | Pass when |
+|---|---|---|
+| F1 | FFX-10: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → `.output/firefox-mv3/manifest.json` | Nib loads with no error on that page; the welcome page opens |
+| F2 | FFX-08, FFX-06: open the popup on `about:addons` and on `addons.mozilla.org`; press `Ctrl+Shift+Space` on each | The popup says **Not available on this page** and the Scratchpad works. The hotkey opens the popup (Firefox 149 or newer) or does nothing; no error in about:debugging → Nib → **Inspect** |
+| F3 | FFX-03: on a site Nib isn't on, popup → **Turn on for this site**; allow Firefox's prompt | Underlines come after a pause, also if the popup closed while Firefox asked |
+| F4 | FFX-04: about:addons → Nib → **Permissions**: turn off a site Nib is on; then turn on "Access your data for all websites" | The site shows as off in Options and its underlines stop; with access to all websites no new site turns on |
+| F5 | FFX-05: Options → **Keyboard shortcuts** → **Change the shortcuts** | Firefox's **Manage Extension Shortcuts** opens; a key you set there shows in Options after a reload |
+| F6 | FFX-02 (with a key): on the practice page, select all its text and rewrite with **Custom** "Rewrite this as a long, detailed formal letter", so it streams for over 30 seconds | It streams to the end and **Replace** works: Firefox didn't stop the event page |
+| F7 | FFX-02 (no key): about:debugging → Nib → **Terminate background script**, then type a mistake on a site Nib is on | Underlines come as before |
+| F8 | FFX-09: Options → **Checking engine** → **LanguageTool** with the server on `http://localhost:8081` → **Test connection**; type mistakes on the practice page | Firefox asks for access to the server once; the test passes; LanguageTool's underlines appear |
+| F9 | FFX-12: open a site Nib is on in a private window; then about:addons → Nib → **Run in Private Windows** → Allow, and reload | Nothing from Nib at first; then underlines and the Badge work |
+| F10 | FFX-11: the popup, Options (Sites, Keyboard shortcuts, Checking engine) and Diagnostics → **Copy diagnostics** | The text names Firefox, never Chrome; diagnostics give Firefox's version |
+| F11 | Right-click a selection on a site Nib is on → **Rewrite with Nib**; select an underlined word, right-click → **Add “word” to Nib’s dictionary** | The panel opens with the selection; the word's underline goes and stays gone |
+| F12 | FFX-10: `npm run sign:firefox`, then about:addons → the gear → **Install Add-on From File…** with the `.xpi`; restart Firefox; later install the next version's `.xpi` | Firefox's prompt lists the sites access and the data Nib sends; Nib is still there after the restart; the next version installs over it and keeps settings and key |
+
 ## 7. Bug report template (paste into a session)
 
 ```text
@@ -321,7 +361,12 @@ Nib version: <from popup>   Browser + version: <chrome://version>
 
 ## 8. CI pipeline (`.github/workflows/ci.yml`)
 
-On every push and PR: `npm ci` → `npm run check` → `npm run build` → `npm run verify:build` (manifest matches 3.9, no mock code, the key's storage name only in the background) → `npx playwright install chromium` → `npm run test:e2e` → `npm audit --audit-level=high`. Upload the Playwright report on failure. Merging requires all green.
+On every push and PR, two jobs:
+
+- **check:** `npm ci` → `npm run check` → `npm run build` → `npm run build:firefox` → `npm run verify:build` (both builds: the manifest matches 3.9, no mock code or test hook, the key's storage name only in the background) → `npx playwright install chromium` → `npm run test:e2e` → `npm audit --audit-level=high`. Uploads the Playwright report on failure.
+- **firefox:** `npm ci` → `npm run build:firefox` → `verify:build` on it → `npm run lint:firefox` (Mozilla's add-on linter) → `npx playwright install --with-deps firefox` → `npm run test:e2e:firefox`. Uploads the Firefox report on failure.
+
+Merging requires both green.
 
 ## 9. Release checklist (v1.0 and every later release)
 
@@ -336,32 +381,76 @@ On every push and PR: `npm ci` → `npm run check` → `npm run build` → `npm 
 
 ### How to release
 
-Run these on your own computer from a clean checkout of `main`, after the PR is merged. The version comes from `package.json`. Sessions in the cloud can't push tags, and the tag is yours to make.
+Every version is built and tagged from **its own merge commit** on `main`, the commit that merged its phase. Never from `main`'s HEAD: by the time you release, `main` may already hold the next version's work.
 
-1. Build and zip, and check the build:
+| Version | Build and tag from | Merged | Assets |
+|---|---|---|---|
+| 1.0.0 | `9fdee99` | PR #9 (Phase 5) | `nib-1.0.0-chrome.zip` |
+| 1.1.0 | `8eb09fb` | PR #10 (Phase 6c) | `nib-1.1.0-chrome.zip` |
+| 1.2.0 | the merge commit of the Phase 6a PR (`git log --first-parent main`) | Phase 6a | `nib-1.2.0-chrome.zip`, the signed Firefox `.xpi` |
+| later | the merge commit of that version's PR | | as 1.2.0 |
 
-   ```bash
-   git checkout main && git pull && npm ci && npm run check && npm run build && npm run verify:build && npm run zip
-   ```
+Run these on your own computer, after the PR is merged, one version at a time and oldest first (so GitHub shows the newest as Latest). Sessions in the cloud can't push tags, and the tag is yours to make. Below, `V` is the version and `C` its commit from the table: for 1.0.0, `V=1.0.0` and `C=9fdee99`.
 
-   `npm run zip` writes `.output/nib-1.0.0-chrome.zip`. Unzip it into a new folder, load it in `chrome://extensions` (Load unpacked) and do the smoke test: the popup opens, Options shows version 1.0.0, a rewrite on the practice page works.
-
-2. Tag the merge commit and push the tag:
-
-   ```bash
-   git tag -a v1.0.0 -m "Nib 1.0.0"
-   ```
+1. Check out that commit in a separate folder, so your own checkout stays as it is:
 
    ```bash
-   git push origin v1.0.0
+   V=1.0.0 C=9fdee99
+   git fetch origin && git worktree add --detach ../nib-$V $C && cd ../nib-$V
+   node -p "require('./package.json').version"
    ```
 
-3. Publish the release with the zip and the release notes:
+   The last line must print `V`. If it doesn't, the commit is wrong: stop.
+
+2. Build and zip, and check the build:
 
    ```bash
-   gh release create v1.0.0 .output/nib-1.0.0-chrome.zip --title "Nib 1.0.0" --notes-file docs/RELEASE-NOTES-1.0.0.md
+   npm ci && npm run check && npm run build && npm run zip
    ```
 
-   Without `gh`: GitHub → Releases → **Draft a new release**, pick the tag `v1.0.0`, title "Nib 1.0.0", paste `docs/RELEASE-NOTES-1.0.0.md`, attach the zip and publish.
+   For 1.2.0 and later, build Firefox too, then check both builds:
 
-4. Tick the last box above, PLAN 5.9 and the exit criteria, and set Phase 5 to Done with the tag in the status table of `CLAUDE.md`.
+   ```bash
+   npm run build:firefox && npm run verify:build && npm run lint:firefox
+   ```
+
+   For 1.0.0 and 1.1.0, which have no Firefox build, check Chrome's: `npm run verify:build`.
+
+   `npm run zip` writes `.output/nib-$V-chrome.zip`. Unzip it into a new folder, load it in `chrome://extensions` (Load unpacked) and do the smoke test: the popup opens, Options shows version `V`, a rewrite on the practice page works (1.1.0 and later without a key: LanguageTool on the practice page).
+
+3. For 1.2.0 and later, sign the Firefox version from the same folder (USAGE.md section 14, "Signing your own copy"; it refuses uncommitted changes and asks for your AMO credentials in the environment):
+
+   ```bash
+   npm run sign:firefox
+   ```
+
+   Install the `.xpi` from `web-ext-artifacts/` in Firefox (`about:addons` → the gear → **Install Add-on From File…**) and do the same smoke test there.
+
+4. Tag that commit, not HEAD, and push the tag:
+
+   ```bash
+   git tag -a v$V $C -m "Nib $V"
+   ```
+
+   ```bash
+   git push origin v$V
+   ```
+
+   `git rev-parse v$V^{commit}` must print the full hash of `C`.
+
+5. Publish the release with its assets and notes. 1.0.0 has its own notes file; later versions use their `CHANGELOG.md` section:
+
+   ```bash
+   gh release create v1.0.0 .output/nib-1.0.0-chrome.zip --verify-tag --title "Nib 1.0.0" --notes-file docs/RELEASE-NOTES-1.0.0.md
+   ```
+
+   ```bash
+   awk -v v="$V" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > /tmp/nib-notes-$V.md
+   gh release create v$V .output/nib-$V-chrome.zip web-ext-artifacts/*.xpi --verify-tag --title "Nib $V" --notes-file /tmp/nib-notes-$V.md
+   ```
+
+   (For 1.1.0 leave out `web-ext-artifacts/*.xpi`.) Without `gh`: GitHub → Releases → **Draft a new release**, pick the tag, title "Nib `V`", paste the notes, attach the files and publish.
+
+6. Remove the folder: `cd - && git worktree remove ../nib-$V`.
+
+7. After 1.0.0: tick the last box above, PLAN 5.9 and the exit criteria, and set Phase 5 to Done with the tag in the status table of `CLAUDE.md`. After each later version: put its tag in the status table.

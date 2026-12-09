@@ -50,16 +50,16 @@ These are decided. A session may change one only by proposing it in a PR, with a
 | # | Topic | Decision | Why |
 |---|---|---|---|
 | D-01 | Product form | Browser extension, Manifest V3 | This is how Grammarly works on the web; one build covers every site |
-| D-02 | Browsers | Chromium (Chrome, Edge, Brave, Arc) in v1. Firefox in Phase 6a | One engine to test; Edge and Brave run Chrome extensions unchanged |
+| D-02 | Browsers | Chromium (Chrome, Edge, Brave, Arc) in v1. Firefox in Phase 6a (done in 1.2.0: Firefox 142 or newer, desktop) | One engine to test; Edge and Brave run Chrome extensions unchanged |
 | D-03 | Tooling | TypeScript (strict), **WXT** framework, Vite, npm, Node.js LTS (24.x) | WXT handles MV3, hot reload, runtime content-script registration and cross-browser builds |
 | D-04 | UI | Preact, rendered inside a Shadow DOM on pages; Preact for the popup and options page; plain CSS with variables | A tiny bundle (it runs on every enabled page), and site CSS can't leak in |
-| D-05 | Engine | Claude API through the official `@anthropic-ai/sdk`, called **only** from the background service worker. **Changed in Phase 6c:** live checks may instead use a LanguageTool server you run (`POST /v2/check`), alone or as a hybrid with Claude, chosen in Options; Claude stays the default and the only rewrite engine, and LanguageTool is also called only from the background. Both answer through the same engine contract (3.7) | The key never touches web pages, and there are no CORS problems. 6c: live checks with no API key and at $0, and the text can stay on your computer; one contract keeps the issue pipeline and the UI the same for both |
+| D-05 | Engine | Claude API through the official `@anthropic-ai/sdk`, called **only** from the background service worker. **Changed in Phase 6c:** live checks may instead use a LanguageTool server you run (`POST /v2/check`), alone or as a hybrid with Claude, chosen in Options; Claude stays the default and the only rewrite engine, and LanguageTool is also called only from the background. Both answer through the same engine contract (3.7). **Changed in Phase 6a (proposed in its PR):** in Firefox, "the background" is an event page (`background.scripts`), not a service worker: Firefox runs no extension service workers. It is stopped when idle like the worker, and a running rewrite keeps it awake (FFX-02) | The key never touches web pages, and there are no CORS problems. 6c: live checks with no API key and at $0, and the text can stay on your computer; one contract keeps the issue pipeline and the UI the same for both. 6a: the event page is the only MV3 background Firefox runs, and everything the worker does works there |
 | D-06 | Models (editable in settings) | Live check: `claude-haiku-5-5`, effort `low`. Rewrite: `claude-opus-5-5`, effort `medium` | Haiku is fastest for checks that run all the time; Opus gives the best rewrites |
 | D-07 | Model output | Structured outputs (JSON schema) for checks, validated again with zod. Plain streamed text for rewrites. Never an assistant prefill. Never send `temperature`, `top_p` or `top_k` | Reliable parsing; the parameters listed are rejected by the current API |
 | D-08 | Where Nib runs | Live checking only on sites you enabled (presets offered on install). Rewrite works on **any** site when you call it (hotkey, context menu, Nib button) through `activeTab` | Privacy by default without losing reach |
-| D-09 | Storage | `chrome.storage.local`: settings, dictionary, API key, usage stats. `chrome.storage.session`: caches. No raw text saved to disk; no text in logs | Privacy |
-| D-10 | Install | "Load unpacked" from your local build folder | Personal use, no store review |
-| D-11 | Testing | Vitest (unit, with fast-check property tests), Playwright (E2E: the real extension against local fixture editors), an eval script (real API) for prompt quality, a manual checklist for real sites | See `docs/TESTING.md` |
+| D-09 | Storage | `chrome.storage.local`: settings, dictionary, API key, usage stats. `chrome.storage.session`: caches. No raw text saved to disk; no text in logs. **Changed in Phase 6a (proposed in its PR):** in Firefox the API key lives in the extension's own IndexedDB, opened only by the background, not in `storage.local`; a key found in `storage.local` is moved there (FFX-01) | Privacy. Firefox can't close `storage.local` to content scripts (it has no `setAccessLevel`), and a content script can't open the extension's IndexedDB |
+| D-10 | Install | "Load unpacked" from your local build folder. **Changed in Phase 6a (proposed in its PR):** Firefox installs only signed add-ons, so there Nib is a temporary add-on to try it, or your own copy signed by Mozilla as an **unlisted** add-on (`npm run sign:firefox`, `web-ext sign --channel unlisted`, with its sources); it is on no store listing | Personal use, no store review. Firefox: unlisted signing is automatic and keeps Nib off addons.mozilla.org's listings; Mozilla may review it later, which the sources zip allows |
+| D-11 | Testing | Vitest (unit, with fast-check property tests), Playwright (E2E: the real extension against local fixture editors), an eval script (real API) for prompt quality, a manual checklist for real sites. **Changed in Phase 6a (proposed in its PR):** a Firefox E2E too: Playwright's Firefox, with the E2E build installed over Firefox's remote debugging protocol; it runs in CI | See `docs/TESTING.md`. Playwright can't load a Firefox extension or open its pages, but Firefox's own debugging protocol (as about:debugging and `web-ext run` use) can |
 | D-12 | Repo workflow | A branch per phase, a PR per phase, CI green before merge, a semver tag per phase | Clean history; easy rollback |
 | D-13 | Dialect | Default `en-US`; settings offer `en-GB`, `en-IN`, `en-AU`, `en-CA` | |
 | D-14 | Cost estimates | Price table in `src/core/cost.ts`: Haiku 5.5 $0.10 input / $0.50 output, Opus 5.5 $4 / $20 per million tokens (as of Nov 2026) | Used for the budget meter; update if Anthropic changes prices |
@@ -325,9 +325,19 @@ commands:                   open-panel (Ctrl+Shift+Space), next-issue (Alt+Shift
 web_accessible_resources:   none (icons are inline SVG)
 ```
 
+The Firefox build (Phase 6a) has the same permissions, host permissions, optional host permissions and commands, and adds:
+
+```text
+background:                 an event page (background.scripts), not a service worker
+browser_specific_settings:  gecko.id nib@itsds (never changes once signed), strict_min_version 142.0,
+                            data_collection_permissions.required: websiteContent, personalCommunications
+content_security_policy:    extension_pages "script-src 'self'" (Firefox's default adds
+                            upgrade-insecure-requests, which would break LanguageTool on http://localhost)
+```
+
 ### 3.10 Security and privacy rules (non-negotiable)
 
-1. The API key exists only in `chrome.storage.local` and in background memory. It is never sent to content scripts or pages, never logged, and never exported unless you tick "include key". `chrome.storage.local` is set to `TRUSTED_CONTEXTS`, so content scripts can't read it at all; they get the few settings they need through the `content.config` message (decided in Phase 1).
+1. The API key exists only in `chrome.storage.local` and in background memory. It is never sent to content scripts or pages, never logged, and never exported unless you tick "include key". `chrome.storage.local` is set to `TRUSTED_CONTEXTS`, so content scripts can't read it at all; they get the few settings they need through the `content.config` message (decided in Phase 1). In Firefox, which can't close `storage.local` to content scripts, the key lives in the extension's own IndexedDB instead, which only the background opens (Phase 6a, FFX-01).
 2. Content scripts never make network requests.
 3. No `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `document.write`. ESLint bans them. Model output is rendered with `textContent` or Preact text nodes only. This also keeps Nib working on Trusted Types pages such as Gmail.
 4. Password, payment (`autocomplete="cc-*"`), one-time-code, hidden and read-only fields are never read.
@@ -338,6 +348,7 @@ web_accessible_resources:   none (icons are inline SVG)
 9. Minimal permissions and no remote code. Dependencies are pinned with a committed lockfile. `npm audit --audit-level=high` runs in CI.
 10. Nib never changes the editor's DOM except through the Applier. Underlines and UI live in Nib's own Shadow DOM layer.
 11. LanguageTool (Phase 6c) is called only from the background, never from a content script or a page (`verify:build` checks the bundles). Plain http is allowed only to this computer (`localhost`, `127.0.0.1`, `[::1]`); any other server needs https. Redirects are never followed, and no cookies or credentials are sent. The server gets the text being checked, the language and rule switches: never the key, the dictionary or the style profile. Its address is never logged or put in diagnostics, which say only whether it is on this computer.
+12. Every rule above holds in both builds, Chrome's and Firefox's (Phase 6a). `verify:build` checks both, the Firefox E2E checks rules 1 and 2 in Firefox, and Mozilla's linter (`web-ext lint`) runs on the Firefox build in CI.
 
 ---
 
@@ -607,16 +618,16 @@ Tasks
 - [x] 6a.8 LanguageTool and hybrid in Firefox: the server on `http://localhost` is reachable from the event page, access is asked from Options, and the wording names Firefox (FFX-09, LTE-*).
 - [x] 6a.9 Firefox E2E: Playwright's Firefox loads the E2E build as a temporary add-on over Firefox's remote debugging protocol (Playwright can't do it, nor drive `moz-extension://` pages), which also grants and removes site access and stops the event page; an E2E-only bridge lets the tests reach the background. Specs for the core flows with MockEngine and the fake LanguageTool server. CI gets a Firefox job: the build, `verify:build`, `web-ext lint` and the Firefox E2E.
 - [x] 6a.10 Signing: `npm run sign:firefox` signs the build as an unlisted add-on with `web-ext sign --channel unlisted` and uploads the sources zip; your AMO API credentials come from the environment, never from the repo. USAGE.md says how.
-- [ ] 6a.11 Docs and release: USAGE.md (install in Firefox, temporary and signed, what differs, troubleshooting), README, PLAN (2, 3.9, 3.10), the security review, TESTING.md (Firefox E2E, CI, the release steps, section 9 fixed so each version is built and tagged from its own merge commit), version 1.2.0 and `CHANGELOG.md`.
+- [x] 6a.11 Docs and release: USAGE.md (install in Firefox, temporary and signed, what differs, troubleshooting), README, PLAN (2, 3.9, 3.10), the security review, TESTING.md (Firefox E2E, CI, the release steps, section 9 fixed so each version is built and tagged from its own merge commit), version 1.2.0 and `CHANGELOG.md`.
 
 Edge cases: all `FFX-*`, and again in Firefox: `EXT-01`, `EXT-04`, `EXT-07`, `EXT-13`, `PRV-01`, `PRV-03`, `PRV-04`, `PRV-07`, `TIM-13`, `LTE-01`, `LTE-16`, `LTE-17`, `USR-03`.
 
 Exit criteria
-- [ ] `npm run check` and `npm run test:e2e` green, unchanged, locally and in CI.
-- [ ] CI builds the Firefox version, `verify:build` passes on both builds, `web-ext lint` reports no errors, and the Firefox E2E is green.
-- [ ] Every `FFX-*` row has a test named by its ID, or a manual check in TESTING.md where Firefox can't be automated (the toolbar popup, about:addons, signing).
-- [ ] PLAN 3.10 holds in Firefox: the key isn't in `storage.local` and a content script can't reach it, content scripts make no requests, LanguageTool is called only from the background, and no text reaches Nib's storage in the Firefox profile.
-- [ ] `npm run sign:firefox` is ready and documented; the signing itself is yours, with your AMO credentials.
+- [x] `npm run check` and `npm run test:e2e` green, unchanged, locally and in CI.
+- [x] CI builds the Firefox version, `verify:build` passes on both builds, `web-ext lint` reports no errors, and the Firefox E2E is green.
+- [x] Every `FFX-*` row has a test named by its ID, or a manual check in TESTING.md where Firefox can't be automated (the toolbar popup, about:addons, signing).
+- [x] PLAN 3.10 holds in Firefox: the key isn't in `storage.local` and a content script can't reach it, content scripts make no requests, LanguageTool is called only from the background, and no text reaches Nib's storage in the Firefox profile.
+- [x] `npm run sign:firefox` is ready and documented; the signing itself is yours, with your AMO credentials.
 
 Your hands-on check: load Nib in Firefox as a temporary add-on, use LanguageTool with no key and the mock build, then sign it as an unlisted add-on and install the `.xpi` (steps in the PR).
 
