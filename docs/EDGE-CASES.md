@@ -2,7 +2,7 @@
 
 Every row has an ID. Tests that prove a row include the ID in their name, for example `it('TXT-07: ambiguous repeat is dropped')`. When a new edge case is found (usually from a bug), add a row before fixing it.
 
-**Test column:** U = unit test · E = Playwright E2E on fixtures · M = manual check on the real site · V = prompt eval (for `LTE-*`, the LanguageTool eval run).
+**Test column:** U = unit test · E = Playwright E2E on fixtures · EF = the Firefox E2E (`tests/e2e-firefox`, Phase 6a) · M = manual check on the real site · V = prompt eval (for `LTE-*`, the LanguageTool eval run).
 **Phase column:** the phase that must handle it (see `docs/PLAN.md`, section 5).
 
 ## FLD — Finding fields and deciding if they are eligible
@@ -265,6 +265,24 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | LTE-22 | Casual chat: LanguageTool's spell checker offers a fix that only changes letter case ("omg" → "OMG", "tbh" → "TBH", "mondays" → "Mondays"). Found by the 6c.9 eval | On a casual site, no underline: case is left to you there, as LanguageTool's casing rules are off (LTE-12). Neutral and formal still show it | 6c | U+V |
 | LTE-23 | LanguageTool offers a fix that only adds or removes accents ("cafe" → "café", "Reykjavik" → "Reykjavík"). Found by the 6c.9 eval | No underline at any formality: both spellings are English | 6c | U+V |
 | LTE-24 | A name after a title: "Dr. Oyelaran", "Mr. Wójcik" (the title's period isn't the end of a sentence). Found by the 6c.9 eval | The name is treated as one inside a sentence (LTE-13): no spelling underline | 6c | U+V |
+
+## FFX — Firefox (Phase 6a)
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| FFX-01 | Firefox has no `storage.setAccessLevel`: content scripts can read `storage.local` | Keep the API key out of `storage.local` in Firefox: the background stores it in the extension's own IndexedDB, which content scripts can't open; a key found in `storage.local` moves there and is removed. A content script finds no key anywhere it can reach (PRV-03) | 6a | U+EF |
+| FFX-02 | Firefox stops the event page after about 30 idle seconds, or you press "Terminate background script" in about:debugging | Same as EXT-01: listeners wake it, settings, the key and the cache come back from storage; the next check works; a running rewrite keeps it awake with its keepalive; stopped mid-rewrite, the panel shows "Connection lost." with Retry (TIM-13) | 6a | EF |
+| FFX-03 | Firefox honours `permissions.request` only inside a click, before any `await` | Every access request is the first thing its click does: Options (Sites, presets, import, engine, Test connection, Allow access) and the popup. Presets you untick are turned off after the prompt, not before | 6a | U+M |
+| FFX-04 | You change Nib's site access in about:addons → Permissions or the extensions panel | Removing a site's access works as EXT-04 (the site shows as off, its script is unregistered). Granting access there, even to all websites, turns nothing on: Nib reads only the sites you enabled in Nib (PRV-01) | 6a | U+EF |
+| FFX-05 | Firefox has no `chrome://extensions/shortcuts` | Options → Keyboard shortcuts lists Firefox's keys and opens about:addons' "Manage Extension Shortcuts" (`commands.openShortcutSettings`); Firefox assigns every default key (EXT-13) | 6a | EF+M |
+| FFX-06 | The toolbar popup from a hotkey (a restricted page, or `toggle-site` on a site Nib isn't on). Before Firefox 149, `action.openPopup` needs to run straight from a user action | Try it; if Firefox refuses, nothing else happens and nothing breaks (as when Chrome refuses) | 6a | U+M |
+| FFX-07 | Firefox content scripts see the page through Xray wrappers; adopting a constructed stylesheet into a shadow root can fail there | Nib's layer checks that its sheet took; if not, its styles go in as a `<style>` inside its own closed shadow root. Cards, the Badge and the panel are styled on every fixture, the strict-CSP one included (PRV-07) | 6a | EF |
+| FFX-08 | Pages where Firefox runs no extension: `about:` pages, addons.mozilla.org and Mozilla's other restricted domains, reader view, `view-source:`, the PDF viewer, other extensions' pages | The popup says "Not available on this page" and offers the Scratchpad (EXT-07); the hotkey and the menu change nothing there | 6a | U+M |
+| FFX-09 | Firefox's default MV3 policy for extension pages includes `upgrade-insecure-requests`, which would turn `http://localhost:8081` into https | Nib sets its own policy, `script-src 'self'`, without it: a LanguageTool server on this computer is reachable over plain http (PLAN 3.10 rule 11 still allows http only for this computer); `verify:build` checks the policy | 6a | EF |
+| FFX-10 | Installing in Firefox | An unsigned build loads only as a temporary add-on (gone when Firefox restarts); the signed unlisted `.xpi` installs for good; the gecko ID never changes, so a newer signed version installs over it; at install Firefox shows that Nib sends website content and personal communications | 6a | M+Docs |
+| FFX-11 | The browser's name in Nib's text | "Firefox" in the Firefox build wherever the text names the browser (access prompts, the spellcheck option, the shortcuts list, the popup's limits); Chrome's text unchanged. Diagnostics give Firefox's version | 6a | U+EF |
+| FFX-12 | Private windows | Off until you allow Nib in private windows (about:addons → Run in Private Windows); then as EXT-05: the same sites, caches in memory only | 6a | M |
+| FFX-13 | The Applier's events (`beforeinput`, a synthetic paste with its `DataTransfer`) cross from Nib's content script into the page in Firefox | Every editor fixture applies a fix and a rewrite, verified by read-back, and Ctrl+Z restores (APL-*) | 6a | EF |
 
 ## USR — How you use it
 

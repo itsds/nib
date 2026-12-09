@@ -567,10 +567,58 @@ Exit criteria
 
 ### Phase 6 — Optional add-ons (after v1.0, pick any)
 
-- **6a Firefox:** WXT Firefox build, `browser.*` differences, signing as an unlisted add-on on AMO (free, automated).
+- **6a Firefox:** WXT Firefox build, `browser.*` differences, signing as an unlisted add-on on AMO (free, automated). Tasks below.
 - **6b Desktop helper:** select text in **any** app (Word, the Slack or Claude desktop app) → press a global hotkey → Nib rewrites it → the result is pasted back. Windows: AutoHotkey v2 script or a small Tauri tray app. Mac: Hammerspoon or Raycast. Same prompts as the extension.
 - **6c Offline / zero-cost engine:** a local LanguageTool server (Docker) as an alternative live-check engine, or a hybrid (LanguageTool for spelling, Claude for the rest). Tasks below.
 - **6d Google Docs:** a smoother clipboard workflow (copy → hotkey → result → paste).
+
+#### Phase 6a — Firefox
+
+**Goal:** Nib in Firefox with the same features as in Chrome: rewrites, live checks with Claude, LanguageTool and hybrid, cards, the Badge, Fix all, Options, the popup, the dictionary, budgets and usage, the hotkeys and the context menu. Branch `phase-6a-firefox`, version 1.2.0.
+
+**What changes in Firefox** (checked against MDN's and Firefox's own source in December 2026, not from memory):
+
+| Area | Chrome | Firefox | What Nib does |
+|---|---|---|---|
+| Background | Service worker | Event page (`background.scripts`), stopped after about 30 idle seconds | Same code: nothing important in globals, listeners registered at once (EXT-01, FFX-02) |
+| `storage.local` | `setAccessLevel(TRUSTED_CONTEXTS)` hides it from content scripts | No `setAccessLevel` at all: content scripts can read `storage.local` | The API key moves to the extension's own IndexedDB, which content scripts can't open (FFX-01) |
+| `storage.session` | Hidden from content scripts by default | Not available to content scripts at all (115+) | Unchanged |
+| `permissions.request` | Works while the click's gesture lasts | Only inside a click, before any `await` | Every request is the first thing its click does (FFX-03) |
+| Site access | Optional host permissions; `chrome://extensions` | Same (128+); also about:addons → Permissions and the extensions panel | EXT-04 and PRV-01 hold whoever changes access (FFX-04) |
+| Extension-page CSP | No `upgrade-insecure-requests` | The default MV3 policy has `upgrade-insecure-requests` | Nib's own policy `script-src 'self'`, so LanguageTool on `http://localhost` works (FFX-09) |
+| Shortcuts page | `chrome://extensions/shortcuts` | about:addons → Manage Extension Shortcuts, opened by `commands.openShortcutSettings()` (137+) | Options opens the right one (FFX-05) |
+| `action.openPopup` | From the hotkey's handler | Before Firefox 149 only straight from a user action | Falls back quietly (FFX-06) |
+| Styles in content scripts | `adoptedStyleSheets` | Content scripts reach the page through Xray wrappers; adopting a sheet can fail | A `<style>` in Nib's own shadow root when adopting fails (FFX-07) |
+| Restricted pages | `chrome://`, the Web Store, PDFs | `about:`, addons.mozilla.org and Mozilla's other restricted domains, reader view, PDFs | The popup says "Not available on this page" (FFX-08) |
+| Install | Load unpacked | Temporary add-on (until restart), or a signed unlisted `.xpi` from AMO; needs a gecko ID and the data-consent key | `web-ext sign --channel unlisted` (FFX-10) |
+
+**Manifest (Firefox build only):** `browser_specific_settings.gecko`: `id` `nib@itsds` (permanent once signed), `strict_min_version` `140.0` (the first Firefox with built-in data-collection consent; every API Nib uses is there, `openPopup` without a gesture aside), and `data_collection_permissions.required` `websiteContent` and `personalCommunications` (Nib sends the text you write in web pages, e-mails and chats included, to Anthropic, or to your LanguageTool server). `content_security_policy.extension_pages` `script-src 'self'`. Permissions, host permissions, optional host permissions and commands as in section 3.9. Everything in PLAN 3.10 holds in both builds.
+
+This touches locked decisions D-05 (the background is an event page in Firefox), D-09 (where the key is stored in Firefox), D-10 (how Firefox installs) and D-11 (Firefox E2E): proposed in the Phase 6a PR, with the reasons.
+
+Tasks
+- [ ] 6a.1 Firefox build: `npm run build:firefox` (`.output/firefox-mv3`), `build:firefox:e2e`, `zip:firefox` (the extension and its sources), the Firefox manifest above, `npm run lint:firefox` (`web-ext lint`, pinned), and `npm run verify:build` checking both builds against 3.9 and 3.10 plus the Firefox fields (gecko ID, minimum version, data consent, an event page, the CSP) (FFX-09, FFX-10).
+- [ ] 6a.2 `src/shared/platform.ts`: which browser the build is for, its name in the UI ("Firefox" in Firefox, Chrome's text unchanged), its shortcuts page, its restricted pages; `storage.local.setAccessLevel` only where it exists; diagnostics name Firefox and its version (FFX-08, FFX-11).
+- [ ] 6a.3 The API key in Firefox: the background keeps it in the extension's own IndexedDB, never in `storage.local`; a key found in `storage.local` moves there; Options, export and import work the same (FFX-01, PRV-03).
+- [ ] 6a.4 Permissions: every access request is the first thing its click does (Options: sites, presets, import, engine, Test connection, Allow access; the popup); access changed in about:addons or the extensions panel goes through EXT-04 and enables nothing by itself (FFX-03, FFX-04).
+- [ ] 6a.5 Hotkeys, the toolbar popup and the context menu: Options → Keyboard shortcuts lists Firefox's keys and opens its shortcuts page; the popup's fallback; both menu items (FFX-05, FFX-06).
+- [ ] 6a.6 Content scripts: styles in Nib's shadow root when Firefox won't adopt a constructed sheet; the Applier's events reach every editor through Firefox's Xray wrappers (FFX-07, FFX-13).
+- [ ] 6a.7 The event page: checks, rewrites, the cache and diagnostics survive Firefox stopping it; a running rewrite keeps it awake (FFX-02).
+- [ ] 6a.8 LanguageTool and hybrid in Firefox: the server on `http://localhost` is reachable from the event page, access is asked from Options, and the wording names Firefox (FFX-09, LTE-*).
+- [ ] 6a.9 Firefox E2E: Playwright's Firefox loads the E2E build as a temporary add-on over Firefox's remote debugging protocol (Playwright can't do it, nor drive `moz-extension://` pages), which also grants and removes site access and stops the event page; an E2E-only bridge lets the tests reach the background. Specs for the core flows with MockEngine and the fake LanguageTool server. CI gets a Firefox job: the build, `verify:build`, `web-ext lint` and the Firefox E2E.
+- [ ] 6a.10 Signing: `npm run sign:firefox` signs the build as an unlisted add-on with `web-ext sign --channel unlisted` and uploads the sources zip; your AMO API credentials come from the environment, never from the repo. USAGE.md says how.
+- [ ] 6a.11 Docs and release: USAGE.md (install in Firefox, temporary and signed, what differs, troubleshooting), README, PLAN (2, 3.9, 3.10), the security review, TESTING.md (Firefox E2E, CI, the release steps, section 9 fixed so each version is built and tagged from its own merge commit), version 1.2.0 and `CHANGELOG.md`.
+
+Edge cases: all `FFX-*`, and again in Firefox: `EXT-01`, `EXT-04`, `EXT-07`, `EXT-13`, `PRV-01`, `PRV-03`, `PRV-04`, `PRV-07`, `TIM-13`, `LTE-01`, `LTE-16`, `LTE-17`, `USR-03`.
+
+Exit criteria
+- [ ] `npm run check` and `npm run test:e2e` green, unchanged, locally and in CI.
+- [ ] CI builds the Firefox version, `verify:build` passes on both builds, `web-ext lint` reports no errors, and the Firefox E2E is green.
+- [ ] Every `FFX-*` row has a test named by its ID, or a manual check in TESTING.md where Firefox can't be automated (the toolbar popup, about:addons, signing).
+- [ ] PLAN 3.10 holds in Firefox: the key isn't in `storage.local` and a content script can't reach it, content scripts make no requests, LanguageTool is called only from the background, and no text reaches Nib's storage in the Firefox profile.
+- [ ] `npm run sign:firefox` is ready and documented; the signing itself is yours, with your AMO credentials.
+
+Your hands-on check: load Nib in Firefox as a temporary add-on, use LanguageTool with no key and the mock build, then sign it as an unlisted add-on and install the `.xpi` (steps in the PR).
 
 #### Phase 6c — LanguageTool engine (offline, zero cost)
 
