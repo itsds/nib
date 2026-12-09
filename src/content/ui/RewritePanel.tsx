@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'preact';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { wordDiff } from '../../core/diff';
 import { type RewriteWarning, reviewRewrite } from '../../core/review';
 import { MAX_REWRITE_CHARS } from '../../shared/constants';
@@ -134,6 +134,37 @@ export function RewritePanel({
 
   // Focus moves into the panel as soon as it opens, before the next key press
   // (keyboard use, OVL-15 style). A layout effect runs before paint.
+  // Focus never falls out of the panel (task 5.4). A button you used can go
+  // away or turn disabled (Retry, Cancel, Replace while it applies, Back to
+  // original): focus then moves to the mode you chose, the first mode or
+  // Close. Focus you move elsewhere on purpose is left alone.
+  const keepFocusRef = useRef(false);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!keepFocusRef.current || !root) return;
+    const inside = (root.getRootNode() as ShadowRoot | Document).activeElement;
+    const lost =
+      document.activeElement === document.body ||
+      document.activeElement === null ||
+      (inside instanceof HTMLButtonElement && inside.disabled);
+    if (!lost) return;
+    const target = [
+      root.querySelector<HTMLButtonElement>('button.mode.active'),
+      firstRef.current,
+      closeRef.current,
+    ].find((button) => button && !button.disabled);
+    target?.focus();
+  });
+  useEffect(() => {
+    // A click outside the panel lets focus go, even to nothing.
+    const onPointerDown = (event: PointerEvent) => {
+      const root = rootRef.current;
+      if (root && !event.composedPath().includes(root)) keepFocusRef.current = false;
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, []);
+
   // With nothing to run (too long or empty, RWR-17) it goes to Close, so Esc
   // and Tab still work: focus is never left behind in the editor.
   useLayoutEffect(() => {
@@ -159,6 +190,13 @@ export function RewritePanel({
   const incomplete = review?.warnings.some((w) => w.kind === 'incomplete') ?? false;
   const result = review && !empty ? review.text : null;
   const running = state.phase === 'thinking' || state.phase === 'streaming';
+
+  // The output isn't read aloud as it streams: a screen reader hears when it
+  // is ready, then can read it (task 5.4).
+  const ready = state.phase === 'done' && !empty;
+  useEffect(() => {
+    if (ready) setStatus({ text: 'Rewrite ready.', ok: true });
+  }, [ready, state]);
 
   function run(mode: RewriteMode, overrides: { confirmOverBudget?: boolean; text?: string } = {}) {
     const input = overrides.text ?? text;
@@ -242,6 +280,15 @@ export function RewritePanel({
     );
   }
 
+  function onFocusIn() {
+    keepFocusRef.current = true;
+  }
+
+  function onFocusOut(event: FocusEvent) {
+    // Focus moved somewhere on purpose (within the panel, focusin sets it again).
+    if (event.relatedTarget) keepFocusRef.current = false;
+  }
+
   function onKeyDown(event: KeyboardEvent) {
     // Keys typed in the panel never reach the site's shortcuts (Gmail, Slack…).
     event.stopPropagation();
@@ -278,6 +325,8 @@ export function RewritePanel({
       onKeyDown={onKeyDown}
       onKeyUp={(e) => e.stopPropagation()}
       onKeyPress={(e) => e.stopPropagation()}
+      onFocusIn={onFocusIn}
+      onFocusOut={onFocusOut}
     >
       <header class="panel-header">
         <span class="brand" aria-hidden="true">
@@ -327,9 +376,17 @@ export function RewritePanel({
               type="button"
               {...(index === 0 ? { ref: firstRef } : {})}
               class={'request' in state && state.request.mode === mode ? 'mode active' : 'mode'}
-              disabled={running || !text.trim()}
+              data-mode={mode}
+              disabled={!text.trim()}
+              // While a rewrite runs they stay focusable, so the one you
+              // pressed keeps focus (task 5.4).
+              aria-disabled={running ? 'true' : undefined}
               aria-pressed={'request' in state && state.request.mode === mode}
-              onClick={trusted(() => (mode === 'custom' ? setCustomOpen(true) : run(mode)))}
+              onClick={trusted(() => {
+                if (running) return;
+                if (mode === 'custom') setCustomOpen(true);
+                else run(mode);
+              })}
             >
               {MODE_LABELS[mode]}
             </button>
@@ -342,7 +399,7 @@ export function RewritePanel({
           class="custom"
           onSubmit={(e) => {
             e.preventDefault();
-            run('custom');
+            if (!running) run('custom');
           }}
         >
           <label for="nib-instruction">Instruction</label>
@@ -353,7 +410,11 @@ export function RewritePanel({
             placeholder="e.g. Make it sound more confident"
             onInput={(e) => setInstruction(e.currentTarget.value)}
           />
-          <button type="submit" disabled={running || !instruction.trim() || !text.trim()}>
+          <button
+            type="submit"
+            disabled={!instruction.trim() || !text.trim()}
+            aria-disabled={running ? 'true' : undefined}
+          >
             Rewrite
           </button>
         </form>
@@ -370,7 +431,11 @@ export function RewritePanel({
             Thinking…
           </p>
         )}
-        {state.phase === 'cancelled' && <p class="muted">Cancelled. Nothing was changed.</p>}
+        {state.phase === 'cancelled' && (
+          <p class="muted" role="status">
+            Cancelled. Nothing was changed.
+          </p>
+        )}
         {state.phase === 'error' && (
           <div class="message problem" role="alert" data-testid="nib-error" data-code={state.code}>
             <p>{errorText(state.code)}</p>

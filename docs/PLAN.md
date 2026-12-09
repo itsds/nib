@@ -533,7 +533,8 @@ Tasks
 - [ ] 5.2 Soak test: 4 hours of simulated typing on fixtures. Memory stays flat (under 5 MB growth), with no leaked observers.
 - [x] 5.3 Stress test: 10 compose windows, a 20,000-character field, pasting 50 paragraphs.
   - `npm run test:stress` (`tests/long/stress.spec.ts`, MockEngine, about a minute, not in CI). Report: `tests/long/reports/2026-12-08-stress.md`. It found RWR-17 (with text too long or empty, focus stayed in the editor and Esc couldn't close the panel), now fixed.
-- [ ] 5.4 Accessibility pass: keyboard only; screen reader labels; focus never trapped or lost.
+- [x] 5.4 Accessibility pass: keyboard only; screen reader labels; focus never trapped or lost.
+  - `tests/e2e/a11y.spec.ts`: axe-core (WCAG 2.2 A and AA) on the popup, Options and every state of Nib's UI on a page, light and dark; keyboard-only runs through a card, the panel and the suggestion list. Fixed: focus fell to the page when the button you pressed went away or turned disabled (Retry, Cancel, a mode while it ran; RWR-18, new); a suggestion's name didn't hold the words it shows (WCAG 2.5.3) and read "has → have"; the card's reason wasn't read with it; nothing said when a rewrite was ready or cancelled. A real screen reader is still your check A2 (`docs/TESTING.md` section 6.2).
 - [ ] 5.5 Error UX review: every error code has a message and a recovery action, with a screenshot of each state.
 - [ ] 5.6 Security review against 3.10: grep for banned APIs, confirm the key never leaves the background, no text in storage or logs, strict CSP fixture passes.
 - [ ] 5.7 Final eval run; save the report to `tests/eval/reports/`.

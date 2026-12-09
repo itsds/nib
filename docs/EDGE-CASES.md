@@ -146,6 +146,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | RWR-15 | Page navigates or the field disappears while the panel is open | Close the panel; abort the request | 1 | E |
 | RWR-16 | Several rewrites in a row | Each is a separate undo step; "Back to original" while the panel is open | 1 | E |
 | RWR-17 | The panel opens with nothing it can run: text too long (RWR-10) or empty | Focus still moves into the panel (to Close), so Esc and Tab work from the keyboard; it is never left in the editor | 5 | E |
+| RWR-18 | The button you pressed in the panel goes away or turns disabled: Retry or Cancel, a mode while its rewrite runs, Back to original | Focus stays in the panel, on the mode you chose, the first mode or Close; it never drops to the page, where a screen reader loses its place and Esc no longer reaches Nib | 5 | E |
 
 ## LLM — Model behaviour and quality
 
