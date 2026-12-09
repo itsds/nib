@@ -23,6 +23,7 @@ import { releaseServerAccess } from '../background/server-access';
 import { type ScriptingApi, createSiteRegistry } from '../background/sites';
 import { createTestHook } from '../background/test-hook';
 import { log } from '../shared/log';
+import { restrictLocalStorage } from '../shared/platform';
 import { createSettingsStore } from '../shared/settings';
 import { sessionArea } from '../shared/storage';
 import { onDebugOverlayChange, readDebugOverlay } from '../debug/flag';
@@ -31,9 +32,10 @@ import { withAddresses } from '../shared/tab-address';
 export default defineBackground(() => {
   // Content scripts can't read chrome.storage.local, where the API key lives.
   // They get the few settings they need through messages (PLAN 3.10, rule 1).
-  void browser.storage.local
-    .setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
-    .catch(() => log.error('diag', { kind: 'storage.access-level', ok: false }));
+  // Firefox can't hide it, so there the key lives elsewhere (FFX-01).
+  void restrictLocalStorage(browser.storage.local).catch(() =>
+    log.error('diag', { kind: 'storage.access-level', ok: false }),
+  );
 
   const settings = createSettingsStore();
   const secrets = createSecretStore();

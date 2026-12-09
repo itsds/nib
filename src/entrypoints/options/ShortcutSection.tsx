@@ -2,8 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { browser } from 'wxt/browser';
 import { COMMAND_NAMES } from '../../shared/log';
 import { PRACTICE_PAGE } from '../../shared/sites';
-
-const SHORTCUTS_URL = 'chrome://extensions/shortcuts';
+import { SHORTCUTS_PAGE, openShortcutSettings } from '../../shared/platform';
 
 /** What each hotkey does, in the words of this page. */
 const ACTIONS: Readonly<Record<(typeof COMMAND_NAMES)[number], string>> = {
@@ -23,8 +22,9 @@ function isCommandName(name: string | undefined): name is Shortcut['name'] {
 
 /**
  * Keyboard shortcuts (docs/PLAN.md task 4.10, EXT-10): Nib's hotkeys as
- * Chrome has them now, read with `chrome.commands.getAll` and again when you
- * come back from Chrome's shortcuts page, which only an extension can open.
+ * the browser has them now, read with `commands.getAll` and again when you
+ * come back from its shortcuts page, which only an extension can open
+ * (Firefox: `commands.openShortcutSettings`, FFX-05).
  * A site or the OS may already use a key; "Turn checking as you type on or
  * off" has no key until you choose one.
  */
@@ -81,10 +81,10 @@ export function ShortcutSection() {
       )}
       <p>
         If a site or your computer already uses one of these, or you want a key for one that has
-        none, choose it on Chrome's shortcuts page. This list updates when you come back.
+        none, choose it on {SHORTCUTS_PAGE}. This list updates when you come back.
       </p>
       <div class="row">
-        <button type="button" onClick={() => void browser.tabs.create({ url: SHORTCUTS_URL })}>
+        <button type="button" onClick={() => void openShortcutSettings()}>
           Change the shortcuts
         </button>
         <button

@@ -16,6 +16,7 @@ import {
   testServer,
 } from './engine-actions';
 import type { SettingsHandle } from './useSettings';
+import { BROWSER_NAME } from '../../shared/platform';
 
 /**
  * Options → Checking engine (Phase 6c, task 6c.5): which engine underlines
@@ -113,7 +114,7 @@ export function EngineSection({ handle }: { handle: SettingsHandle }) {
       setStatus({ text: `Live checks now use ${name.replace(' (default)', '')}.`, ok: true });
     } else if (outcome === 'refused') {
       setStatus({
-        text: 'Chrome didn’t give Nib access to your LanguageTool server, so the engine didn’t change.',
+        text: `${BROWSER_NAME} didn’t give Nib access to your LanguageTool server, so the engine didn’t change.`,
         ok: false,
       });
     } else {
@@ -133,7 +134,7 @@ export function EngineSection({ handle }: { handle: SettingsHandle }) {
       setStatus({ text: 'Address saved.', ok: true });
     } else if (outcome === 'refused') {
       setStatus({
-        text: 'Chrome didn’t give Nib access to that server, so the address didn’t change.',
+        text: `${BROWSER_NAME} didn’t give Nib access to that server, so the address didn’t change.`,
         ok: false,
       });
     } else {
@@ -158,7 +159,7 @@ export function EngineSection({ handle }: { handle: SettingsHandle }) {
       granted
         ? { text: 'Access allowed. Live checks can reach your server.', ok: true }
         : {
-            text: 'Chrome didn’t give Nib access. Live checks can’t reach your server.',
+            text: `${BROWSER_NAME} didn’t give Nib access. Live checks can’t reach your server.`,
             ok: false,
           },
     );
@@ -240,7 +241,7 @@ export function EngineSection({ handle }: { handle: SettingsHandle }) {
 
       {needsAccess && (
         <div class="row" data-testid="engine-access">
-          <p class="problem">Chrome hasn’t given Nib access to your LanguageTool server.</p>
+          <p class="problem">{BROWSER_NAME} hasn’t given Nib access to your LanguageTool server.</p>
           <button type="button" onClick={() => void allow()}>
             Allow access
           </button>

@@ -1,3 +1,4 @@
+import { BROWSER, type BrowserKind, restrictedHosts } from './platform';
 import type { Formality, Settings } from './settings';
 
 /**
@@ -71,19 +72,29 @@ export function originPattern(origin: string): string {
 
 /**
  * Where Nib can work.
- * - `restricted`: Chrome lets no extension run there (chrome:// pages, the Web
- *   Store, the PDF viewer, view-source:) (EXT-07).
+ * - `restricted`: the browser lets no extension run there: in Chrome, chrome://
+ *   pages, the Web Store, the PDF viewer, view-source: (EXT-07); in Firefox,
+ *   about: pages, addons.mozilla.org and Mozilla's other restricted domains,
+ *   reader view, the PDF viewer, view-source: (FFX-08).
  * - `canvas`: the editor draws text on a canvas, so Nib can't read it (FLD-18).
  */
 export type PageSupport = 'ok' | 'restricted' | 'canvas';
 
-const STORE_HOSTS = ['chromewebstore.google.com', 'microsoftedge.microsoft.com'];
-
-export function pageSupport(url: string | undefined | null): PageSupport {
+export function pageSupport(
+  url: string | undefined | null,
+  browser: BrowserKind = BROWSER,
+): PageSupport {
   if (!url || originOf(url) === null) return 'restricted';
   const { hostname, pathname } = new URL(url);
-  if (STORE_HOSTS.includes(hostname)) return 'restricted';
-  if (hostname === 'chrome.google.com' && pathname.startsWith('/webstore')) return 'restricted';
+  // Firefox's own pages (about:, moz-extension:, reader view) aren't http(s) (FFX-08).
+  if (restrictedHosts(browser).includes(hostname)) return 'restricted';
+  if (
+    browser === 'chrome' &&
+    hostname === 'chrome.google.com' &&
+    pathname.startsWith('/webstore')
+  ) {
+    return 'restricted';
+  }
   if (/\.pdf$/i.test(pathname)) return 'restricted';
   if (
     hostname === 'docs.google.com' &&

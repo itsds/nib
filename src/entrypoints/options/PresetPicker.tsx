@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { PRESET_SITES, type PresetSite } from '../../shared/sites';
 import type { Settings } from '../../shared/settings';
 import { disableOrigins, enableOrigins } from './site-actions';
+import { BROWSER_NAME } from '../../shared/platform';
 
 /**
  * The preset sites as checkboxes (PLAN 3.6: "On first run you tick which ones
@@ -45,7 +46,7 @@ export function PresetPicker({
       await disableOrigins(remove);
       const { refused } = await enableOrigins(add);
       if (refused.length > 0) {
-        setStatus("Chrome didn't give Nib access to some sites. You can add them later.");
+        setStatus(`${BROWSER_NAME} didn't give Nib access to some sites. You can add them later.`);
         return;
       }
       onDone?.();
@@ -79,8 +80,8 @@ export function PresetPicker({
         ))}
       </fieldset>
       <p class="muted">
-        Chrome asks you to allow Nib on the sites you tick. Nib reads nothing on other sites until
-        you press the hotkey or use the right-click menu there.
+        {BROWSER_NAME} asks you to allow Nib on the sites you tick. Nib reads nothing on other sites
+        until you press the hotkey or use the right-click menu there.
       </p>
       <div class="row">
         <button type="submit" disabled={busy}>

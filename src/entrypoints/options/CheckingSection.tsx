@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS } from '../../shared/constants';
 import { CATEGORIES, type Category, type Settings } from '../../shared/settings';
 import type { SettingsHandle } from './useSettings';
+import { BROWSER_NAME } from '../../shared/platform';
 
 /**
  * What live checking underlines and when (docs/PLAN.md task 4.4): the types
@@ -150,12 +151,12 @@ export function CheckingSection({ handle }: { handle: SettingsHandle }) {
             save(
               (current) => ({ ...current, ui: { ...current.ui, hideNativeSpellcheck: on } }),
               on
-                ? "Chrome's spelling underlines are hidden where Nib checks as you type."
-                : "Chrome's spelling underlines are back.",
+                ? `${BROWSER_NAME}'s spelling underlines are hidden where Nib checks as you type.`
+                : `${BROWSER_NAME}'s spelling underlines are back.`,
             );
           }}
         />
-        Hide Chrome's own spelling underlines while Nib checks a text box
+        Hide {BROWSER_NAME}'s own spelling underlines while Nib checks a text box
       </label>
       <p class="result" role="status" aria-live="polite" data-testid="checking-result">
         {status}

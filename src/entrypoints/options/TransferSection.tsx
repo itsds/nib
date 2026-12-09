@@ -6,6 +6,7 @@ import { sendRequest } from '../../shared/messages';
 import { MAX_FILE_BYTES, describeRefusal, parseSettingsFile } from '../../shared/settings-file';
 import { originPattern, siteLabel } from '../../shared/sites';
 import { downloadText, readTextFile } from './files';
+import { BROWSER_NAME } from '../../shared/platform';
 
 /**
  * Back up and move settings (docs/PLAN.md task 4.8, EXT-06): export your
@@ -93,7 +94,7 @@ export function TransferSection() {
         const parts = [`Imported. Nib checks on ${plural(result.sites, 'site', 'sites')}.`];
         if (result.needAccess.length) {
           parts.push(
-            `Chrome didn't give access to ${result.needAccess.map(siteLabel).join(', ')}: add them under Sites.`,
+            `${BROWSER_NAME} didn't give access to ${result.needAccess.map(siteLabel).join(', ')}: add them under Sites.`,
           );
         }
         if (result.key) parts.push('Your API key was imported: test it under Anthropic API key.');
@@ -109,7 +110,7 @@ export function TransferSection() {
       <h2 id="transfer-heading">Back up and move settings</h2>
       <p class="muted">
         A settings file holds your sites, dictionary, style profile, checking and model choices and
-        budget. Use it as a backup, or to set up Nib in another Chrome profile or on another
+        budget. Use it as a backup, or to set up Nib in another {BROWSER_NAME} profile or on another
         computer.
       </p>
       <label class="check">

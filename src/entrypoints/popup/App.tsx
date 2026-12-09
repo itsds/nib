@@ -16,6 +16,7 @@ import {
 } from '../../shared/settings';
 import { PRACTICE_PAGE, describeSite, originPattern } from '../../shared/sites';
 import { tabAddress } from '../../shared/tab-address';
+import { BROWSER_NAME, RESTRICTED_PAGES, openShortcutSettings } from '../../shared/platform';
 
 /**
  * The toolbar popup (docs/PLAN.md task 1.11): the site you're on, pause,
@@ -30,8 +31,6 @@ function capNote(state: BudgetState, cap: 'daily' | 'monthly'): string {
   if (state === 'warn') return ` — over 80% of your ${cap} cap`;
   return state === 'stop' ? ` — ${cap} cap reached` : '';
 }
-
-const SHORTCUTS_URL = 'chrome://extensions/shortcuts';
 
 async function currentTabUrl(tabId: number | null): Promise<string | undefined> {
   try {
@@ -135,7 +134,7 @@ export function App({ tabId }: { tabId: number | null }) {
         // Asked first, while the click still counts as your gesture.
         const granted = await browser.permissions.request({ origins: [originPattern(origin)] });
         if (!granted) {
-          setProblem("Chrome didn't give Nib access to this site.");
+          setProblem(`${BROWSER_NAME} didn't give Nib access to this site.`);
           return;
         }
       }
@@ -193,10 +192,7 @@ export function App({ tabId }: { tabId: number | null }) {
             <p>
               <strong>Not available on this page.</strong>
             </p>
-            <p class="muted">
-              Chrome doesn't let extensions work on browser pages, the Web Store or PDFs. Use the
-              Scratchpad below.
-            </p>
+            <p class="muted">{RESTRICTED_PAGES} Use the Scratchpad below.</p>
           </>
         )}
         {site.kind === 'practice' && (
@@ -325,11 +321,7 @@ export function App({ tabId }: { tabId: number | null }) {
         >
           Practice page
         </button>
-        <button
-          type="button"
-          class="link"
-          onClick={() => void browser.tabs.create({ url: SHORTCUTS_URL })}
-        >
+        <button type="button" class="link" onClick={() => void openShortcutSettings()}>
           Change the hotkey
         </button>
       </footer>

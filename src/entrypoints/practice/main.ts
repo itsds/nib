@@ -2,15 +2,14 @@ import { browser } from 'wxt/browser';
 import { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { startContent } from '../../content/main';
 import './style.css';
+import { openShortcutSettings } from '../../shared/platform';
 
 /**
  * Nib's practice page (docs/PLAN.md task 1.12): sample editors full of
  * mistakes, to try Nib and for the manual checks in docs/TESTING.md. It is an
- * extension page, so Chrome injects no content script: it runs the same
+ * extension page, so the browser injects no content script: it runs the same
  * content code directly, and the background treats it as an enabled site.
  */
-
-const SHORTCUTS_URL = 'chrome://extensions/shortcuts';
 
 function byId<T extends HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
@@ -41,7 +40,7 @@ function keepSamples(): void {
 }
 
 byId('practice-shortcuts')?.addEventListener('click', () => {
-  void browser.tabs.create({ url: SHORTCUTS_URL });
+  void openShortcutSettings();
 });
 keepSamples();
 void showHotkey();
