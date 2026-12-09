@@ -47,4 +47,25 @@ describe('live check gates', () => {
     expect(closedGate(input({ budgetStopUntil: NOW + 1 }))).toBe('budget');
     expect(closedGate(input({ budgetStopUntil: NOW }))).toBeNull();
   });
+
+  it('LTE-01: LanguageTool needs no key: a missing or rejected key closes no gate', () => {
+    for (const keyState of ['missing', 'invalid'] as const) {
+      expect(closedGate(input({}, { keyState, needsKey: false }))).toBeNull();
+    }
+    // The site's own switch still counts.
+    expect(closedGate(input({}, { on: false, needsKey: false }))).toBe('off');
+  });
+
+  it("LTE-17: a Claude budget cap doesn't stop LanguageTool", () => {
+    expect(closedGate(input({ budgetStopUntil: NOW + 1 }, { needsKey: false }))).toBeNull();
+  });
+
+  it('LTE-18: offline, a LanguageTool server on this computer keeps checking; one elsewhere waits', () => {
+    expect(
+      closedGate(input({ online: false }, { needsKey: false, needsNetwork: false })),
+    ).toBeNull();
+    expect(closedGate(input({ online: false }, { needsKey: false, needsNetwork: true }))).toBe(
+      'offline',
+    );
+  });
 });

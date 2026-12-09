@@ -17,6 +17,14 @@ export interface LiveConfig {
   pausedUntil: number | null;
   /** NET-01, NET-02: without a working key nothing is sent. */
   keyState: 'missing' | 'unknown' | 'valid' | 'invalid';
+  /**
+   * Phase 6c: the engine needs your key and your budget (Claude alone).
+   * LanguageTool and hybrid don't: hybrid skips Claude's half without them
+   * (LTE-01, LTE-16). Absent: needed.
+   */
+  needsKey?: boolean;
+  /** The engine waits for a connection: not a LanguageTool server on this computer (LTE-18). Absent: it does. */
+  needsNetwork?: boolean;
 }
 
 export interface GateInput {
@@ -42,10 +50,13 @@ export function pausedNow(
 /** The first closed gate, or null when a check may be sent. */
 export function closedGate(input: GateInput): Exclude<Gate, 'composing'> | null {
   const { config } = input;
-  if (!config.on || config.keyState === 'missing' || config.keyState === 'invalid') return 'off';
+  const needsKey = config.needsKey ?? true;
+  if (!config.on) return 'off';
+  if (needsKey && (config.keyState === 'missing' || config.keyState === 'invalid')) return 'off';
   if (pausedNow(config, input.now)) return 'paused';
   if (!input.visible) return 'hidden';
-  if (!input.online) return 'offline';
-  if (input.now < input.budgetStopUntil) return 'budget';
+  if (!input.online && (config.needsNetwork ?? true)) return 'offline';
+  // A cap stops Claude's checks; LanguageTool's cost nothing (LTE-17).
+  if (needsKey && input.now < input.budgetStopUntil) return 'budget';
   return null;
 }

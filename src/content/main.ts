@@ -333,6 +333,8 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         paused: config.paused,
         pausedUntil: live?.pausedUntil ?? null,
         keyState: config.keyState,
+        needsKey: live?.needsKey ?? true,
+        needsNetwork: live?.needsNetwork ?? true,
       },
       visible: document.visibilityState === 'visible',
       online: navigator.onLine,
@@ -464,6 +466,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       issues: live?.issues() ?? [],
       gate: liveGate(),
       keyState: config.keyState,
+      needsKey: config.live?.needsKey ?? true,
       budgetLimit,
     });
   }
@@ -817,6 +820,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
         actions: actionsFor(applier),
         connect: connectRewrite,
         variant: 'page',
+        keyMissing: config.keyState === 'missing',
         ...(live ? { issues: panelIssues(live) } : {}),
         style: {
           left: `${place.left}px`,

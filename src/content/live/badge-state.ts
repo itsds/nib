@@ -40,6 +40,8 @@ export interface BadgeInput {
   /** The first closed gate in front of live checks. */
   gate: Gate | null;
   keyState: KeyState;
+  /** Phase 6c: live checks need the key (Claude alone). Absent: they do (LTE-01). */
+  needsKey?: boolean;
   /** NET-12: which cap the background last said was reached. */
   budgetLimit?: BudgetLimit;
 }
@@ -52,9 +54,12 @@ function colorOf(issues: readonly { category: Category }[]): Kind {
 
 export function badgeState(input: BadgeInput): BadgeState {
   if (!input.live) return { kind: 'idle' };
-  // NET-01, NET-02: without a working key nothing is checked.
-  if (input.keyState === 'missing') return { kind: 'error', code: 'NO_KEY' };
-  if (input.keyState === 'invalid') return { kind: 'error', code: 'BAD_KEY' };
+  // NET-01, NET-02: without a working key nothing is checked. LanguageTool
+  // needs none, so its Badge never asks for one (LTE-01).
+  if (input.needsKey ?? true) {
+    if (input.keyState === 'missing') return { kind: 'error', code: 'NO_KEY' };
+    if (input.keyState === 'invalid') return { kind: 'error', code: 'BAD_KEY' };
+  }
   switch (input.gate) {
     case 'paused':
       return { kind: 'paused' };

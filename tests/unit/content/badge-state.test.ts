@@ -35,6 +35,13 @@ describe('badgeState (task 3.9)', () => {
     expect(state({ keyState: 'invalid' })).toEqual({ kind: 'error', code: 'BAD_KEY' });
   });
 
+  it('LTE-01: with LanguageTool the Badge never asks for a key', () => {
+    expect(state({ keyState: 'missing', needsKey: false })).toEqual({ kind: 'ok' });
+    expect(
+      state({ keyState: 'invalid', needsKey: false, issues: [{ category: 'spelling' }] }),
+    ).toMatchObject({ kind: 'issues', count: 1 });
+  });
+
   it('USR-05, NET-05, NET-07: a closed gate says why', () => {
     expect(state({ gate: 'paused' })).toEqual({ kind: 'paused' });
     expect(state({ gate: 'offline' })).toEqual({ kind: 'offline' });
