@@ -52,6 +52,12 @@ export class RdpError extends Error {
   }
 }
 
+export interface EventQueue {
+  /** The first collected event matching `match`, now or when it comes. */
+  take(match: (packet: Packet) => boolean, timeoutMs?: number): Promise<Packet>;
+  stop(): void;
+}
+
 interface Pending {
   resolve(packet: Packet): void;
   reject(error: Error): void;
@@ -170,21 +176,46 @@ export class RdpClient {
     return reply;
   }
 
-  /** The next event matching `match`. */
-  waitFor(match: (packet: Packet) => boolean, timeoutMs = 30_000): Promise<Packet> {
-    return new Promise<Packet>((resolve, reject) => {
-      const timer = setTimeout(() => {
+  /**
+   * Collect the events that pass `filter`, starting now. Call it before the
+   * request that causes them: Firefox often sends a reply and its event in
+   * one chunk, and an event that arrives before anyone listens is dropped.
+   */
+  collect(filter: (packet: Packet) => boolean): EventQueue {
+    const seen: Packet[] = [];
+    const waiting: { match: (packet: Packet) => boolean; resolve: (packet: Packet) => void }[] = [];
+    const listener = (packet: Packet) => {
+      if (!filter(packet)) return;
+      const index = waiting.findIndex((w) => w.match(packet));
+      if (index < 0) seen.push(packet);
+      else waiting.splice(index, 1)[0]?.resolve(packet);
+    };
+    this.listeners.add(listener);
+    return {
+      take: (match, timeoutMs = 30_000) =>
+        new Promise<Packet>((resolve, reject) => {
+          const index = seen.findIndex(match);
+          if (index >= 0) {
+            resolve(seen.splice(index, 1)[0] as Packet);
+            return;
+          }
+          const entry = {
+            match,
+            resolve: (packet: Packet) => {
+              clearTimeout(timer);
+              resolve(packet);
+            },
+          };
+          const timer = setTimeout(() => {
+            waiting.splice(waiting.indexOf(entry), 1);
+            reject(new Error(`no matching RDP event in ${timeoutMs} ms`));
+          }, timeoutMs);
+          waiting.push(entry);
+        }),
+      stop: () => {
         this.listeners.delete(listener);
-        reject(new Error(`no matching RDP event in ${timeoutMs} ms`));
-      }, timeoutMs);
-      const listener = (packet: Packet) => {
-        if (!match(packet)) return;
-        clearTimeout(timer);
-        this.listeners.delete(listener);
-        resolve(packet);
-      };
-      this.listeners.add(listener);
-    });
+      },
+    };
   }
 
   close(): void {
@@ -211,11 +242,21 @@ async function gripValue(client: RdpClient, grip: unknown): Promise<unknown> {
  * helpers below arrange). Exceptions become errors.
  */
 export async function evaluate(client: RdpClient, consoleActor: string, text: string) {
-  const started = await client.request(consoleActor, 'evaluateJSAsync', { text, eager: false });
-  const resultID = started.resultID;
-  const result = await client.waitFor(
-    (p) => p.from === consoleActor && p.type === 'evaluationResult' && p.resultID === resultID,
-  );
+  const results = client.collect((p) => p.from === consoleActor && p.type === 'evaluationResult');
+  let result: Packet;
+  try {
+    const started = await client.request(consoleActor, 'evaluateJSAsync', { text, eager: false });
+    const resultID = started.resultID;
+    result = await results
+      .take((p) => p.resultID === resultID)
+      .catch((error: unknown) => {
+        throw new Error(
+          `${String(error)} (evaluating in ${consoleActor}: ${text.slice(0, 80).replace(/\s+/g, ' ')}…)`,
+        );
+      });
+  } finally {
+    results.stop();
+  }
   if (result.exception !== undefined && result.exception !== null) {
     const message =
       typeof result.exceptionMessage === 'string'
