@@ -38,7 +38,8 @@ import {
  * service worker logs an error.
  *
  * `npm run test:soak` runs it for 4 hours (`SOAK_MINUTES`, default 240) and
- * writes a report to tests/long/reports/. It is not part of `npm run test:e2e`.
+ * writes a report to tests/long/reports/, again at every sample, so a run that
+ * is stopped keeps what it measured. It is not part of `npm run test:e2e`.
  */
 
 const MINUTES = Number(process.env.SOAK_MINUTES ?? 240);
@@ -347,11 +348,100 @@ test(`soak: ${MINUTES} minutes of writing in a Gmail-like tab and a chat tab`, a
   const started = Date.now();
   const samples: Round[] = [];
   let n = 0;
+
+  /** The report, written at every sample and at the end: a stopped run keeps the last one. */
+  async function report(done: boolean) {
+    const base = samples[0] as Round;
+    const growth = (s: Round) => ({
+      gmail: s.gmail.heap - base.gmail.heap,
+      chat: s.chat.heap - base.chat.heap,
+      worker: s.worker.heap - base.worker.heap,
+    });
+    const worst = samples.reduce(
+      (w, s) => {
+        const g = growth(s);
+        return {
+          gmail: Math.max(w.gmail, g.gmail),
+          chat: Math.max(w.chat, g.chat),
+          worker: Math.max(w.worker, g.worker),
+        };
+      },
+      { gmail: 0, chat: 0, worker: 0 },
+    );
+    const last = samples.at(-1) as Round;
+    const leftOver = samples.filter((s) => !same(s.counters, ZERO));
+    const chatDrift = samples.filter((s) => !same(s.chatCounters, base.chatCounters));
+    const retained = samples.filter((s) => s.retained.gmail + s.retained.chat > 0);
+    const pass =
+      worst.gmail < LIMIT &&
+      worst.chat < LIMIT &&
+      worst.worker < LIMIT &&
+      leftOver.length === 0 &&
+      chatDrift.length === 0 &&
+      retained.length === 0 &&
+      errors.length === 0;
+
+    const status = done
+      ? `**Result: ${pass ? 'pass' : 'FAIL'}.**`
+      : `**In progress: ${last.minute.toFixed(0)} of ${MINUTES} minutes so far, result not final.** The report is written again at every sample, so a run that was stopped leaves the last one.`;
+    const file = await writeReport(`soak-${MINUTES}min`, [
+      `# Soak test, ${MINUTES} minutes`,
+      '',
+      `Run on ${new Date(started).toISOString()} to ${new Date().toISOString()} with the E2E build (MockEngine, no API calls). PLAN task 5.2; \`tests/long/soak.spec.ts\`.`,
+      '',
+      `${status} Worst heap growth over the first sample after warm-up: Gmail-like tab ${mb(worst.gmail)}, chat tab ${mb(worst.chat)}, service worker ${mb(worst.worker)} (limit 5 MB each). Compose-window counters left over: ${leftOver.length}. Chat counters that drifted: ${chatDrift.length}. Samples with a closed field still in memory: ${retained.length}. Errors logged: ${errors.length}.`,
+      ...(errors.length > 0
+        ? ['', 'Errors:', '', ...errors.slice(0, 20).map((e) => `- ${e}`)]
+        : []),
+      '',
+      `Rounds: ${n} (email and chat each). Keys typed: ${tally.keys}. Accepted from a card: ${tally.accepted} (${tally.undone} undone with Ctrl+Z). Dismissed: ${tally.dismissed}. Rewritten with Replace: ${tally.rewritten}. Fix all: ${tally.fixedAll}. Messages sent: ${tally.sent}. Compose windows opened and closed: ${opened}.`,
+      '',
+      ...table(
+        [
+          'Minute',
+          'Rounds',
+          'Gmail heap',
+          'Chat heap',
+          'Worker heap',
+          'DOM nodes',
+          'Listeners',
+          'storage.local',
+          'storage.session',
+          'Gmail counters',
+          'Chat counters',
+          'Retained',
+          'Handler p95',
+        ],
+        samples.map((s) => [
+          s.minute.toFixed(1),
+          s.rounds,
+          mb(s.gmail.heap),
+          mb(s.chat.heap),
+          mb(s.worker.heap),
+          s.gmail.nodes,
+          s.gmail.listeners,
+          kb(s.worker.local),
+          kb(s.worker.session),
+          `${s.counters.live}/${s.counters.watching}/${s.counters.adapters}/${s.counters.overlay}`,
+          `${s.chatCounters.live}/${s.chatCounters.watching}/${s.chatCounters.adapters}/${s.chatCounters.overlay}`,
+          `${s.retained.gmail}/${s.retained.chat}`,
+          `${s.p95.toFixed(2)} ms`,
+        ]),
+      ),
+      '',
+      "Counters are live fields / observers and listeners still watching / adapters / underlines. Retained is the destroyed adapters (closed fields) still in memory after garbage collection, Gmail-like / chat. DOM nodes and listeners are for the whole renderer of the Gmail-like tab, after garbage collection. Handler p95 is Nib's input and change handlers in both tabs since the sample before (budget 2 ms).",
+      '',
+      `Settings: SOAK_MINUTES=${MINUTES}, SOAK_SAMPLE_MINUTES=${SAMPLE_MINUTES}, SOAK_KEY_DELAY=${KEY_DELAY} ms; mock check delay 150 ms.`,
+    ]);
+    return { file, worst, last, base, growth };
+  }
+
   for (; n < WARM_UP_ROUNDS; n += 1) {
     await emailRound(n);
     await chatRound(n);
   }
   samples.push(await checkpoint(n, started));
+  await report(false);
   const end = started + MINUTES * 60_000;
   let next = Date.now() + SAMPLE_MINUTES * 60_000;
   while (Date.now() < end) {
@@ -364,88 +454,13 @@ test(`soak: ${MINUTES} minutes of writing in a Gmail-like tab and a chat tab`, a
       const s = await checkpoint(n, started);
       samples.push(s);
       if (!healthy(s, samples[0] as Round)) break;
+      await report(false);
       next = Date.now() + SAMPLE_MINUTES * 60_000;
     }
   }
 
-  const base = samples[0] as Round;
-  const growth = (s: Round) => ({
-    gmail: s.gmail.heap - base.gmail.heap,
-    chat: s.chat.heap - base.chat.heap,
-    worker: s.worker.heap - base.worker.heap,
-  });
-  const worst = samples.reduce(
-    (w, s) => {
-      const g = growth(s);
-      return {
-        gmail: Math.max(w.gmail, g.gmail),
-        chat: Math.max(w.chat, g.chat),
-        worker: Math.max(w.worker, g.worker),
-      };
-    },
-    { gmail: 0, chat: 0, worker: 0 },
-  );
-  const last = samples.at(-1) as Round;
-  const leftOver = samples.filter((s) => !same(s.counters, ZERO));
-  const chatDrift = samples.filter((s) => !same(s.chatCounters, base.chatCounters));
-  const retained = samples.filter((s) => s.retained.gmail + s.retained.chat > 0);
-  const pass =
-    worst.gmail < LIMIT &&
-    worst.chat < LIMIT &&
-    worst.worker < LIMIT &&
-    leftOver.length === 0 &&
-    chatDrift.length === 0 &&
-    retained.length === 0 &&
-    errors.length === 0;
-
-  const report = await writeReport(`soak-${MINUTES}min`, [
-    `# Soak test, ${MINUTES} minutes`,
-    '',
-    `Run on ${new Date().toISOString()} with the E2E build (MockEngine, no API calls). PLAN task 5.2; \`tests/long/soak.spec.ts\`.`,
-    '',
-    `**Result: ${pass ? 'pass' : 'FAIL'}.** Worst heap growth over the first sample after warm-up: Gmail-like tab ${mb(worst.gmail)}, chat tab ${mb(worst.chat)}, service worker ${mb(worst.worker)} (limit 5 MB each). Compose-window counters left over: ${leftOver.length}. Chat counters that drifted: ${chatDrift.length}. Samples with a closed field still in memory: ${retained.length}. Errors logged: ${errors.length}.`,
-    ...(errors.length > 0 ? ['', 'Errors:', '', ...errors.slice(0, 20).map((e) => `- ${e}`)] : []),
-    '',
-    `Rounds: ${n} (email and chat each). Keys typed: ${tally.keys}. Accepted from a card: ${tally.accepted} (${tally.undone} undone with Ctrl+Z). Dismissed: ${tally.dismissed}. Rewritten with Replace: ${tally.rewritten}. Fix all: ${tally.fixedAll}. Messages sent: ${tally.sent}. Compose windows opened and closed: ${opened}.`,
-    '',
-    ...table(
-      [
-        'Minute',
-        'Rounds',
-        'Gmail heap',
-        'Chat heap',
-        'Worker heap',
-        'DOM nodes',
-        'Listeners',
-        'storage.local',
-        'storage.session',
-        'Gmail counters',
-        'Chat counters',
-        'Retained',
-        'Handler p95',
-      ],
-      samples.map((s) => [
-        s.minute.toFixed(1),
-        s.rounds,
-        mb(s.gmail.heap),
-        mb(s.chat.heap),
-        mb(s.worker.heap),
-        s.gmail.nodes,
-        s.gmail.listeners,
-        kb(s.worker.local),
-        kb(s.worker.session),
-        `${s.counters.live}/${s.counters.watching}/${s.counters.adapters}/${s.counters.overlay}`,
-        `${s.chatCounters.live}/${s.chatCounters.watching}/${s.chatCounters.adapters}/${s.chatCounters.overlay}`,
-        `${s.retained.gmail}/${s.retained.chat}`,
-        `${s.p95.toFixed(2)} ms`,
-      ]),
-    ),
-    '',
-    "Counters are live fields / observers and listeners still watching / adapters / underlines. Retained is the destroyed adapters (closed fields) still in memory after garbage collection, Gmail-like / chat. DOM nodes and listeners are for the whole renderer of the Gmail-like tab, after garbage collection. Handler p95 is Nib's input and change handlers in both tabs since the sample before (budget 2 ms).",
-    '',
-    `Settings: SOAK_MINUTES=${MINUTES}, SOAK_SAMPLE_MINUTES=${SAMPLE_MINUTES}, SOAK_KEY_DELAY=${KEY_DELAY} ms; mock check delay 150 ms.`,
-  ]);
-  console.log(`soak report: ${report}`);
+  const { file: reportFile, worst, last, base, growth } = await report(true);
+  console.log(`soak report: ${reportFile}`);
   console.log(
     `soak: ${n} rounds; worst growth gmail ${mb(worst.gmail)}, chat ${mb(worst.chat)}, worker ${mb(worst.worker)}; last storage ${kb(last.worker.local)} local, ${kb(last.worker.session)} session`,
   );
