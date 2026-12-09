@@ -261,14 +261,52 @@ function selectRange(range: Range): void {
   selection.addRange(range);
 }
 
+/** Nib's own `execCommand` calls running now: the trusted events they fire are Nib's, not yours. */
+let ownCommands = 0;
+
 function execute(doc: Document, command: 'insertText' | 'undo', value?: string): boolean {
+  ownCommands += 1;
   try {
     // Deprecated, but still the only way to make an edit that editors and
     // their undo stacks treat as typing.
     return doc.execCommand(command, false, value);
   } catch {
     return false;
+  } finally {
+    ownCommands -= 1;
   }
+}
+
+/**
+ * APL-14: you used the field while Nib was still reading its edit back (an
+ * undo or a key a moment after Replace or Accept). Only your own input
+ * counts: a trusted `beforeinput` in the field that no `execCommand` of
+ * Nib's fired. `landed` is read at that moment, before your input applies.
+ */
+interface YourInput {
+  /** You changed the field during the attempt. */
+  acted(): boolean;
+  /** Nib's edit was in place when you did. */
+  landedFirst(): boolean;
+  stop(): void;
+}
+
+function watchYourInput(field: HTMLElement, landed: () => boolean): YourInput {
+  let acted = false;
+  let landedFirst = false;
+  const doc = field.ownerDocument;
+  const onInput = (event: Event) => {
+    if (acted || !event.isTrusted || ownCommands > 0) return;
+    if (!event.composedPath().includes(field)) return;
+    acted = true;
+    landedFirst = landed();
+  };
+  doc.addEventListener('beforeinput', onInput, true);
+  return {
+    acted: () => acted,
+    landedFirst: () => landedFirst,
+    stop: () => doc.removeEventListener('beforeinput', onInput, true),
+  };
 }
 
 /** A synthetic paste of plain text. The browser does nothing with it; an editor may. */
@@ -379,30 +417,38 @@ async function applyToTextControl(
   const expected = before.slice(0, from) + text + before.slice(end);
   const caret = from + text.length;
   let rollbacks = 0;
+  const you = watchYourInput(el, () => landed(expected));
 
-  for (const strategy of ['insert-text', 'setter'] as const) {
-    el.focus({ preventScroll: true });
-    if (strategy === 'insert-text') {
-      el.setSelectionRange(from, end);
-      execute(el.ownerDocument, 'insertText', text);
-    } else {
-      // React-controlled and other fields that ignored the edit.
-      setNativeValue(el, expected);
+  try {
+    for (const strategy of ['insert-text', 'setter'] as const) {
+      el.focus({ preventScroll: true });
+      if (strategy === 'insert-text') {
+        el.setSelectionRange(from, end);
+        execute(el.ownerDocument, 'insertText', text);
+      } else {
+        // React-controlled and other fields that ignored the edit.
+        setNativeValue(el, expected);
+      }
+      await settle();
+      const edit = { field: el, strategy, text, before, after: expected };
+      if (landed(expected)) {
+        el.setSelectionRange(caret, caret);
+        return { status: 'applied', edit, rollbacks };
+      }
+      // APL-14: what you did stands; nothing is tried again over it.
+      if (you.acted()) {
+        return you.landedFirst()
+          ? { status: 'applied', edit, rollbacks }
+          : { status: 'failed', rollbacks };
+      }
+      if (back()) continue;
+      rollbacks += 1;
+      if (!(await restore(el, back, strategy, before))) return { status: 'failed', rollbacks };
     }
-    await settle();
-    if (landed(expected)) {
-      el.setSelectionRange(caret, caret);
-      return {
-        status: 'applied',
-        edit: { field: el, strategy, text, before, after: expected },
-        rollbacks,
-      };
-    }
-    if (back()) continue;
-    rollbacks += 1;
-    if (!(await restore(el, back, strategy, before))) return { status: 'failed', rollbacks };
+    return { status: 'unsupported', rollbacks };
+  } finally {
+    you.stop();
   }
-  return { status: 'unsupported', rollbacks };
 }
 
 // ---------------------------------------------------------------------------
@@ -429,33 +475,53 @@ async function applyToEditable(
   const chain = chainFor(body, how === 'insert' ? collapsedAfter(first) : first, options);
   const { before, back, landed } = fieldChecks(host, options);
   let rollbacks = 0;
+  let expected = '';
+  const you = watchYourInput(host, () => expected !== '' && landed(expected));
 
-  for (const strategy of chain) {
-    // Found afresh each time: an undone attempt may have rebuilt the editor's DOM.
-    const found = locate();
-    if (!found) break;
-    const range = how === 'insert' ? collapsedAfter(found) : found.cloneRange();
-    const { prefix, suffix } = textAround(host, range);
-    const expected = compact(prefix + text + suffix);
+  try {
+    for (const strategy of chain) {
+      // Found afresh each time: an undone attempt may have rebuilt the editor's DOM.
+      const found = locate();
+      if (!found) break;
+      const range = how === 'insert' ? collapsedAfter(found) : found.cloneRange();
+      const { prefix, suffix } = textAround(host, range);
+      expected = compact(prefix + text + suffix);
 
-    host.focus({ preventScroll: true });
-    selectRange(range);
-    // Editors like ProseMirror read the selection on `selectionchange`.
-    await settle();
-    await editAndSettle(host, () => {
-      if (strategy === 'paste') pasteText(host, text);
-      else if (strategy === 'beforeinput') replaceText(host, range, text);
-      else execute(host.ownerDocument, 'insertText', text);
-    });
-    if (landed(expected)) {
-      const after = currentText(host);
-      return { status: 'applied', edit: { field: host, strategy, text, before, after }, rollbacks };
+      host.focus({ preventScroll: true });
+      selectRange(range);
+      // Editors like ProseMirror read the selection on `selectionchange`.
+      await settle();
+      await editAndSettle(host, () => {
+        if (strategy === 'paste') pasteText(host, text);
+        else if (strategy === 'beforeinput') replaceText(host, range, text);
+        else execute(host.ownerDocument, 'insertText', text);
+      });
+      if (landed(expected)) {
+        const after = currentText(host);
+        return {
+          status: 'applied',
+          edit: { field: host, strategy, text, before, after },
+          rollbacks,
+        };
+      }
+      // APL-14: what you did stands; nothing is tried again over it.
+      if (you.acted()) {
+        return you.landedFirst()
+          ? {
+              status: 'applied',
+              edit: { field: host, strategy, text, before, after: expected },
+              rollbacks,
+            }
+          : { status: 'failed', rollbacks };
+      }
+      if (back()) continue;
+      rollbacks += 1;
+      if (!(await restore(host, back, strategy, before))) return { status: 'failed', rollbacks };
     }
-    if (back()) continue;
-    rollbacks += 1;
-    if (!(await restore(host, back, strategy, before))) return { status: 'failed', rollbacks };
+    return { status: 'unsupported', rollbacks };
+  } finally {
+    you.stop();
   }
-  return { status: 'unsupported', rollbacks };
 }
 
 // ---------------------------------------------------------------------------

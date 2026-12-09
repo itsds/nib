@@ -124,6 +124,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | APL-11 | Replacement contains `@`, `:` or `#`, which can open site autocompletes | Apply with paste (or the editor's replacement event), never typed while another way works; verify no popup is left open | 2 | E+M |
 | APL-12 | Field became read-only before you clicked Accept | Abort with a message | 2 | E |
 | APL-13 | Editors that rebuild their DOM on every change (Draft.js, Slate) | Resolve ranges right before applying; never cache ranges across ticks | 2 | E |
+| APL-14 | You undo (Ctrl+Z) or type in the field a moment after Replace or Accept, while Nib is still reading its edit back | Your input wins: an edit that had landed counts as applied, and nothing is tried again or rolled back over what you did (no second attempt that would put the text back and wipe your undo step) | 5 | E |
 
 ## RWR — Rewrite panel
 
