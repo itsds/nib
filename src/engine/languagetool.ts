@@ -7,7 +7,7 @@ import {
   wordsBefore,
 } from '../core/issues';
 import { LT_TIMEOUT_MS } from '../shared/constants';
-import { LANGUAGETOOL_MODEL, isLocalServer, serverEndpoint } from '../shared/engine-settings';
+import { LANGUAGETOOL_MODEL, isLocalServer } from '../shared/engine-settings';
 import { type ErrorCode, NibError } from '../shared/errors';
 import type { Issue, Usage } from '../shared/messages';
 import type { Category, Dialect, Formality } from '../shared/settings';
@@ -29,6 +29,13 @@ import type { CheckResult, CheckServer, ServerCheckRequest, ServerTestResult } f
 
 /** Bump when the mapping changes: it is part of the cache key, so old answers aren't reused. */
 export const LT_MAPPING_VERSION = 'lt2';
+
+/**
+ * LanguageTool's check API, after the server's base address. Written out
+ * whole so `npm run verify:build` can tell that only the background bundle
+ * holds it (PLAN 3.10 rule 11).
+ */
+export const CHECK_PATH = '/v2/check';
 
 /** At most this many of LanguageTool's fixes are kept; the pipeline keeps 3 once duplicates go. */
 const MAX_FIXES = 5;
@@ -459,7 +466,7 @@ export class LanguageToolEngine implements CheckServer {
     };
     let response: Response;
     try {
-      response = await this.#fetch(serverEndpoint(serverUrl, 'check'), {
+      response = await this.#fetch(`${serverUrl}${CHECK_PATH}`, {
         method: 'POST',
         body,
         headers: { Accept: 'application/json' },

@@ -8,7 +8,6 @@ import {
   isLoopbackHost,
   isServerUrl,
   normalizeServerUrl,
-  serverEndpoint,
   serverPattern,
   usesLanguageTool,
 } from '../../../src/shared/engine-settings';
@@ -112,13 +111,9 @@ describe('engine helpers', () => {
     expect(checkNeedsNetwork('languagetool', 'https://lt.example.org')).toBe(true);
   });
 
-  it('LTE-08: the access pattern covers every port of the host; the API paths', () => {
+  it('LTE-08: the access pattern covers every port of the host', () => {
     expect(serverPattern('http://localhost:8081')).toBe('http://localhost/*');
     expect(serverPattern('https://lt.example.org/lt')).toBe('https://lt.example.org/*');
     expect(serverPattern('http://[::1]:8081')).toBe('http://[::1]/*');
-    expect(serverEndpoint('http://localhost:8081', 'check')).toBe('http://localhost:8081/v2/check');
-    expect(serverEndpoint('https://lt.example.org/lt', 'languages')).toBe(
-      'https://lt.example.org/lt/v2/languages',
-    );
   });
 });

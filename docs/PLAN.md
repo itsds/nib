@@ -53,7 +53,7 @@ These are decided. A session may change one only by proposing it in a PR, with a
 | D-02 | Browsers | Chromium (Chrome, Edge, Brave, Arc) in v1. Firefox in Phase 6a | One engine to test; Edge and Brave run Chrome extensions unchanged |
 | D-03 | Tooling | TypeScript (strict), **WXT** framework, Vite, npm, Node.js LTS (24.x) | WXT handles MV3, hot reload, runtime content-script registration and cross-browser builds |
 | D-04 | UI | Preact, rendered inside a Shadow DOM on pages; Preact for the popup and options page; plain CSS with variables | A tiny bundle (it runs on every enabled page), and site CSS can't leak in |
-| D-05 | Engine | Claude API through the official `@anthropic-ai/sdk`, called **only** from the background service worker | The key never touches web pages, and there are no CORS problems |
+| D-05 | Engine | Claude API through the official `@anthropic-ai/sdk`, called **only** from the background service worker. **Changed in Phase 6c:** live checks may instead use a LanguageTool server you run (`POST /v2/check`), alone or as a hybrid with Claude, chosen in Options; Claude stays the default and the only rewrite engine, and LanguageTool is also called only from the background. Both answer through the same engine contract (3.7) | The key never touches web pages, and there are no CORS problems. 6c: live checks with no API key and at $0, and the text can stay on your computer; one contract keeps the issue pipeline and the UI the same for both |
 | D-06 | Models (editable in settings) | Live check: `claude-haiku-5-5`, effort `low`. Rewrite: `claude-opus-5-5`, effort `medium` | Haiku is fastest for checks that run all the time; Opus gives the best rewrites |
 | D-07 | Model output | Structured outputs (JSON schema) for checks, validated again with zod. Plain streamed text for rewrites. Never an assistant prefill. Never send `temperature`, `top_p` or `top_k` | Reliable parsing; the parameters listed are rejected by the current API |
 | D-08 | Where Nib runs | Live checking only on sites you enabled (presets offered on install). Rewrite works on **any** site when you call it (hotkey, context menu, Nib button) through `activeTab` | Privacy by default without losing reach |
@@ -280,6 +280,14 @@ Migrations: `migrate(old) -> Settings` runs on every startup. Defaults are deep-
 - Map typed SDK errors to Nib error codes in `engine/errors.ts`. Catch specific error classes first, never one broad class only.
 - Record `usage` from every response for the budget meter.
 
+**LanguageTool** (Phase 6c, `src/engine/languagetool.ts`; live checks only)
+- `POST {server}/v2/check` with `text`, `language` (the dialect; `en-IN` asks for `en-GB`), `level` (`picky` for formal sites) and the rules Nib leaves out: whitespace and typography rules that fight editors, the Oxford-spelling hints, and in casual mode the casing and style categories. One request per unit, all at once; timeout 10 s; `redirect: 'manual'`, `credentials: 'omit'`. **Test connection** sends a fixed sentence.
+- The reply is validated with zod (`software.name` must be `LanguageTool`). Each match becomes a Nib issue: the exact `original` from its offsets (UTF-16, as in JavaScript), 3 words of context each side, a category from LanguageTool's category and issue type, at most 3 fixes, and an explanation of at most 20 words. Confidence is `high` only for spelling, grammar and punctuation that LanguageTool doesn't mark as a hint, picky or style; everything else is `medium`, so "Only clear mistakes" leaves it out. Unknown words that look like names (also after a title such as "Dr."), and text that is mostly unknown words or isn't English, give no issues. A fix that only adds or removes accents gives none, nor, on a casual site, one that only changes letter case (LTE-22–LTE-24, found by the 6c.9 eval). The mapping's version (`LT_MAPPING_VERSION`, now `lt2`) is part of the cache key; a change to the mapping bumps it and comes with a `npm run eval -- --engine languagetool` report.
+- The issues then go through the same pipeline as Claude's (anchoring, masks, the dictionary, dismissals, categories, confidence, overlaps).
+- Hybrid asks both at once and keeps spelling, grammar and punctuation from LanguageTool and the rest from Claude. Claude's half is skipped without a usable key, at a budget cap or offline, and a failure there leaves LanguageTool's issues.
+- Errors: `LT_UNREACHABLE` (not running), `LT_BAD_URL` (404, 405 or a redirect), `LT_TIMEOUT`, `LT_BAD_RESPONSE` (not LanguageTool's JSON), `LT_SERVER_ERROR`, `LT_NO_ACCESS` (Chrome's access missing). Each opens Options at **Checking engine**.
+- Usage is recorded under the model `languagetool` at $0 (`src/core/cost.ts`), and never counts toward the budget.
+
 ### 3.8 Limits and tuning constants (`src/shared/constants.ts`)
 
 | Constant | Default | Notes |
@@ -307,7 +315,10 @@ Migrations: `migrate(old) -> Settings` runs on every startup. Defaults are deep-
 ```text
 permissions:                storage, scripting, activeTab, contextMenus
 host_permissions:           https://api.anthropic.com/*  + the preset sites you enable
-optional_host_permissions:  https://*/*  http://*/*      (requested per site when you enable one)
+optional_host_permissions:  https://*/*  http://*/*      (requested per site when you enable one, and, since
+                            Phase 6c, for your LanguageTool server's host when you choose LanguageTool
+                            or hybrid or change its address; never at install. Given back when neither
+                            the engine nor an enabled site on that host needs it)
 content scripts:            none static; registered at runtime per enabled site
                             (allFrames: true, matchOriginAsFallback: true)
 commands:                   open-panel (Ctrl+Shift+Space), next-issue (Alt+Shift+J; Chrome 158 keeps Alt+Shift+N for itself, EXT-13), toggle-site (no default key)
@@ -326,6 +337,7 @@ web_accessible_resources:   none (icons are inline SVG)
 8. Checked text is untrusted input to the model (prompt injection). It is JSON-encoded, the system prompt says it's data, and outputs are validated strictly. Output is never executed and never rendered as HTML.
 9. Minimal permissions and no remote code. Dependencies are pinned with a committed lockfile. `npm audit --audit-level=high` runs in CI.
 10. Nib never changes the editor's DOM except through the Applier. Underlines and UI live in Nib's own Shadow DOM layer.
+11. LanguageTool (Phase 6c) is called only from the background, never from a content script or a page (`verify:build` checks the bundles). Plain http is allowed only to this computer (`localhost`, `127.0.0.1`, `[::1]`); any other server needs https. Redirects are never followed, and no cookies or credentials are sent. The server gets the text being checked, the language and rule switches: never the key, the dictionary or the style profile. Its address is never logged or put in diagnostics, which say only whether it is on this computer.
 
 ---
 
@@ -578,17 +590,17 @@ Tasks
 - [x] 6c.7 Errors: the server isn't running, a wrong address, a timeout, a reply that isn't LanguageTool's, an error from the server, no access. Each has a message and a recovery action (Options at **Checking engine**), with rows and screenshots in `docs/ERRORS.md` (LTE-02–LTE-07).
 - [x] 6c.8 E2E: a fake LanguageTool server started by the Playwright fixtures (no Docker in CI) serving recorded replies; specs for LanguageTool alone with no key, hybrid (MockEngine as the Claude half), the errors, access, usage at $0 and the privacy scan. MockEngine stays as it is for every other test.
 - [x] 6c.9 Eval: `npm run eval -- --engine languagetool` runs the dataset's check cases through LanguageTool and the same pipeline. Run it against a real LanguageTool server and commit the report; prepare the hybrid run for when there is a key.
-- [ ] 6c.10 Docs and release: USAGE.md (start a server with Docker, choose an engine, what is sent, troubleshooting), PLAN D-05, 3.7, 3.9 and 3.10, the security review, README, version 1.1.0 and `CHANGELOG.md`.
+- [x] 6c.10 Docs and release: USAGE.md (start a server with Docker, choose an engine, what is sent, troubleshooting), PLAN D-05, 3.7, 3.9 and 3.10, the security review, README, version 1.1.0 and `CHANGELOG.md`.
 
 Edge cases: all `LTE-*`, and again with LanguageTool: `USR-02`, `USR-03`, `USR-06`, `LLM-03`, `LLM-04`, `LLM-11`, `TXT-07`–`TXT-11`, `TXT-15`, `PRV-01`, `PRV-04`.
 
 Exit criteria
-- [ ] `npm run check` and `npm run test:e2e` green, locally and in CI.
-- [ ] With no API key and the engine set to LanguageTool, E2E shows underlines, cards, Accept, Fix all, Dismiss, Add to dictionary, the dialect and casual mode working, and no request to the Claude engine.
-- [ ] Every `LTE-*` row has a test named by its ID.
-- [ ] Each LanguageTool error has its message, its way out and a screenshot in `docs/ERRORS.md`.
-- [ ] The LanguageTool eval report is committed (`tests/eval/reports/`).
-- [ ] PLAN 3.10 still holds: content scripts make no requests, the server is called only from the background (`verify:build`), and no text reaches storage or logs (the security scan, run with LanguageTool).
+- [x] `npm run check` and `npm run test:e2e` green, locally and in CI.
+- [x] With no API key and the engine set to LanguageTool, E2E shows underlines, cards, Accept, Fix all, Dismiss, Add to dictionary, the dialect and casual mode working, and no request to the Claude engine.
+- [x] Every `LTE-*` row has a test named by its ID.
+- [x] Each LanguageTool error has its message, its way out and a screenshot in `docs/ERRORS.md`.
+- [x] The LanguageTool eval report is committed (`tests/eval/reports/2026-12-09-languagetool-lt2.md`, from a real LanguageTool 6.8 server). The hybrid run needs a key: `ANTHROPIC_API_KEY=… npm run eval -- --engine hybrid --arm adaptive`.
+- [x] PLAN 3.10 still holds: content scripts make no requests, the server is called only from the background (`verify:build`), and no text reaches storage or logs (the security scan, run with LanguageTool). See `docs/SECURITY-REVIEW.md`, Phase 6c.
 
 Your hands-on check: start LanguageTool with Docker, choose LanguageTool in Options with no key, and write with mistakes on a site you enabled.
 

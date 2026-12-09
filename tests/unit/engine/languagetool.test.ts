@@ -21,6 +21,7 @@ import {
   onlyCase,
   widen,
 } from '../../../src/engine/languagetool';
+import { MAX_ISSUES_PER_PARAGRAPH } from '../../../src/shared/constants';
 import { LANGUAGETOOL_MODEL } from '../../../src/shared/engine-settings';
 import { DIALECTS } from '../../../src/shared/settings';
 import { CASES } from '../../languagetool/cases';
@@ -652,5 +653,65 @@ describe('LanguageToolEngine (task 6c.2)', () => {
       ok: false,
       code: 'LT_UNREACHABLE',
     });
+  });
+});
+
+describe('the issue pipeline on LanguageTool issues (TXT-07, TXT-08, TXT-10, LLM-11)', () => {
+  const base = () => reply('clean');
+  const at = (
+    text: string,
+    from: number,
+    original: string,
+    fix: string,
+    extra: Partial<LanguageToolMatch> = {},
+  ) =>
+    match({
+      offset: text.indexOf(original, from),
+      length: original.length,
+      replacements: [{ value: fix }],
+      ...extra,
+    });
+
+  it('TXT-07: the same word twice is underlined at each place, told apart by its context', () => {
+    const text = 'I saw teh cat and later teh dog in the park.';
+    const matches = [at(text, 0, 'teh', 'the'), at(text, 8, 'teh', 'the')];
+    const issues = toLiveIssues(mapMatches({ ...base(), matches }, { text }), text);
+    expect(issues.map((i) => i.start)).toEqual([6, 24]);
+  });
+
+  it('TXT-08: every original is cut from the text at its offsets, so every recorded issue anchors', () => {
+    for (const c of CASES) {
+      const out = runPipeline(mapMatches(reply(c.name), c, c.formality), c.text, NO_FILTER);
+      expect(out.dropped['not-found'] ?? 0, c.name).toBe(0);
+    }
+  });
+
+  it('TXT-10: of two overlapping matches, the correctness one is kept', () => {
+    const text = 'Yesterday I has finished the long report for the team.';
+    const grammar = at(text, 0, 'I has', 'I have', {
+      rule: { id: 'HE_VERB_AGR', issueType: 'grammar', category: { id: 'GRAMMAR' } },
+      type: { typeName: 'Other' },
+    });
+    const style = at(text, 0, 'has finished', 'finished', {
+      rule: { id: 'REDUNDANCY', issueType: 'style', category: { id: 'STYLE' } },
+      type: { typeName: 'Other' },
+    });
+    const issues = toLiveIssues(
+      mapMatches({ ...base(), matches: [style, grammar] }, { text }),
+      text,
+    );
+    expect(issues.map((i) => [i.original, i.category])).toEqual([['I has', 'grammar']]);
+  });
+
+  it(`LLM-11: more than ${MAX_ISSUES_PER_PARAGRAPH} matches in a paragraph: the first ${MAX_ISSUES_PER_PARAGRAPH} by priority`, () => {
+    const text = Array.from({ length: 20 }, (_, i) => `Item ${i + 1} has teh value.`).join(' ');
+    const matches = Array.from({ length: 20 }, (_, i) =>
+      match({
+        offset: text.indexOf(`Item ${i + 1} has teh`) + `Item ${i + 1} has `.length,
+        length: 3,
+      }),
+    );
+    const issues = toLiveIssues(mapMatches({ ...base(), matches }, { text }), text);
+    expect(issues).toHaveLength(MAX_ISSUES_PER_PARAGRAPH);
   });
 });

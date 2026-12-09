@@ -1,6 +1,6 @@
 # Using Nib
 
-> This guide describes Nib v1.0. Nib rewrites text on any site (hotkey, the Badge, or right-click → **Rewrite with Nib**) and, on sites you turned on, checks as you write, with cards, **Fix all**, a dictionary and a style profile. A first run walks you through the key, your sites and your budget. Options also holds your sites, the writing and checking settings, a daily and a monthly budget, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts and settings export and import. What changed in each version is in [`CHANGELOG.md`](../CHANGELOG.md).
+> This guide describes Nib v1.1. Nib rewrites text on any site (hotkey, the Badge, or right-click → **Rewrite with Nib**) and, on sites you turned on, checks as you write, with cards, **Fix all**, a dictionary and a style profile. A first run walks you through the key, your sites and your budget. Live checks can also run on a free LanguageTool server on your own computer, with no API key (section 8). Options also holds your sites, the writing and checking settings, the checking engine, a daily and a monthly budget, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts and settings export and import. What changed in each version is in [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## 1. What you need (one time)
 
@@ -9,7 +9,8 @@
 | Chrome, Edge, Brave or Arc | Nib is a Chromium extension | Already installed |
 | Git | To download and update Nib | git-scm.com |
 | Node.js LTS (24.x) | To build Nib | nodejs.org |
-| An Anthropic Console account with an API key | Nib calls Claude with **your** key. API billing is separate from a claude.ai subscription | platform.claude.com → API keys |
+| An Anthropic Console account with an API key | Nib calls Claude with **your** key. API billing is separate from a claude.ai subscription. Live checks can run without one on LanguageTool (section 8); rewrites always need it | platform.claude.com → API keys |
+| Optional: Docker | To run a free LanguageTool server for live checks (section 8) | docker.com → Docker Desktop |
 | A monthly spend limit in the Console | A safety net beyond Nib's own budget cap | Console → Billing / Limits |
 
 ## 2. Install
@@ -117,9 +118,51 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 - Rewrites use Claude Opus 5.5, roughly 1–3 cents each.
 - Options → **Budget** sets a daily and a monthly cap (by your local calendar). From 80% of either, the toolbar icon shows an amber **$**, red at the cap. At a cap Nib pauses live checks; a rewrite asks you to confirm, or is blocked if **Hard stop** is on.
 - Options → **Usage** shows, for each month, the estimated cost, checks, rewrites, API calls, tokens and accepted and dismissed suggestions, by model and by day. Months before the last keep their totals only. Numbers and model names only, never text.
+- Checks by your LanguageTool server (section 8) cost $0 and never count toward the caps. **Usage** lists them as "LanguageTool (your server, free)".
 - The Console spend limit is the final safety net.
 
-## 8. Updating
+## 8. Checking with LanguageTool (free, no API key)
+
+Live checks can use a LanguageTool server on your own computer instead of Claude. It costs nothing, needs no API key, and what you type stays on your computer. Rewrites always use Claude and need your key: without one, the rewrite panel says so.
+
+**Start a LanguageTool server** (one time, with Docker Desktop or Docker Engine running):
+
+```bash
+docker run -d --name languagetool -p 8081:8010 --restart unless-stopped erikvl87/languagetool
+```
+
+The first start downloads the image, and the server then takes up to a minute to answer. From then on it starts with Docker. To check that it answers (it prints a few lines of JSON that begin with `{"software":{"name":"LanguageTool"`):
+
+```bash
+curl -s -d 'language=en-US&text=I has a apple' http://localhost:8081/v2/check
+```
+
+Without Docker: download the LanguageTool zip from languagetool.org (it needs Java 17 or later), unpack it, and in its folder run:
+
+```bash
+java -cp languagetool-server.jar org.languagetool.server.HTTPServer --port 8081
+```
+
+**Turn it on in Nib:** Options → **Checking engine**.
+
+1. The address is `http://localhost:8081` by default. Click **Test connection**: you should see ✓ with LanguageTool's version. Nib sends a fixed test sentence, never your text.
+2. Choose **LanguageTool** or **Hybrid**. Chrome asks once for access to `localhost`, which is your server: allow it. If you don't, nothing changes.
+
+| Engine | Finds | Sends what you write to | Cost | Needs |
+|---|---|---|---|---|
+| **Claude** (default) | Spelling, grammar, punctuation, word choice, clarity, tone | Anthropic | A few cents a day | Your API key |
+| **LanguageTool** | Spelling, grammar, punctuation, some style | Your LanguageTool server only | $0 | The server |
+| **Hybrid** | Spelling, grammar and punctuation from LanguageTool; word choice, clarity and tone from Claude | Both | Less than Claude alone | The server, and your key for Claude's half. Without a key, at a budget cap or offline, only LanguageTool's half runs |
+
+- **The same as with Claude:** underlines, cards, **Accept**, **Fix all**, **Dismiss**, your dictionary, the English variety (Indian English uses British spelling), casual mode (LanguageTool's capitalisation and style rules are off) and formal mode (its stricter rules are on). "Only clear mistakes" leaves out LanguageTool's hints and its stricter suggestions.
+- **Different:** LanguageTool doesn't check tone, and its explanations are its own. Unknown words that look like names (a capital letter in mid-sentence or after a title such as "Dr.", a digit, a capital inside the word) are left alone, and so are fixes that only add or remove accents ("cafe", "café"); on a casual site, so are fixes that only change capitals ("omg"). Text that isn't English isn't checked.
+- **Offline:** a server on this computer keeps checking.
+- **A server on another computer:** use its https address, for example `https://lt.example.org`. Plain http only works for this computer, so your text never crosses a network unencrypted.
+- **What is sent:** only the paragraph you're writing (a part of a long paragraph goes with the text just before it), the English variety and which rules to leave out. Your dictionary and style profile stay in Nib. Diagnostics say which engine checks and whether its server is on this computer, never its address.
+- **Access:** Chrome's access to your server is asked when you choose LanguageTool or Hybrid, or change the address, never at install. It goes back when you switch to Claude, unless a site you turned on uses the same host.
+- **The toolbar** shows no red **!** for a missing key while LanguageTool checks.
+
+## 9. Updating
 
 ```bash
 cd ~/Apps/nib && git pull && npm ci && npm run build
@@ -127,13 +170,13 @@ cd ~/Apps/nib && git pull && npm ci && npm run build
 
 Then `chrome://extensions` → Nib → **reload** (↻). Open tabs on the sites you turned on get the new version by themselves; on other sites the next hotkey press starts it.
 
-## 9. Backup and other computers
+## 10. Backup and other computers
 
 Options → **Back up and move settings** → **Export settings** saves a file with your sites, dictionary, style profile, checking and model choices and budget. Your API key is in it only if you tick **Include my API key**; anyone with that file can then use the key, so keep it private. A pause is not carried over.
 
 On another computer or Chrome profile: install Nib, then **Import settings…**. Nib shows what the file holds before anything changes; **Import** replaces all your settings (and the key, if the file has one: test it under **Anthropic API key**). Chrome asks once for access to the file's sites; any you don't allow are left out and named. A file that isn't Nib's, comes from a newer Nib, or has anything wrong in it is refused with the reasons, and nothing changes. A file from an older Nib is updated as it's read.
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
@@ -141,6 +184,11 @@ On another computer or Chrome profile: install Nib, then **Import settings…**.
 | Badge shows **$** ("budget") | You hit your daily or monthly cap. Its tooltip says which: live checks wait until midnight, or until the 1st for the monthly cap (your local time). Click the Badge → **Budget settings** to raise the cap, or wait. From 80% of a cap the toolbar icon shows an amber **$**; at the cap it turns red |
 | Badge shows **○** ("offline") | Your computer is offline; checks resume by themselves when it's back. If you are online, check your VPN or firewall (it must reach api.anthropic.com) |
 | Badge shows **‖** | Nib is paused. Popup → **Resume** |
+| Badge **!**: "Couldn't reach your LanguageTool server" | The server isn't running. Start it (`docker start languagetool`), wait a minute, then Options → **Checking engine** → **Test connection**. Check the address too |
+| "…isn't LanguageTool's API" or "…couldn't be read" | Something else answers at that address: check the port (the Docker command above uses 8081) |
+| "Your LanguageTool server took too long to answer" | It may still be starting (the first minute after Docker starts it), or the computer is busy. Checks try again at your next pause |
+| "Your LanguageTool server reported an error" | See its log: `docker logs languagetool`. Restart it with `docker restart languagetool` |
+| "Nib needs your permission to reach your LanguageTool server" | Options → **Checking engine** → **Allow access**. Chrome took it away, or it was never given |
 | Underlines slightly off after a site update | Reload the tab. If it persists, file a bug with diagnostics |
 | Nothing works after moving the folder | Load unpacked again from the new location |
 | Hotkey does nothing | Options → **Keyboard shortcuts**: if it says "Not set", Chrome or another extension has that key. Otherwise another app owns it. Choose a key at `chrome://extensions/shortcuts` |
@@ -149,7 +197,7 @@ On another computer or Chrome profile: install Nib, then **Import settings…**.
 | The Badge's tooltip says live checking is off in this field | The field holds more than 50,000 characters. Select the part you want and press `Ctrl+Shift+Space` to rewrite it |
 | Found a bug | Options → **Diagnostics** → **Copy diagnostics**, then paste it into the bug template in `docs/TESTING.md`. It holds versions, switches, counts and timings, never your text, sites or key |
 
-## 11. Privacy
+## 12. Privacy
 
 - Nib reads text only on sites you enabled, or when you call it yourself (hotkey, context menu, Scratchpad).
 - It never reads password, payment or one-time-code fields.
@@ -158,6 +206,7 @@ On another computer or Chrome profile: install Nib, then **Import settings…**.
   - **A check:** only the paragraphs that changed since the last check (a long paragraph goes in parts, each with the text just before it), your dictionary (the first 300 entries), your style profile, and switches: English variety, formality, model and effort. Never the page's address, other boxes or anything else on the page.
   - **A rewrite:** the text you chose (your selection, or the whole message), your instruction in **Custom**, your style profile and English variety.
   - Your key goes with each request, in a header, as Anthropic requires.
+- **With LanguageTool** (section 8), a check sends the changed paragraphs, the English variety and which rules to leave out to your LanguageTool server only, and nothing goes to Anthropic. In Hybrid, Claude gets what a Claude check sends. Only Nib's background talks to the server; the pages you write on never do.
 - Nothing you type is saved to disk by Nib. Answers to checks are kept in memory only, and are gone when Chrome closes. Usage holds numbers and model names; a dismissed suggestion is kept as a fingerprint; diagnostics hold timings and error codes only.
 - **Incognito:** Nib is off in incognito windows unless you allow it (`chrome://extensions` → Nib → **Details** → **Allow in Incognito**). Then it works there with the same sites, settings and key, and keeps nothing more: answers stay in memory, and usage counts and dismissed fingerprints are saved as in a normal window.
 - **Your API key** is stored in this Chrome profile's extension storage (`chrome.storage.local`), on this computer's disk, unencrypted. Content scripts and web pages can't read it, but anyone who can use this Chrome profile, or read its files, can. On a shared computer:
@@ -166,6 +215,6 @@ On another computer or Chrome profile: install Nib, then **Import settings…**.
   - Don't export the key with your settings.
   - When you're done, or if you lose control of the computer: revoke the key in the Console (Nib then shows a red **!**), and in Options → **Anthropic API key** click **Remove saved key**.
 
-## 12. Uninstall
+## 13. Uninstall
 
 `chrome://extensions` → Nib → **Remove**. Optionally revoke the API key in the Console and delete the `~/Apps/nib` folder.

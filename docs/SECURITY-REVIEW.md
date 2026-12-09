@@ -33,3 +33,21 @@ npm audit --audit-level=high
 - **APL-14 (found in this phase):** pressing Ctrl+Z straight after Replace could make Nib put the rewrite back over your undo. Not a leak, but Nib overrode what you did; fixed in `apply.ts`.
 - **What leaves your computer** (PRV-08): only the paragraphs being checked or the text you chose to rewrite, your instruction, dictionary and style profile. See `docs/USAGE.md` and the unit tests named PRV-08.
 - **Shared computer** (PRV-09): the key sits in this Chrome profile's extension storage; `docs/USAGE.md` says so and recommends a spend limit in the Anthropic Console and revoking the key if needed.
+
+## Phase 6c: LanguageTool (v1.1)
+
+Reviewed again on 2026-12-09 on branch `phase-6c-languagetool`, for the second live-check engine. **Result: every rule still holds**, with one new rule (11). The engine adds no manifest permission: the server's host is asked for through the optional host permissions sites already use.
+
+| # | Rule | How it holds with LanguageTool | Evidence | Result |
+|---|---|---|---|---|
+| 1 | The API key stays in the background | LanguageTool needs no key and never gets one: a check sends the text, the language and rule switches only. Hybrid sends the key to Anthropic alone, as before | Unit: `languagetool.test.ts` (the request body), `check.test.ts` LTE-01, LTE-16 | Holds |
+| 2 | Content scripts make no network requests | Unchanged lint bans. The server is called only by `LanguageToolEngine` in the background; content scripts get `needsKey` and `needsNetwork` in their live config, never the address. `verify:build` now fails if LanguageTool's API path (`/v2/check`) is in any bundle but `background.js` | `scripts/verify-build.mjs`; unit: `handlers.test.ts` LTE-20 | Holds |
+| 5 | Nothing is read on sites you haven't enabled | The engine changes what checks text, not where: live checks still run only on enabled sites (PRV-01) | Unit: `check.test.ts` PRV-01 | Holds |
+| 6 | No raw text on disk; metadata-only logs | LanguageTool's answers are cached by hash in `storage.session` like Claude's, per engine and address. Usage records the model `languagetool` at $0. Diagnostics name the engine and whether the server is on this computer, never its address | E2E: `languagetool.spec.ts` LTE-20, PRV-04 runs the disk scan of `security.spec.ts` (now `tests/e2e/disk.ts`) with LanguageTool: the typed word is in no file of Nib's stores, the diagnostics or the console. Unit: `diagnostics-report.test.ts` LTE-20 | Holds |
+| 7 | Messages validated, senders checked | `server.test` (Test connection) is accepted only from Nib's own pages, with the address checked by the same schema as the settings | Unit: `messages.test.ts` LTE-20, `check.test.ts` | Holds |
+| 8 | Answers validated; never rendered as HTML | The reply is validated with zod (`software.name` must be `LanguageTool`) before any match is used; anything else is `LT_BAD_RESPONSE`. Messages become plain-text explanations | Unit: `languagetool.test.ts` LTE-04; E2E: `errors.spec.ts` | Holds |
+| 9 | Minimal permissions | No new permission. Access to the server's host is asked from Options when you choose LanguageTool or hybrid or change the address, never at install, and given back when neither the engine nor an enabled site on that host needs it. Without it, no request is sent (`LT_NO_ACCESS`) | Unit: `server-access.test.ts`, `engine-actions.test.ts`, `sites.test.ts` LTE-08; E2E: `languagetool.spec.ts` LTE-07, LTE-08 | Holds |
+| 11 | **New:** LanguageTool from the background only; plain http only to this computer; no redirects or credentials | The address is normalised and refused unless it is https, or http to `localhost`, `127.0.0.1` or `[::1]` (LTE-09). Requests use `redirect: 'manual'` (a redirect is `LT_BAD_URL`, so your text never follows one), `credentials: 'omit'`, `cache: 'no-store'` and `referrerPolicy: 'no-referrer'` | Unit: `engine-settings.test.ts` LTE-09, `languagetool.test.ts` LTE-03 | Holds |
+
+Repeat it with the commands above, plus `npx playwright test languagetool errors security` and `npm run build && npm run verify:build`.
+

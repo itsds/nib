@@ -100,11 +100,6 @@ export function isLocalServer(url: string): boolean {
   }
 }
 
-/** The address of one LanguageTool API call. */
-export function serverEndpoint(url: string, path: 'check' | 'languages'): string {
-  return `${url}/v2/${path}`;
-}
-
 /**
  * The match pattern Chrome's access is asked for (LTE-08). Like a site's
  * (shared/sites.ts), it covers every port of the host: Chrome's patterns
