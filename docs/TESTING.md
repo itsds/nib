@@ -315,7 +315,7 @@ On every push and PR: `npm ci` → `npm run check` → `npm run build` → `npm 
 - [ ] CI green on `main`; the version number bumped in `package.json` (1.0.0 is in the Phase 5 PR; CI on `main` once it is merged)
 - [ ] `npm run eval` passes every gate; report committed
 - [ ] Manual checklist (section 6) passed on all Tier 1 sites; results in the PR
-- [ ] Soak test (4 h) and stress test passed (PLAN 5.2, 5.3)
+- [ ] Soak test (4 h) and stress test passed (PLAN 5.2, 5.3) (stress passed: `tests/long/reports/2026-12-08-stress.md`; soak: 122 of 240 minutes recorded with every limit met, the full run is open: PLAN 5.2)
 - [x] Security review (PLAN 3.10) done: `grep -R "innerHTML\|outerHTML\|insertAdjacentHTML\|document.write" src` is empty; the key never leaves the background; no text in storage or logs
 - [ ] No open P0/P1/P2 bugs
 - [x] `CHANGELOG.md` updated; USAGE.md matches the build
