@@ -43,6 +43,8 @@ export default defineConfig({
   zip: {
     // The sources AMO reviews next to a signed build (Phase 6a, task 6a.10):
     // what `npm ci && npm run build:firefox` needs, nothing generated.
+    // Every file but dotfiles, then two dotfiles: the Node version and npm's settings.
+    includeSources: ['**/*', '.nvmrc', '.npmrc'],
     excludeSources: [
       '.output/**',
       '.wxt/**',

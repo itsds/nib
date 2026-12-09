@@ -218,3 +218,58 @@ On another computer or Chrome profile: install Nib, then **Import settings…**.
 ## 13. Uninstall
 
 `chrome://extensions` → Nib → **Remove**. Optionally revoke the API key in the Console and delete the `~/Apps/nib` folder.
+
+## 14. Firefox
+
+Nib runs in Firefox 142 or newer, on the desktop, with the same features as in Chrome. Firefox installs only add-ons Mozilla has signed, so there are two ways in: a **temporary add-on** to try it (gone when Firefox closes), or **your own signed copy**, which stays.
+
+### Build it
+
+```bash
+cd ~/Apps/nib && npm ci && npm run build:firefox
+```
+
+The build is in `~/Apps/nib/.output/firefox-mv3`.
+
+### Try it: a temporary add-on
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on…** and pick `~/Apps/nib/.output/firefox-mv3/manifest.json`.
+3. Firefox shows Nib's permissions once; the welcome page opens.
+
+Firefox removes it when it closes, with its settings and your key; load it again to go on. For everyday use, sign your own copy.
+
+### Signing your own copy
+
+Mozilla signs Nib as an **unlisted** add-on: it isn't on addons.mozilla.org's listings, only you have the file, and signing is automatic, usually within minutes. You need a free Mozilla account.
+
+1. Sign in at `addons.mozilla.org`, open the **Developer Hub**, then **Tools** → **Manage API Keys** (the first time, accept the developer agreement). Click **Generate new credentials**. You get a **JWT issuer** (it looks like `user:12345:678`) and a **JWT secret**. Keep the secret private: it signs add-ons as you. Never put it in the repository or a file in it.
+2. In a terminal, put them in this session only (typing the secret hides it, and it stays out of your shell history):
+
+```bash
+cd ~/Apps/nib
+read -r -p "JWT issuer: " WEB_EXT_API_KEY && export WEB_EXT_API_KEY
+read -r -s -p "JWT secret: " WEB_EXT_API_SECRET && export WEB_EXT_API_SECRET && echo
+```
+
+3. Check everything first, without contacting Mozilla:
+
+```bash
+npm run sign:firefox -- --dry-run
+```
+
+It builds Nib, zips its sources, runs `verify:build` and Mozilla's linter, and prints what it would send.
+
+4. Sign:
+
+```bash
+npm run sign:firefox
+```
+
+It uploads the build and its sources (Mozilla's reviewers can rebuild it from them, as the README says) and waits for the signature. The signed `.xpi` lands in `~/Apps/nib/web-ext-artifacts/`. If it times out, the request is still on Mozilla's side: run it again a little later, or download the signed file from the Developer Hub (**My Add-ons** → Nib → **Manage Status & Versions**).
+
+5. Install it: `about:addons` → the gear → **Install Add-on From File…** → pick the `.xpi`. Firefox lists what Nib may access and asks you to agree that Nib sends the text you choose to Anthropic, or to your LanguageTool server; click **Add**.
+
+**Each new version:** a version number can be signed only once, and Mozilla keeps it. After `git pull` (or a change of your own, committed), run `npm run sign:firefox` again and install the new `.xpi` the same way: Firefox updates Nib in place and keeps your settings and key. The script refuses to sign uncommitted changes, so the sources Mozilla gets are the ones you have.
+
+When you're done signing, close the terminal or run `unset WEB_EXT_API_KEY WEB_EXT_API_SECRET`. If the secret leaks, revoke it on the same **Manage API Keys** page.

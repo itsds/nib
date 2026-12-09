@@ -10,3 +10,4 @@ package-lock.json
 public/
 *.md
 tests/languagetool/replies/
+web-ext-artifacts/
