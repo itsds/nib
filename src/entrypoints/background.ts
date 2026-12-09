@@ -18,12 +18,12 @@ import { LT_CHECKS_PER_MINUTE } from '../shared/constants';
 import { checkNeedsKey, serverPattern } from '../shared/engine-settings';
 import { createRewritePortHandler } from '../background/rewrite-port';
 import { createRouter } from '../background/router';
-import { createSecretStore } from '../background/secrets';
+import { createSecretStore, secretArea } from '../background/secrets';
 import { releaseServerAccess } from '../background/server-access';
 import { type ScriptingApi, createSiteRegistry } from '../background/sites';
 import { createTestHook } from '../background/test-hook';
 import { log } from '../shared/log';
-import { restrictLocalStorage } from '../shared/platform';
+import { BROWSER, restrictLocalStorage } from '../shared/platform';
 import { createSettingsStore } from '../shared/settings';
 import { sessionArea } from '../shared/storage';
 import { onDebugOverlayChange, readDebugOverlay } from '../debug/flag';
@@ -38,7 +38,10 @@ export default defineBackground(() => {
   );
 
   const settings = createSettingsStore();
-  const secrets = createSecretStore();
+  // Chrome: storage.local. Firefox: the extension's IndexedDB (FFX-01).
+  const secrets = createSecretStore(
+    secretArea(BROWSER, () => log.error('diag', { kind: 'secret.indexeddb', ok: false })),
+  );
   const keyStatus = createKeyStatusStore();
   const sites = createSiteRegistry({
     scripting: browser.scripting as unknown as ScriptingApi,
