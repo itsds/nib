@@ -118,33 +118,84 @@ function createNib(rdp: RdpClient, descriptor: string, parentConsole: string): N
     }, GECKO_ID).catch(() => false);
   }
 
-  // The background's console, found again after the event page restarts.
-  let console: string | null = null;
-  async function backgroundConsole(): Promise<string> {
+  // Where Nib's background runs. Firefox attaches an add-on's debugging
+  // target to its background page only if that page exists at the time;
+  // otherwise to DevTools' privileged fallback document, and it keeps that
+  // target. From there, the extension's contexts in that process are listed
+  // and the background page is reached by its inner window ID, as the
+  // console's frame picker does. Found again after the event page restarts.
+  let where: { console: string; innerWindowID?: number } | null = null;
+  const seen: string[] = [];
+
+  async function targetConsole(): Promise<string> {
+    const reply = await rdp.request(descriptor, 'getTarget');
+    const form = (reply.form ?? reply) as { consoleActor?: unknown };
+    if (typeof form.consoleActor !== 'string') {
+      throw new Error(`getTarget gave no console: ${JSON.stringify(reply).slice(0, 300)}`);
+    }
+    return form.consoleActor;
+  }
+
+  // Runs in the target's own global: the background page itself, or the
+  // fallback document, which can list the extension's pages in its process.
+  const FIND = `(() => {
+    if (typeof globalThis.nibTestRequest === 'function') return JSON.stringify({ here: true });
+    const out = { here: false, href: String(globalThis.location && globalThis.location.href), privileged: typeof ChromeUtils !== 'undefined' };
+    if (!out.privileged) return JSON.stringify(out);
+    try {
+      const { ExtensionPageChild } = ChromeUtils.importESModule('resource://gre/modules/ExtensionPageChild.sys.mjs');
+      out.contexts = [];
+      for (const [key, ctx] of ExtensionPageChild.extensionContexts || []) {
+        out.contexts.push({ key, view: ctx.viewType, id: ctx.extension && ctx.extension.id, inner: ctx.innerWindowID });
+      }
+      if (!ExtensionPageChild.extensionContexts) out.keys = Object.keys(ExtensionPageChild);
+    } catch (error) {
+      out.error = String(error);
+    }
+    return JSON.stringify(out);
+  })()`;
+
+  interface Found {
+    here: boolean;
+    contexts?: { key: unknown; view?: string; id?: string; inner?: number }[];
+  }
+
+  async function locate(): Promise<{ console: string; innerWindowID?: number } | null> {
+    const actor = await targetConsole();
+    const raw = await evaluate(rdp, actor, FIND);
+    const found = JSON.parse(String(raw)) as Found;
+    seen.push(String(raw).slice(0, 400));
+    if (found.here) return { console: actor };
+    const page = found.contexts?.find((c) => c.id === GECKO_ID && c.view === 'background');
+    const id = page?.inner ?? (typeof page?.key === 'number' ? page.key : undefined);
+    return typeof id === 'number' ? { console: actor, innerWindowID: id } : null;
+  }
+
+  async function backgroundConsole(): Promise<{ console: string; innerWindowID?: number }> {
     for (let attempt = 0; attempt < 40; attempt += 1) {
-      if (console === null) {
-        try {
-          const reply = await rdp.request(descriptor, 'getTarget');
-          console = ((reply.form ?? reply) as { consoleActor: string }).consoleActor;
-        } catch {
-          console = null;
-        }
+      if (where === null)
+        where = await locate().catch((error: unknown) => {
+          seen.push(`locate: ${String(error)}`);
+          return null;
+        });
+      if (where !== null) {
+        const target = where;
+        const ready = await evaluate(rdp, target, "typeof globalThis.nibTestRequest === 'function'")
+          .then((value) => {
+            if (value !== true) seen.push(`probe: ${JSON.stringify(value)}`);
+            return value === true;
+          })
+          .catch((error: unknown) => {
+            seen.push(`probe: ${String(error)}`);
+            return false;
+          });
+        if (ready) return target;
       }
-      if (console !== null) {
-        const ready = await evaluate(
-          rdp,
-          console,
-          "typeof globalThis.nibTestRequest === 'function'",
-        )
-          .then((value) => value === true)
-          .catch(() => false);
-        if (ready) return console;
-      }
-      console = null;
+      where = null;
       await wake();
       await sleep(250);
     }
-    throw new Error("Nib's background never came up");
+    throw new Error(`Nib's background never came up. Seen:\n${seen.slice(-6).join('\n')}`);
   }
 
   // The Chrome helpers' functions use `chrome.*` with promises; give them
@@ -240,7 +291,7 @@ function createNib(rdp: RdpClient, descriptor: string, parentConsole: string): N
     },
     async terminate() {
       await rdp.request(descriptor, 'terminateBackgroundScript');
-      console = null;
+      where = null;
     },
     async errors() {
       return parent(() => (globalThis as unknown as { __nibErrors?: string[] }).__nibErrors ?? []);

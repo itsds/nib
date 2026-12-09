@@ -237,15 +237,28 @@ async function gripValue(client: RdpClient, grip: unknown): Promise<unknown> {
 }
 
 /**
- * Evaluate `text` in a console actor (a target's JS global) and return its
- * value. The code must produce a JSON-compatible primitive (a string, as the
- * helpers below arrange). Exceptions become errors.
+ * Where to evaluate: a console actor (its target's global), or a window of
+ * that target's process by its inner window ID, as the console's frame
+ * picker does.
  */
-export async function evaluate(client: RdpClient, consoleActor: string, text: string) {
+export type EvalTarget = string | { console: string; innerWindowID?: number };
+
+/**
+ * Evaluate `text` in `target` and return its value. The code must produce a
+ * JSON-compatible primitive (a string, as the helpers below arrange).
+ * Exceptions become errors.
+ */
+export async function evaluate(client: RdpClient, target: EvalTarget, text: string) {
+  const consoleActor = typeof target === 'string' ? target : target.console;
+  const windowId = typeof target === 'string' ? undefined : target.innerWindowID;
   const results = client.collect((p) => p.from === consoleActor && p.type === 'evaluationResult');
   let result: Packet;
   try {
-    const started = await client.request(consoleActor, 'evaluateJSAsync', { text, eager: false });
+    const started = await client.request(consoleActor, 'evaluateJSAsync', {
+      text,
+      eager: false,
+      ...(windowId === undefined ? {} : { innerWindowID: windowId }),
+    });
     const resultID = started.resultID;
     result = await results
       .take((p) => p.resultID === resultID)
@@ -276,7 +289,7 @@ let calls = 0;
  */
 export async function run<T>(
   client: RdpClient,
-  consoleActor: string,
+  consoleActor: EvalTarget,
   body: string,
   args: unknown[],
   timeoutMs = 30_000,
