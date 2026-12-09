@@ -15,7 +15,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
  * are notifications, not replies.
  */
 
-type Packet = Record<string, unknown> & { from?: string };
+export type Packet = Record<string, unknown> & { from?: string };
 
 const EVENTS = new Set([
   'evaluationResult',
@@ -174,6 +174,14 @@ export class RdpClient {
     const json = JSON.stringify({ to: actor, type, ...params });
     this.socket.write(`${Buffer.byteLength(json, 'utf8')}:${json}`);
     return reply;
+  }
+
+  /** Call `listener` for every event from now on. Returns what stops it. */
+  onEvent(listener: (packet: Packet) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   /**

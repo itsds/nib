@@ -91,14 +91,53 @@ async function connect(port: number) {
   );
   if (!descriptor) throw new Error('Nib is not in the add-on list');
 
+  // Nib's documents (the background page, its other pages) as debugging
+  // targets, kept up to date: Firefox's watcher announces each one as it
+  // comes and goes, the background page again after each restart.
+  const targets = new Map<string, Frame>();
+  let watcher = '';
+  rdp.onEvent((packet) => {
+    if (packet.from !== watcher) return;
+    const form = packet.target as { actor?: unknown; consoleActor?: unknown; url?: unknown };
+    if (typeof form?.actor !== 'string') return;
+    if (packet.type === 'target-available-form' && typeof form.consoleActor === 'string') {
+      targets.set(form.actor, {
+        console: form.consoleActor,
+        url: typeof form.url === 'string' ? form.url : '',
+      });
+    } else if (packet.type === 'target-destroyed-form') {
+      targets.delete(form.actor);
+    }
+  });
+  const watcherForm = await rdp.request(descriptor.actor, 'getWatcher', {
+    isServerTargetSwitchingEnabled: true,
+    isPopupDebuggingEnabled: false,
+  });
+  if (typeof watcherForm.actor !== 'string') {
+    throw new Error(`no watcher for Nib: ${JSON.stringify(watcherForm).slice(0, 300)}`);
+  }
+  watcher = watcherForm.actor;
+  await rdp.request(watcher, 'watchTargets', { targetType: 'frame' });
+
   const processes = await rdp.request('root', 'getProcess', { id: 0 });
   const processActor = (processes.processDescriptor as { actor: string }).actor;
   const parentTarget = await rdp.request(processActor, 'getTarget');
   const parentForm = (parentTarget.process ?? parentTarget.form) as { consoleActor: string };
-  return { rdp, descriptor: descriptor.actor, parentConsole: parentForm.consoleActor };
+  return { rdp, descriptor: descriptor.actor, targets, parentConsole: parentForm.consoleActor };
 }
 
-function createNib(rdp: RdpClient, descriptor: string, parentConsole: string): Nib {
+/** A document of Nib's that the debugger can evaluate in. */
+interface Frame {
+  console: string;
+  url: string;
+}
+
+function createNib(
+  rdp: RdpClient,
+  descriptor: string,
+  targets: Map<string, Frame>,
+  parentConsole: string,
+): Nib {
   const parent: Nib['parent'] = (fn, ...args) => run(rdp, parentConsole, fn.toString(), args);
 
   async function wake(): Promise<void> {
@@ -118,80 +157,35 @@ function createNib(rdp: RdpClient, descriptor: string, parentConsole: string): N
     }, GECKO_ID).catch(() => false);
   }
 
-  // Where Nib's background runs. Firefox attaches an add-on's debugging
-  // target to its background page only if that page exists at the time;
-  // otherwise to DevTools' privileged fallback document, and it keeps that
-  // target. From there, the extension's contexts in that process are listed
-  // and the background page is reached by its inner window ID, as the
-  // console's frame picker does. Found again after the event page restarts.
-  let where: { console: string; innerWindowID?: number } | null = null;
+  // The background page's console, found again after the event page restarts.
+  let where: string | null = null;
   const seen: string[] = [];
 
-  async function targetConsole(): Promise<string> {
-    const reply = await rdp.request(descriptor, 'getTarget');
-    const form = (reply.form ?? reply) as { consoleActor?: unknown };
-    if (typeof form.consoleActor !== 'string') {
-      throw new Error(`getTarget gave no console: ${JSON.stringify(reply).slice(0, 300)}`);
-    }
-    return form.consoleActor;
+  async function isBackground(console: string): Promise<boolean> {
+    return evaluate(rdp, console, "typeof globalThis.nibTestRequest === 'function'")
+      .then((value) => value === true)
+      .catch((error: unknown) => {
+        seen.push(`probe ${console}: ${String(error)}`);
+        return false;
+      });
   }
 
-  // Runs in the target's own global: the background page itself, or the
-  // fallback document, which can list the extension's pages in its process.
-  const FIND = `(() => {
-    if (typeof globalThis.nibTestRequest === 'function') return JSON.stringify({ here: true });
-    const out = { here: false, href: String(globalThis.location && globalThis.location.href), privileged: typeof ChromeUtils !== 'undefined' };
-    if (!out.privileged) return JSON.stringify(out);
-    try {
-      const { ExtensionPageChild } = ChromeUtils.importESModule('resource://gre/modules/ExtensionPageChild.sys.mjs');
-      out.contexts = [];
-      for (const [key, ctx] of ExtensionPageChild.extensionContexts || []) {
-        out.contexts.push({ key, view: ctx.viewType, id: ctx.extension && ctx.extension.id, inner: ctx.innerWindowID });
-      }
-      if (!ExtensionPageChild.extensionContexts) out.keys = Object.keys(ExtensionPageChild);
-    } catch (error) {
-      out.error = String(error);
-    }
-    return JSON.stringify(out);
-  })()`;
-
-  interface Found {
-    here: boolean;
-    contexts?: { key: unknown; view?: string; id?: string; inner?: number }[];
-  }
-
-  async function locate(): Promise<{ console: string; innerWindowID?: number } | null> {
-    const actor = await targetConsole();
-    const raw = await evaluate(rdp, actor, FIND);
-    const found = JSON.parse(String(raw)) as Found;
-    seen.push(String(raw).slice(0, 400));
-    if (found.here) return { console: actor };
-    const page = found.contexts?.find((c) => c.id === GECKO_ID && c.view === 'background');
-    const id = page?.inner ?? (typeof page?.key === 'number' ? page.key : undefined);
-    return typeof id === 'number' ? { console: actor, innerWindowID: id } : null;
-  }
-
-  async function backgroundConsole(): Promise<{ console: string; innerWindowID?: number }> {
+  async function backgroundConsole(): Promise<string> {
+    if (where !== null && (await isBackground(where))) return where;
+    where = null;
     for (let attempt = 0; attempt < 40; attempt += 1) {
-      if (where === null)
-        where = await locate().catch((error: unknown) => {
-          seen.push(`locate: ${String(error)}`);
-          return null;
-        });
-      if (where !== null) {
-        const target = where;
-        const ready = await evaluate(rdp, target, "typeof globalThis.nibTestRequest === 'function'")
-          .then((value) => {
-            if (value !== true) seen.push(`probe: ${JSON.stringify(value)}`);
-            return value === true;
-          })
-          .catch((error: unknown) => {
-            seen.push(`probe: ${String(error)}`);
-            return false;
-          });
-        if (ready) return target;
+      // The generated background page first, newest first; then any other.
+      const frames = [...targets.values()].reverse();
+      frames.sort(
+        (a, b) => Number(b.url.includes('background')) - Number(a.url.includes('background')),
+      );
+      for (const frame of frames) {
+        if (await isBackground(frame.console)) {
+          where = frame.console;
+          return where;
+        }
       }
-      where = null;
+      seen.push(`targets: ${JSON.stringify(frames.map((f) => f.url))}`);
       await wake();
       await sleep(250);
     }
@@ -373,8 +367,8 @@ export const test = base.extend<Fixtures>({
 
   nib: async ({ context, debuggerPort }, use) => {
     void context;
-    const { rdp, descriptor, parentConsole } = await connect(debuggerPort);
-    const nib = createNib(rdp, descriptor, parentConsole);
+    const { rdp, descriptor, targets, parentConsole } = await connect(debuggerPort);
+    const nib = createNib(rdp, descriptor, targets, parentConsole);
     await nib.parent(watchErrors, UUID);
     await use(nib);
     const errors = await nib
