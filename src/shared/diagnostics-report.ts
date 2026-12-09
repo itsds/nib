@@ -1,3 +1,4 @@
+import { isLocalServer } from './engine-settings';
 import type { LogEntry } from './log';
 import type { KeyState } from './messages';
 import { CATEGORIES, type Settings } from './settings';
@@ -6,7 +7,8 @@ import { CATEGORIES, type Settings } from './settings';
  * "Copy diagnostics" (docs/PLAN.md task 4.7): a plain-text report for a bug
  * report. Nib's version, Chrome's version, the state of the key (never the
  * key), the settings as switches, counts and lengths (never the dictionary's
- * words or the style profile's text, never which sites), and the last
+ * words or the style profile's text, never which sites, never your
+ * LanguageTool server's address), and the last
  * events, which hold metadata only by construction (shared/log.ts, PRV-04).
  */
 
@@ -41,6 +43,8 @@ export function settingsSummary(settings: Settings): string[] {
   const off = CATEGORIES.filter((c) => !settings.categories[c]);
   return [
     `settings version: ${settings.schemaVersion}; set up: ${settings.onboarded ? 'yes' : 'no'}; Nib: ${settings.enabled ? 'on' : 'off'}`,
+    // The engine, and whether its server is on this computer: never the address (LTE-20).
+    `live checks: ${settings.engine.check}${settings.engine.check === 'claude' ? '' : `; LanguageTool server: ${isLocalServer(settings.engine.languageToolUrl) ? 'this computer' : 'another computer'}`}`,
     `models: check ${settings.models.check} (effort ${settings.effort.check}), rewrite ${settings.models.rewrite} (effort ${settings.effort.rewrite})`,
     `English: ${settings.dialect}; confidence: ${settings.minConfidence}; types off: ${off.length ? off.join(', ') : 'none'}`,
     `sites: ${sites.length} (${sites.filter((s) => s.live).length} checking as you type)`,

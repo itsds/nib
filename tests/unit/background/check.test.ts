@@ -7,11 +7,18 @@ import { createKeyStatusStore } from '../../../src/background/key-status';
 import { createCheckQueue } from '../../../src/background/queue';
 import type { HandlerContext } from '../../../src/background/router';
 import { createSecretStore } from '../../../src/background/secrets';
-import type { CheckRequest, CheckResult, Engine } from '../../../src/engine/engine';
+import type {
+  CheckRequest,
+  CheckResult,
+  CheckServer,
+  Engine,
+  ServerCheckRequest,
+} from '../../../src/engine/engine';
 import { MockEngine, staticScenario } from '../../../src/engine/mock';
 import { NibError } from '../../../src/shared/errors';
 import { createLogger } from '../../../src/shared/log';
 import type { Issue, RequestOf } from '../../../src/shared/messages';
+import type { CheckEngine } from '../../../src/shared/engine-settings';
 import { createSettingsStore } from '../../../src/shared/settings';
 import { memoryStorage } from '../../helpers/memory-storage';
 
@@ -53,6 +60,33 @@ const THEIR: Issue = {
   explanation: 'Use "they are" here.',
   confidence: 'high',
 };
+/** LanguageTool's answers (Phase 6c): the same grammar error in A, and a style hint in B. */
+const LT_THEIR: Issue = {
+  paragraph_id: 'a',
+  original: 'Their',
+  replacements: ["They're"],
+  context_before: '',
+  context_after: 'going',
+  category: 'grammar',
+  explanation: 'From LanguageTool.',
+  confidence: 'high',
+};
+const LT_STYLE: Issue = {
+  paragraph_id: 'b',
+  original: 'for lunch today',
+  replacements: ['for lunch'],
+  context_before: 'a apple ',
+  context_after: '.',
+  category: 'clarity',
+  explanation: 'Consider a shorter phrase.',
+  confidence: 'high',
+};
+
+function ltResult(issues: Issue[]): CheckResult {
+  const usage = { inTokens: 0, outTokens: 0, model: 'languagetool' };
+  return { issues, usage, billed: [usage], outcome: 'ok' };
+}
+
 const HAS: Issue = {
   ...THEIR,
   paragraph_id: 'b',
@@ -63,6 +97,7 @@ const HAS: Issue = {
 };
 
 type CheckFn = (request: CheckRequest) => Promise<CheckResult>;
+type ServerFn = (request: ServerCheckRequest) => Promise<CheckResult>;
 
 function result(issues: Issue[], outcome: CheckResult['outcome'] = 'ok'): CheckResult {
   const usage = { inTokens: 1_000, outTokens: 100, model: 'claude-haiku-5-5' };
@@ -71,6 +106,12 @@ function result(issues: Issue[], outcome: CheckResult['outcome'] = 'ok'): CheckR
 
 interface Options {
   check?: CheckFn;
+  /** LanguageTool's answers (Phase 6c). */
+  serverCheck?: ServerFn;
+  engine?: CheckEngine;
+  serverUrl?: string;
+  /** Chrome's access to the server (LTE-07). */
+  access?: boolean;
   online?: boolean;
   key?: string | null;
   keyState?: 'valid' | 'invalid' | 'unknown';
@@ -93,6 +134,10 @@ async function setup(options: Options = {}) {
     pausedUntil: options.paused ? NOW + 60_000 : null,
     sites: { [SITE]: { live: options.live ?? true, formality: 'casual' } },
     budget: { ...s.budget, dailyUsd: options.dailyUsd ?? s.budget.dailyUsd },
+    engine: {
+      check: options.engine ?? 'claude',
+      languageToolUrl: options.serverUrl ?? s.engine.languageToolUrl,
+    },
   }));
   if (options.key !== null) await secrets.set(options.key ?? KEY);
   if (options.keyState) await keyStatus.set(options.keyState);
@@ -107,8 +152,26 @@ async function setup(options: Options = {}) {
         )),
   );
   const engine = { kind: 'mock', testKey: vi.fn(), check, rewrite: vi.fn() } as unknown as Engine;
+  const serverCheck = vi.fn<ServerFn>(
+    options.serverCheck ??
+      ((request) =>
+        Promise.resolve(
+          ltResult(
+            [LT_THEIR, LT_STYLE].filter((i) =>
+              request.paragraphs.some((p) => p.id === i.paragraph_id),
+            ),
+          ),
+        )),
+  );
+  const serverTest = vi.fn<CheckServer['test']>(() =>
+    Promise.resolve({ ok: true, latencyMs: 12, version: '6.8' }),
+  );
+  const server: CheckServer = { kind: 'languagetool', test: serverTest, check: serverCheck };
+  const access = { allowed: options.access ?? true };
+  const hasAccess = vi.fn((_url: string) => Promise.resolve(access.allowed));
   const budget = createBudget({ settings, area: mem.area, now: () => NOW });
   const queue = createCheckQueue({ now: () => NOW });
+  const serverQueue = createCheckQueue({ now: () => NOW });
   const cache = createCheckCache({ area: session.area });
   const dismissed = createDismissStore({ area: mem.area, now: () => NOW });
   const handlers = createCheckHandlers({
@@ -116,9 +179,12 @@ async function setup(options: Options = {}) {
     secrets,
     keyStatus,
     engine,
+    server,
+    hasAccess,
     cache,
     dismissed,
     queue,
+    serverQueue,
     budget,
     log,
     isOnline: () => net.online,
@@ -139,12 +205,19 @@ async function setup(options: Options = {}) {
     request,
     failure,
     check,
+    serverCheck,
+    serverTest,
+    hasAccess,
+    access,
     budget,
     cache,
     dismissed,
     queue,
+    serverQueue,
     log,
     mem,
+    secrets,
+    keyStatus,
     settings,
     net,
     session,
@@ -488,15 +561,256 @@ describe('check.request', () => {
       secrets,
       keyStatus: createKeyStatusStore(mem.area),
       engine: mock,
+      server: { kind: 'languagetool', test: vi.fn(), check: vi.fn() },
+      hasAccess: () => Promise.resolve(true),
       cache: createCheckCache(),
       dismissed: createDismissStore({ area: mem.area }),
       queue: createCheckQueue(),
+      serverQueue: createCheckQueue(),
       budget: createBudget({ settings, area: mem.area }),
       log: createLogger(),
       isOnline: () => true,
     });
     const reply = await live['check.request'](checkRequest(), page);
     expect(reply.results.map((r) => r.issues.map((i) => i.original))).toEqual([['Their'], []]);
+  });
+});
+
+describe('LanguageTool and hybrid (Phase 6c)', () => {
+  /** Claude's answer in hybrid tests: its grammar issue in B, and a word choice in B. */
+  const LUNCH: Issue = {
+    ...HAS,
+    original: 'lunch',
+    replacements: ['dinner'],
+    context_before: 'apple for',
+    context_after: 'today',
+    category: 'word_choice',
+    explanation: 'From Claude.',
+    confidence: 'high',
+  };
+  const claudeHybrid: CheckFn = (request) =>
+    Promise.resolve(
+      result(
+        [THEIR, HAS, LUNCH].filter((i) => request.paragraphs.some((p) => p.id === i.paragraph_id)),
+      ),
+    );
+  const shown = (reply: { results: { issues: { original: string; explanation: string }[] }[] }) =>
+    reply.results.map((r) => r.issues.map((i) => `${i.original}: ${i.explanation}`));
+
+  it('LTE-01: LanguageTool needs no key: the check is answered and Claude gets nothing', async () => {
+    const { request, check, serverCheck } = await setup({ engine: 'languagetool', key: null });
+    const reply = await request(
+      checkRequest([
+        { id: 'a', text: TEXT_A },
+        { id: 'b', text: TEXT_B, contextBefore: 'Earlier.' },
+      ]),
+    );
+    expect(shown(reply)).toEqual([
+      ['Their: From LanguageTool.'],
+      ['for lunch today: Consider a shorter phrase.'],
+    ]);
+    expect(check).not.toHaveBeenCalled();
+    expect(serverCheck).toHaveBeenCalledTimes(1);
+    expect(serverCheck.mock.calls[0]?.[0]).toMatchObject({
+      serverUrl: 'http://localhost:8081',
+      dialect: 'en-US',
+      formality: 'casual',
+      paragraphs: [
+        { id: 'a', text: TEXT_A },
+        { id: 'b', text: TEXT_B, contextBefore: 'Earlier.' },
+      ],
+    });
+    // A rejected key doesn't matter either.
+    const rejected = await setup({ engine: 'languagetool', keyState: 'invalid' });
+    expect((await rejected.request()).results).toHaveLength(2);
+    expect(rejected.check).not.toHaveBeenCalled();
+  });
+
+  it("LTE-07: without Chrome's access to the server nothing is sent: LT_NO_ACCESS", async () => {
+    const { request, failure, serverCheck, hasAccess, access } = await setup({
+      engine: 'languagetool',
+      access: false,
+      serverUrl: 'http://127.0.0.1:8010',
+    });
+    expect(await failure(request())).toBe('LT_NO_ACCESS');
+    expect(serverCheck).not.toHaveBeenCalled();
+    expect(hasAccess).toHaveBeenCalledWith('http://127.0.0.1:8010');
+    // Allowed in Options: the next pause checks.
+    access.allowed = true;
+    expect((await request()).results[0]?.issues).toHaveLength(1);
+  });
+
+  it('LTE-02 to LTE-06: a LanguageTool error is the check’s error, and nothing is cached', async () => {
+    let fail = true;
+    const { request, failure, serverCheck } = await setup({
+      engine: 'languagetool',
+      serverCheck: () =>
+        fail
+          ? Promise.reject(new NibError('LT_UNREACHABLE'))
+          : Promise.resolve(ltResult([LT_THEIR])),
+    });
+    expect(await failure(request())).toBe('LT_UNREACHABLE');
+    fail = false;
+    expect(shown(await request())).toEqual([['Their: From LanguageTool.'], []]);
+    expect(serverCheck).toHaveBeenCalledTimes(2);
+  });
+
+  it('LTE-17: LanguageTool checks are recorded at $0 under LanguageTool, and a spent budget doesn’t stop them', async () => {
+    const { request, budget, serverCheck } = await setup({ engine: 'languagetool', dailyUsd: 0 });
+    expect((await budget.status()).state).toBe('stop');
+    await request();
+    expect(serverCheck).toHaveBeenCalledTimes(1);
+    const day = Object.values((await budget.usage()).days)[0];
+    expect(day).toMatchObject({ usd: 0, checks: 1, requests: 1 });
+    expect(day?.models).toEqual({
+      languagetool: { usd: 0, requests: 1, inTokens: 0, outTokens: 0 },
+    });
+  });
+
+  it('LTE-18: offline, a server on this computer keeps checking; one elsewhere waits', async () => {
+    const local = await setup({ engine: 'languagetool', online: false });
+    expect((await local.request()).results[0]?.issues).toHaveLength(1);
+    const remote = await setup({
+      engine: 'languagetool',
+      online: false,
+      serverUrl: 'https://lt.example.com',
+    });
+    expect(await remote.failure(remote.request())).toBe('OFFLINE');
+    expect(remote.serverCheck).not.toHaveBeenCalled();
+  });
+
+  it('LTE-16: hybrid keeps correctness from LanguageTool and the rest from Claude', async () => {
+    const { request, check, serverCheck } = await setup({ engine: 'hybrid', check: claudeHybrid });
+    const reply = await request();
+    // A: LanguageTool's grammar, not Claude's. B: Claude's word choice; Claude's
+    // grammar and LanguageTool's clarity hint are dropped.
+    expect(shown(reply)).toEqual([['Their: From LanguageTool.'], ['lunch: From Claude.']]);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(serverCheck).toHaveBeenCalledTimes(1);
+    // Both are cached on their own: the same text again costs nothing.
+    expect(shown(await request())).toEqual(shown(reply));
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(serverCheck).toHaveBeenCalledTimes(1);
+  });
+
+  it('LTE-16: without a usable key, at the cap or offline, hybrid shows LanguageTool’s half alone', async () => {
+    for (const options of [
+      { key: null },
+      { keyState: 'invalid' as const },
+      { dailyUsd: 0 },
+      { online: false },
+    ]) {
+      const { request, check, serverCheck } = await setup({
+        engine: 'hybrid',
+        check: claudeHybrid,
+        ...options,
+      });
+      expect(shown(await request()), JSON.stringify(options)).toEqual([
+        ['Their: From LanguageTool.'],
+        [],
+      ]);
+      expect(check).not.toHaveBeenCalled();
+      expect(serverCheck).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("LTE-16: Claude's half failing leaves LanguageTool's issues; the code is logged without text", async () => {
+    const { request, log } = await setup({
+      engine: 'hybrid',
+      check: () => Promise.reject(new NibError('OVERLOADED')),
+    });
+    expect(shown(await request())).toEqual([['Their: From LanguageTool.'], []]);
+    const entries = log.entries().filter((e) => e.event === 'engine.error');
+    expect(entries.map((e) => e.meta)).toContainEqual({ kind: 'check.hybrid', code: 'OVERLOADED' });
+    expect(JSON.stringify(log.entries())).not.toContain(TEXT_A);
+    // Anything that isn't a Nib error is logged as UNKNOWN.
+    const odd = await setup({ engine: 'hybrid', check: () => Promise.reject(new Error('odd')) });
+    await odd.request();
+    expect(odd.log.entries().map((e) => e.meta)).toContainEqual({
+      kind: 'check.hybrid',
+      code: 'UNKNOWN',
+    });
+  });
+
+  it("LTE-16: LanguageTool failing fails the check; Claude's answer is kept, so it isn't paid for twice", async () => {
+    let fail = true;
+    const { request, failure, check } = await setup({
+      engine: 'hybrid',
+      check: claudeHybrid,
+      serverCheck: (req) =>
+        fail
+          ? Promise.reject(new NibError('LT_TIMEOUT'))
+          : Promise.resolve(
+              ltResult(
+                [LT_THEIR].filter((i) => req.paragraphs.some((p) => p.id === i.paragraph_id)),
+              ),
+            ),
+    });
+    expect(await failure(request())).toBe('LT_TIMEOUT');
+    expect(check).toHaveBeenCalledTimes(1);
+    fail = false;
+    expect(shown(await request())).toEqual([
+      ['Their: From LanguageTool.'],
+      ['lunch: From Claude.'],
+    ]);
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it('LTE-21: the next check uses the engine the settings name; answers are cached per engine and address', async () => {
+    const { request, check, serverCheck, settings } = await setup();
+    const use = (engine: CheckEngine, url = 'http://localhost:8081') =>
+      settings.update((s) => ({ ...s, engine: { check: engine, languageToolUrl: url } }));
+    expect(shown(await request())[0]).toEqual(['Their: Use "they are" here.']);
+    await use('languagetool');
+    expect(shown(await request())[0]).toEqual(['Their: From LanguageTool.']);
+    expect([check.mock.calls.length, serverCheck.mock.calls.length]).toEqual([1, 1]);
+    // Back to Claude, and back to LanguageTool: both answered from the cache.
+    await use('claude');
+    await request();
+    await use('languagetool');
+    await request();
+    expect([check.mock.calls.length, serverCheck.mock.calls.length]).toEqual([1, 1]);
+    // Another server is asked again, at its own address.
+    await use('languagetool', 'http://localhost:8010');
+    await request();
+    expect(serverCheck).toHaveBeenCalledTimes(2);
+    expect(serverCheck.mock.calls[1]?.[0].serverUrl).toBe('http://localhost:8010');
+    // Hybrid reuses both engines' answers.
+    await use('hybrid');
+    await request();
+    expect([check.mock.calls.length, serverCheck.mock.calls.length]).toEqual([1, 2]);
+  });
+
+  it("LTE-06: LanguageTool's queue backs off on its own; Claude's checks go on", async () => {
+    const { request, failure, serverQueue, queue, settings, check } = await setup({
+      engine: 'languagetool',
+      serverCheck: () => Promise.reject(new NibError('RATE_LIMITED')),
+    });
+    expect(await failure(request())).toBe('RATE_LIMITED');
+    expect(serverQueue.state().backoffUntil).toBeGreaterThan(NOW);
+    expect(queue.state().backoffUntil).toBe(0);
+    await settings.update((s) => ({ ...s, engine: { ...s.engine, check: 'claude' } }));
+    expect((await request()).results).toHaveLength(2);
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it("TIM-09: a cancel stops the field's LanguageTool check too", async () => {
+    let started!: () => void;
+    const running = new Promise<void>((resolve) => (started = resolve));
+    const { handlers, request, failure } = await setup({
+      engine: 'languagetool',
+      serverCheck: ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          started();
+          signal?.addEventListener('abort', () => reject(new NibError('ABORTED')));
+        }),
+    });
+    const pending = failure(request());
+    await running;
+    expect(await handlers['check.cancel']({ type: 'check.cancel', fieldKey: 'f1' }, page)).toEqual({
+      cancelled: 1,
+    });
+    expect(await pending).toBe('ABORTED');
   });
 });
 
@@ -562,5 +876,61 @@ describe('lanes', () => {
     expect(ownerOf({})).toBe('tab:none');
     expect(laneOf({ tab: { id: 4 }, frameId: 2 }, 'f')).toBe('tab:4:2:f');
     expect(laneOf({ tab: { id: 4 } }, 'f')).toBe('tab:4:0:f');
+  });
+});
+
+describe('server.test (Options → Test connection, Phase 6c)', () => {
+  const extensionPage: HandlerContext = { sender: { id: 'x' }, fromExtensionPage: true };
+
+  it('sends the test to the address, and logs whether it is local, never the address (LTE-20)', async () => {
+    const { handlers, serverTest, log } = await setup();
+    const reply = await handlers['server.test'](
+      { type: 'server.test', url: 'http://localhost:8081' },
+      extensionPage,
+    );
+    expect(reply).toEqual({ ok: true, latencyMs: 12, version: '6.8' });
+    expect(serverTest).toHaveBeenCalledWith('http://localhost:8081');
+    const logged = JSON.stringify(log.entries());
+    expect(logged).toContain('languagetool.test');
+    expect(logged).not.toContain('localhost');
+  });
+
+  it("LTE-07: without Chrome's access it answers LT_NO_ACCESS and sends nothing", async () => {
+    const { handlers, serverTest } = await setup({ access: false });
+    const reply = await handlers['server.test'](
+      { type: 'server.test', url: 'http://localhost:8081' },
+      extensionPage,
+    );
+    expect(reply).toEqual({ ok: false, code: 'LT_NO_ACCESS' });
+    expect(serverTest).not.toHaveBeenCalled();
+  });
+
+  it('LTE-18: offline, a server on another computer is not tried; one on this computer is', async () => {
+    const { handlers, serverTest } = await setup({ online: false });
+    expect(
+      await handlers['server.test'](
+        { type: 'server.test', url: 'https://lt.example.org' },
+        extensionPage,
+      ),
+    ).toEqual({ ok: false, code: 'OFFLINE' });
+    expect(serverTest).not.toHaveBeenCalled();
+    expect(
+      await handlers['server.test'](
+        { type: 'server.test', url: 'http://127.0.0.1:8081' },
+        extensionPage,
+      ),
+    ).toMatchObject({ ok: true });
+  });
+
+  it('a failed test passes its code on', async () => {
+    const { handlers, serverTest, log } = await setup();
+    serverTest.mockResolvedValueOnce({ ok: false, code: 'LT_UNREACHABLE' });
+    expect(
+      await handlers['server.test'](
+        { type: 'server.test', url: 'http://localhost:8081' },
+        extensionPage,
+      ),
+    ).toEqual({ ok: false, code: 'LT_UNREACHABLE' });
+    expect(JSON.stringify(log.entries())).toContain('LT_UNREACHABLE');
   });
 });

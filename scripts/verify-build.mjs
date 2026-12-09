@@ -52,6 +52,10 @@ check(
   'EXT-05: incognito stays spanning (one Nib, nothing kept on disk from incognito text)',
 );
 
+/** LanguageTool's check API (src/engine/languagetool.ts, CHECK_PATH). */
+const LANGUAGETOOL_PATH = '/v2/check';
+let backgroundCallsLanguageTool = false;
+
 async function* files(root) {
   for (const entry of await readdir(root, { withFileTypes: true })) {
     const full = path.join(root, entry.name);
@@ -78,8 +82,20 @@ for await (const file of files(dir)) {
       !code.includes('anthropic-version'),
       `${name}: only the background may use the Claude SDK`,
     );
+    // PLAN 3.10 rule 11 (Phase 6c): only the background calls your LanguageTool server.
+    check(
+      !code.includes(LANGUAGETOOL_PATH),
+      `${name}: only the background may call the LanguageTool server`,
+    );
+  } else {
+    backgroundCallsLanguageTool = code.includes(LANGUAGETOOL_PATH);
   }
 }
+// The check above means something only if the background does hold the path.
+check(
+  backgroundCallsLanguageTool,
+  `background.js must hold ${LANGUAGETOOL_PATH} (the LanguageTool engine)`,
+);
 
 if (failures.length) {
   console.error(`verify-build: ${failures.length} problem(s) in ${dir}`);

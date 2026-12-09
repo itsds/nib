@@ -93,6 +93,16 @@ describe('request validation', () => {
     expect(REQUEST_ACCESS['check.request']).toBe('any');
   });
 
+  it('LTE-20: Test connection comes only from Nib’s pages, with an address the settings would accept', () => {
+    expect(REQUEST_ACCESS['server.test']).toBe('extension-page');
+    const test = (url: string) => requestSchema.safeParse({ type: 'server.test', url }).success;
+    expect(test('http://localhost:8081')).toBe(true);
+    expect(test('https://lt.example.org')).toBe(true);
+    // LTE-09: plain http only to this computer; nothing that isn't an address.
+    expect(test('http://lt.example.org')).toBe(false);
+    expect(test('javascript:alert(1)')).toBe(false);
+  });
+
   it('checks the API key format only loosely', () => {
     expect(apiKeySchema.safeParse('  sk-ant-api03-abcdefgh  ').data).toBe('sk-ant-api03-abcdefgh');
     expect(apiKeySchema.safeParse('short').success).toBe(false);

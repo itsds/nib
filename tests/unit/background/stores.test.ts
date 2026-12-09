@@ -121,4 +121,34 @@ describe('toolbar badge', () => {
     await toolbar.setKey('missing');
     expect(calls.at(-1)).toEqual({ title: 'Nib: add your API key' });
   });
+
+  it('LTE-01: no "!" for a missing key while LanguageTool checks; a rejected key still shows it', async () => {
+    const missing = fakeAction();
+    await showToolbar(missing.action, { key: 'missing', keyNeeded: false });
+    expect(missing.calls).toEqual([{ text: '' }, { title: 'Nib' }]);
+    const budget = fakeAction();
+    await showToolbar(budget.action, {
+      key: 'missing',
+      keyNeeded: false,
+      budget: { state: 'warn', limit: 'day' },
+    });
+    expect(budget.calls).toContainEqual({ text: '$' });
+    const rejected = fakeAction();
+    await showToolbar(rejected.action, { key: 'invalid', keyNeeded: false });
+    expect(rejected.calls).toContainEqual({ text: '!' });
+  });
+
+  it('LTE-01: switching the engine repaints the toolbar', async () => {
+    const { action, calls } = fakeAction();
+    const toolbar = createToolbar(action);
+    await toolbar.setKey('missing');
+    expect(calls).toContainEqual({ text: '!' });
+    await toolbar.setKeyNeeded(false);
+    expect(calls.slice(-2)).toEqual([{ text: '' }, { title: 'Nib' }]);
+    const painted = calls.length;
+    await toolbar.setKeyNeeded(false);
+    expect(calls).toHaveLength(painted);
+    await toolbar.setKeyNeeded(true);
+    expect(calls.at(-1)).toEqual({ title: 'Nib: add your API key' });
+  });
 });

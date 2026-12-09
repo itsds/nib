@@ -5,18 +5,28 @@ import { z } from 'zod';
 import { costOf, formatUsd } from '../../src/core/cost';
 import {
   type RawIssue,
+  keepsCategory,
   runPipeline,
   toDictionary,
   wordsAfter,
   wordsBefore,
 } from '../../src/core/issues';
-import type { CheckRequest, CheckResult, Engine } from '../../src/engine/engine';
+import type { CheckRequest, CheckResult, CheckServer, Engine } from '../../src/engine/engine';
+import { LT_MAPPING_VERSION, LanguageToolEngine } from '../../src/engine/languagetool';
 import {
   CHECK_MAX_TOKENS,
   CHECK_PROMPT_VERSION,
   buildCheckPrompt,
 } from '../../src/engine/prompts/check';
-import { NibError } from '../../src/shared/errors';
+import {
+  CHECK_ENGINES,
+  type CheckEngine,
+  DEFAULT_LANGUAGETOOL_URL,
+  SERVER_URL_MESSAGES,
+  isLocalServer,
+  normalizeServerUrl,
+} from '../../src/shared/engine-settings';
+import { type ErrorCode, NibError } from '../../src/shared/errors';
 import type { Usage } from '../../src/shared/messages';
 import {
   CATEGORIES,
@@ -36,6 +46,13 @@ import {
  * Two arms (PLAN 3.7): `adaptive`, the live default (thinking left to the
  * model), on which the gates are judged, and `off` (thinking disabled), to
  * compare precision, latency and cost.
+ *
+ * `--engine languagetool` sends the same items to your LanguageTool server
+ * instead (Phase 6c, task 6c.9): no key, no model, nothing billed, one arm.
+ * `--engine hybrid` runs both, keeping LanguageTool's spelling, grammar and
+ * punctuation and Claude's word choice, clarity and tone, as a live hybrid
+ * check does (LTE-16); it needs a key. The gates were set for Claude's
+ * prompt: for LanguageTool they are a comparison.
  *
  * `--dry-run` sends nothing and costs nothing: an oracle answers each item
  * with its expected fixes, through the real pipeline. That proves the
@@ -458,9 +475,12 @@ export function judge(metrics: Metrics): GateResult[] {
 
 export const ARMS = ['adaptive', 'off'] as const;
 export type Arm = (typeof ARMS)[number];
-export const ARM_LABELS: Readonly<Record<Arm, string>> = {
+/** Claude's arms, or LanguageTool's one (it has no thinking to turn off). */
+export type RunArm = Arm | 'languagetool';
+export const ARM_LABELS: Readonly<Record<RunArm, string>> = {
   adaptive: 'adaptive thinking (the live default)',
   off: 'thinking off',
+  languagetool: 'LanguageTool (no model, no thinking)',
 };
 
 /** The live check's filter: every category, high confidence only (TESTING section 5). */
@@ -488,15 +508,30 @@ export function requestFor(
   };
 }
 
+/**
+ * Codes that end the run at once: the key, the model or the account is
+ * refused, or your LanguageTool server can't be reached or isn't one. Every
+ * other error counts against the item.
+ */
+const FATAL: ReadonlySet<ErrorCode> = new Set([
+  'NO_KEY',
+  'BAD_KEY',
+  'BAD_MODEL',
+  'BILLING',
+  'LT_UNREACHABLE',
+  'LT_BAD_URL',
+  'LT_BAD_RESPONSE',
+  'LT_NO_ACCESS',
+]);
+
 export async function runItem(
-  engine: Engine,
+  check: () => Promise<CheckResult>,
   item: EvalItem,
-  request: CheckRequest,
   now: () => number,
 ): Promise<ItemRun> {
   const started = now();
   try {
-    const result = await engine.check(request);
+    const result = await check();
     const ms = now() - started;
     const raw: RawIssue[] = result.issues.map(({ paragraph_id: _id, ...issue }) => issue);
     const out = runPipeline(raw, item.text, FILTER);
@@ -510,13 +545,7 @@ export async function runItem(
       billed: result.billed,
     };
   } catch (error) {
-    // A rejected key or model ends the run; other errors count against it.
-    if (
-      error instanceof NibError &&
-      ['NO_KEY', 'BAD_KEY', 'BAD_MODEL', 'BILLING'].includes(error.code)
-    ) {
-      throw error;
-    }
+    if (error instanceof NibError && FATAL.has(error.code)) throw error;
     return {
       item,
       outcome: 'error',
@@ -544,6 +573,28 @@ async function pool<T>(tasks: readonly (() => Promise<T>)[], limit: number): Pro
   }
   await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
   return results;
+}
+
+/**
+ * A hybrid check (LTE-16): both engines, each keeping its own categories, as
+ * the background merges them before the issue pipeline. Claude's usage is
+ * the bill; LanguageTool's costs nothing. Here a failed half counts against
+ * the item, where a live check would still show LanguageTool's half.
+ */
+export async function hybridCheck(
+  server: () => Promise<CheckResult>,
+  claude: () => Promise<CheckResult>,
+): Promise<CheckResult> {
+  const [fromServer, fromClaude] = await Promise.all([server(), claude()]);
+  return {
+    issues: [
+      ...fromServer.issues.filter((i) => keepsCategory('hybrid', 'languagetool', i.category)),
+      ...fromClaude.issues.filter((i) => keepsCategory('hybrid', 'claude', i.category)),
+    ],
+    usage: fromClaude.usage,
+    billed: [...fromServer.billed, ...fromClaude.billed],
+    outcome: fromClaude.outcome,
+  };
 }
 
 /**
@@ -630,8 +681,13 @@ export function estimate(requests: readonly CheckRequest[]): Estimate {
   return { requests: requests.length, inTokens, outTokens, usd, worstUsd };
 }
 
+/** LanguageTool bills nothing. */
+function freeEstimate(requests: number): Estimate {
+  return { requests, inTokens: 0, outTokens: 0, usd: 0, worstUsd: 0 };
+}
+
 export interface ArmResult {
-  arm: Arm;
+  arm: RunArm;
   scores: ItemScore[];
   metrics: Metrics;
   gates: GateResult[];
@@ -642,6 +698,7 @@ export interface ArmResult {
 
 export interface EvalOptions {
   dryRun: boolean;
+  /** Ignored for LanguageTool alone: it has one arm. */
   arms: readonly Arm[];
   model: string;
   effort: Settings['effort']['check'];
@@ -651,14 +708,30 @@ export interface EvalOptions {
   /** Stop sending once a run has spent this much (real runs). */
   maxUsd: number;
   apiKey: string;
+  /** Which engine checks (Phase 6c): Claude by default. */
+  checkEngine?: CheckEngine;
+  /** Your LanguageTool server, normalised (languagetool and hybrid). */
+  languageToolUrl?: string;
   /** The real engine by default; tests pass their own. */
   engine?: Engine;
+  /** The real LanguageTool client by default; tests pass their own. */
+  server?: CheckServer;
   now?: () => number;
   progress?: (line: string) => void;
 }
 
+/** The LanguageTool server a run used: its version, and whether it is on this computer. */
+export interface ServerInfo {
+  version: string;
+  local: boolean;
+}
+
 export interface EvalResult {
   dryRun: boolean;
+  checkEngine: CheckEngine;
+  /** Set when LanguageTool checked (never its address: the report is committed). */
+  server?: ServerInfo;
+  /** The check prompt's version, LanguageTool's mapping's, or both. */
   promptVersion: string;
   model: string;
   effort: string;
@@ -678,19 +751,56 @@ export function selectItems(
   return limit === null ? picked : picked.slice(0, limit);
 }
 
+/** The report's name and title: what was measured, so runs of different engines don't collide. */
+export function versionOf(checkEngine: CheckEngine): string {
+  if (checkEngine === 'languagetool') return `languagetool-${LT_MAPPING_VERSION}`;
+  if (checkEngine === 'hybrid') return `hybrid-${CHECK_PROMPT_VERSION}-${LT_MAPPING_VERSION}`;
+  return CHECK_PROMPT_VERSION;
+}
+
 export async function runEval(all: readonly EvalItem[], options: EvalOptions): Promise<EvalResult> {
   const items = selectItems(all, options.groups, options.limit);
   const now = options.now ?? (() => performance.now());
-  const engine =
-    options.engine ??
-    (options.dryRun
-      ? oracleEngine(items, options.model)
-      : new (await import('../../src/engine/claude')).ClaudeEngine());
+  const checkEngine = options.checkEngine ?? 'claude';
+  const usesClaude = checkEngine !== 'languagetool';
+  const usesServer = checkEngine !== 'claude';
+  if (usesServer && options.dryRun) throw new Error('A dry run is for Claude alone');
+  const serverUrl = options.languageToolUrl ?? DEFAULT_LANGUAGETOOL_URL;
+  const server = usesServer ? (options.server ?? new LanguageToolEngine()) : null;
+  let serverInfo: ServerInfo | undefined;
+  if (server) {
+    // Test connection first: a server that isn't there stops the run before any item.
+    const tested = await server.test(serverUrl);
+    if (!tested.ok) throw new NibError(tested.code);
+    serverInfo = { version: tested.version, local: isLocalServer(serverUrl) };
+  }
+  const engine = !usesClaude
+    ? null
+    : (options.engine ??
+      (options.dryRun
+        ? oracleEngine(items, options.model)
+        : new (await import('../../src/engine/claude')).ClaudeEngine()));
   const config = { apiKey: options.apiKey, model: options.model, effort: options.effort };
   const arms: ArmResult[] = [];
   let spent = 0;
-  for (const arm of options.arms) {
-    const requests = items.map((item) => requestFor(item, arm, config));
+  const runArms: readonly RunArm[] = usesClaude ? options.arms : ['languagetool'];
+  for (const arm of runArms) {
+    const requests = items.map((item) =>
+      requestFor(item, arm === 'languagetool' ? 'adaptive' : arm, config),
+    );
+    const checkOf = (item: EvalItem, request: CheckRequest) => {
+      const fromServer = () =>
+        (server as CheckServer).check({
+          serverUrl,
+          dialect: item.dialect,
+          formality: item.formality,
+          paragraphs: request.paragraphs,
+        });
+      const fromClaude = () => (engine as Engine).check(request);
+      if (checkEngine === 'languagetool') return fromServer;
+      if (checkEngine === 'hybrid') return () => hybridCheck(fromServer, fromClaude);
+      return fromClaude;
+    };
     let capped = false;
     let done = 0;
     const runs = await pool(
@@ -708,7 +818,8 @@ export async function runEval(all: readonly EvalItem[], options: EvalOptions): P
             error: 'CAPPED',
           };
         }
-        const run = await runItem(engine, item, requests[index] as CheckRequest, now);
+        const request = requests[index] as CheckRequest;
+        const run = await runItem(checkOf(item, request), item, now);
         if (!options.dryRun) spent += run.billed.reduce((sum, usage) => sum + costOf(usage), 0);
         done += 1;
         if (done % 25 === 0 || done === items.length) {
@@ -725,7 +836,7 @@ export async function runEval(all: readonly EvalItem[], options: EvalOptions): P
       scores,
       metrics,
       gates: judge(metrics),
-      estimate: estimate(requests),
+      estimate: usesClaude ? estimate(requests) : freeEstimate(requests.length),
       capped,
     });
   }
@@ -733,7 +844,9 @@ export async function runEval(all: readonly EvalItem[], options: EvalOptions): P
   if (!judged) throw new Error('No arm to run');
   return {
     dryRun: options.dryRun,
-    promptVersion: CHECK_PROMPT_VERSION,
+    checkEngine,
+    ...(serverInfo ? { server: serverInfo } : {}),
+    promptVersion: versionOf(checkEngine),
     model: options.model,
     effort: options.effort,
     items,
@@ -766,14 +879,28 @@ export function renderReport(result: EvalResult, date: string): string {
     `# Check eval: ${result.promptVersion}, ${date}${result.dryRun ? ' (dry run)' : ''}`,
     '',
   ];
+  const where = (info: ServerInfo) =>
+    `LanguageTool ${info.version} (a server on ${info.local ? 'this' : 'another'} computer), mapping \`${LT_MAPPING_VERSION}\``;
+  if (result.server) {
+    out.push(
+      `> **${result.checkEngine === 'hybrid' ? 'Hybrid' : 'LanguageTool'}.** The gates were set for Claude's check prompt (docs/TESTING.md section 5). LanguageTool finds spelling, grammar, punctuation and some style, never tone, so ${result.checkEngine === 'hybrid' ? 'they judge the two halves together' : 'read them as a comparison: they gate no release'}.`,
+      '',
+    );
+  }
   if (result.dryRun) {
     out.push(
       '> **Dry run: no request was sent and nothing was spent.** The "model" is an oracle that answers each item with its expected fixes; they go through the real issue pipeline (minConfidence: high). This proves the dataset and the harness, not the prompt. The gates below are the harness checking itself; the real gates need `npm run eval` with `ANTHROPIC_API_KEY` set.',
       '',
     );
   }
+  const engineLine =
+    result.checkEngine === 'languagetool' && result.server
+      ? `- Engine: ${where(result.server)}; no model, no key, nothing billed; dialect and formality per item`
+      : result.checkEngine === 'hybrid' && result.server
+        ? `- Engine: hybrid. Spelling, grammar and punctuation from ${where(result.server)}; word choice, clarity and tone from \`${result.model}\`, effort \`${result.effort}\`; dialect and formality per item`
+        : `- Model: \`${result.model}\`, effort \`${result.effort}\`; dialect and formality per item`;
   out.push(
-    `- Model: \`${result.model}\`, effort \`${result.effort}\`; dialect and formality per item`,
+    engineLine,
     `- Items: ${result.items.length} (${counts})`,
     `- Arms: ${result.arms.map((a) => ARM_LABELS[a.arm]).join('; ')}`,
     `- Result: **${result.pass ? 'every gate passes' : 'a gate fails'}** (judged on ${ARM_LABELS[judged.arm]})`,
@@ -892,8 +1019,12 @@ export function reportPath(result: EvalResult, date: string, dir = REPORT_DIR): 
 export const USAGE = `Usage: npm run eval -- [options]
 
   --dry-run            Send nothing: check the dataset and this harness with an
-                       oracle, and estimate the cost of a real run.
-  --arm <name>         adaptive, off or both (default: both)
+                       oracle, and estimate the cost of a real run (Claude only).
+  --engine <name>      claude, languagetool or hybrid (default: claude).
+                       languagetool needs no key and costs nothing; hybrid
+                       needs a key and bills only Claude's half.
+  --lt-url <address>   Your LanguageTool server (default: ${DEFAULT_LANGUAGETOOL_URL})
+  --arm <name>         adaptive, off or both (default: both; not for languagetool)
   --group <names>      Only these groups, comma-separated (${GROUPS.join(', ')})
   --limit <n>          Only the first n items
   --model <id>         The check model (default: Nib's default)
@@ -903,12 +1034,14 @@ export const USAGE = `Usage: npm run eval -- [options]
   --no-report          Don't write a report file
   --help               This text
 
-A real run needs ANTHROPIC_API_KEY in the environment. The key is never printed
-or written anywhere. Exit code: 0 every gate passes, 1 a gate fails, 2 usage or
+A real run with Claude (claude or hybrid) needs ANTHROPIC_API_KEY in the
+environment. The key is never printed or written anywhere. Exit code: 0 every gate passes, 1 a gate fails, 2 usage or
 key problem.`;
 
 export interface CliOptions {
   dryRun: boolean;
+  checkEngine: CheckEngine;
+  languageToolUrl: string;
   arms: Arm[];
   groups: Group[] | null;
   limit: number | null;
@@ -924,6 +1057,8 @@ export function parseArgs(args: readonly string[]): CliOptions {
   const defaults = defaultSettings();
   const options: CliOptions = {
     dryRun: false,
+    checkEngine: 'claude',
+    languageToolUrl: DEFAULT_LANGUAGETOOL_URL,
     arms: [...ARMS],
     groups: null,
     limit: null,
@@ -944,9 +1079,26 @@ export function parseArgs(args: readonly string[]): CliOptions {
     if (!Number.isFinite(n) || n <= 0) throw new Error(`${flag} must be a positive number`);
     return n;
   };
+  let armGiven = false;
   for (let i = 0; i < args.length; i += 1) {
     const flag = args[i];
     switch (flag) {
+      case '--engine': {
+        const name = value(i, flag);
+        i += 1;
+        if (!(CHECK_ENGINES as readonly string[]).includes(name)) {
+          throw new Error('--engine must be claude, languagetool or hybrid');
+        }
+        options.checkEngine = name as CheckEngine;
+        break;
+      }
+      case '--lt-url': {
+        const url = normalizeServerUrl(value(i, flag));
+        i += 1;
+        if (!url.ok) throw new Error(`--lt-url: ${SERVER_URL_MESSAGES[url.problem]}`);
+        options.languageToolUrl = url.url;
+        break;
+      }
       case '--dry-run':
         options.dryRun = true;
         break;
@@ -959,6 +1111,7 @@ export function parseArgs(args: readonly string[]): CliOptions {
       case '--arm': {
         const arm = value(i, flag);
         i += 1;
+        armGiven = true;
         if (arm === 'both') options.arms = [...ARMS];
         else if ((ARMS as readonly string[]).includes(arm)) options.arms = [arm as Arm];
         else throw new Error(`--arm must be adaptive, off or both`);
@@ -1001,6 +1154,14 @@ export function parseArgs(args: readonly string[]): CliOptions {
         throw new Error(`Unknown option: ${flag ?? ''}`);
     }
   }
+  if (options.dryRun && options.checkEngine !== 'claude') {
+    throw new Error(
+      '--dry-run goes with --engine claude: LanguageTool sends nothing to Anthropic and costs nothing, so run it for real',
+    );
+  }
+  if (armGiven && options.checkEngine === 'languagetool') {
+    throw new Error('--arm is for Claude: LanguageTool has no thinking to turn off');
+  }
   return options;
 }
 
@@ -1013,6 +1174,7 @@ export interface MainDeps {
   out?: (text: string) => void;
   err?: (text: string) => void;
   engine?: Engine;
+  server?: CheckServer;
   date?: Date;
   reportDir?: string;
   dataset?: EvalItem[];
@@ -1038,9 +1200,10 @@ export async function main(
     return 0;
   }
   const apiKey = env.ANTHROPIC_API_KEY?.trim() ?? '';
-  if (!cli.dryRun && !apiKey) {
+  const usesClaude = cli.checkEngine !== 'languagetool';
+  if (usesClaude && !cli.dryRun && !apiKey) {
     err(
-      'No API key: a real run needs ANTHROPIC_API_KEY in the environment (it is never printed or saved).\nTo check the dataset and the harness without spending anything: npm run eval -- --dry-run',
+      `No API key: a real run${cli.checkEngine === 'hybrid' ? ' of hybrid' : ''} needs ANTHROPIC_API_KEY in the environment (it is never printed or saved).\nTo check the dataset and the harness without spending anything: npm run eval -- --dry-run\nLanguageTool alone needs no key: npm run eval -- --engine languagetool`,
     );
     return 2;
   }
@@ -1049,7 +1212,9 @@ export async function main(
   out(
     cli.dryRun
       ? `Nib eval (dry run): ${dataset.length} items, prompt ${CHECK_PROMPT_VERSION}. No request is sent.`
-      : `Nib eval: ${dataset.length} items, prompt ${CHECK_PROMPT_VERSION}, model ${cli.model}. Spending cap ${formatUsd(cli.maxUsd)}.`,
+      : cli.checkEngine === 'languagetool'
+        ? `Nib eval: ${dataset.length} items through your LanguageTool server at ${cli.languageToolUrl}, mapping ${LT_MAPPING_VERSION}. Nothing goes to Anthropic; it costs nothing.`
+        : `Nib eval: ${dataset.length} items, ${cli.checkEngine === 'hybrid' ? `hybrid with LanguageTool at ${cli.languageToolUrl}, ` : ''}prompt ${CHECK_PROMPT_VERSION}, model ${cli.model}. Spending cap ${formatUsd(cli.maxUsd)}.`,
   );
   let result: EvalResult;
   try {
@@ -1062,13 +1227,20 @@ export async function main(
       limit: cli.limit,
       concurrency: cli.concurrency,
       maxUsd: cli.maxUsd,
-      apiKey: cli.dryRun ? '' : apiKey,
+      apiKey: cli.dryRun || !usesClaude ? '' : apiKey,
+      checkEngine: cli.checkEngine,
+      languageToolUrl: cli.languageToolUrl,
       ...(deps.engine ? { engine: deps.engine } : {}),
+      ...(deps.server ? { server: deps.server } : {}),
       progress: err,
     });
   } catch (error) {
     const code = error instanceof NibError ? error.code : 'UNKNOWN';
-    err(`The eval stopped: ${code}. Check the key and the model (npm run eval -- --help).`);
+    err(
+      code.startsWith('LT_')
+        ? `The eval stopped: ${code}. Is your LanguageTool server running at ${cli.languageToolUrl}? Start it as docs/USAGE.md section 8 says, or give its address with --lt-url.`
+        : `The eval stopped: ${code}. Check the key and the model (npm run eval -- --help).`,
+    );
     return 2;
   }
   for (const arm of result.arms) {
@@ -1094,6 +1266,12 @@ export async function main(
     writeFileSync(file, renderReport(result, localDate(date)));
     out(`Report: ${path.relative(process.cwd(), file)}`);
   }
-  out(result.pass ? 'Every gate passes.' : 'A gate fails.');
+  out(
+    result.pass
+      ? 'Every gate passes.'
+      : result.checkEngine === 'languagetool'
+        ? "A gate fails. The gates were set for Claude's prompt: for LanguageTool they are a comparison (see the report)."
+        : 'A gate fails.',
+  );
   return result.pass ? 0 : 1;
 }

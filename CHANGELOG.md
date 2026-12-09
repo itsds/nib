@@ -2,6 +2,28 @@
 
 All notable changes to Nib. Versions follow [semantic versioning](https://semver.org); each phase of `docs/PLAN.md` is one release. Dates are when the phase was merged; 1.0.0 is dated by its tag.
 
+## [1.1.0] — LanguageTool engine (Phase 6c)
+
+Live checks can now run on a free LanguageTool server on your own computer, with no API key. Claude stays the default, and rewrites always use Claude.
+
+### Added
+
+- Options → **Checking engine**: **Claude** (the default), **LanguageTool** or **Hybrid** (spelling, grammar and punctuation from LanguageTool; word choice, clarity and tone from Claude). It says what each sends where, takes your server's address (`http://localhost:8081` by default; plain http only on this computer), and has **Test connection**, which sends a fixed sentence, never your text.
+- LanguageTool's suggestions work like Claude's: underlines, cards, **Accept**, **Fix all**, **Dismiss**, your dictionary, the English variety, casual and formal sites, and "Only clear mistakes". Names it doesn't know (also after "Dr.", "Ms." and other titles) and text that isn't English are left alone, and so are fixes that only add accents ("cafe" → "café") or, on casual sites, only change capitals.
+- With LanguageTool alone, Nib works fully without a key: no red **!** for a missing key, and the rewrite panel says plainly that rewrites need one. In Hybrid without a key, at a budget cap or offline, LanguageTool's half still runs.
+- A server on this computer keeps checking while you're offline.
+- LanguageTool checks cost $0: **Usage** lists them as "LanguageTool (your server, free)", and they never count toward your budget.
+- Six new errors, each with its message and a button to **Checking engine**: the server isn't running, a wrong address, too slow, an answer that isn't LanguageTool's, an error from the server, and no access (`docs/ERRORS.md`).
+- `npm run eval -- --engine languagetool` runs the eval dataset through your LanguageTool server; `--engine hybrid` (needs a key) runs both halves. The first report, from a LanguageTool 6.8 server (`tests/eval/reports/2026-12-09-languagetool-lt2.md`): precision 84.7% and recall 68.6%, below the gates set for Claude (90% and 80%), so LanguageTool catches fewer mistakes than Claude and gives more wrong ones; false alarms 4.4%, anchoring, injection and non-English text pass; 0.06 s a check; $0.
+- `verify:build` fails if any bundle but the background holds LanguageTool's endpoint, or if the background doesn't.
+- The user guide explains how to start LanguageTool with Docker (`docs/USAGE.md`, section 8).
+
+### Changed
+
+- Locked decision D-05: live checks may use LanguageTool as well as Claude (`docs/PLAN.md`, section 2). Chrome's access to your server's host is asked for when you choose LanguageTool or Hybrid, never at install, and given back when you switch back to Claude, unless a site you turned on uses the same host (PLAN 3.9).
+- Turning off a site no longer takes away access that another site on the same host, or your LanguageTool server, still needs.
+- The diagnostics report says which engine checks and whether its server is on this computer, never its address.
+
 ## [1.0.0] — Hardening and release (Phase 5)
 
 The first version ready for daily use. Nothing new to learn: Phase 5 hardens what Phases 0–4 built and adds the evidence that it holds.

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { browser } from 'wxt/browser';
 import { MAX_BATCH, MAX_DICTIONARY_WORD, MAX_REWRITE_CHARS, OPTIONS_SECTIONS } from './constants';
+import { languageToolUrlSchema } from './engine-settings';
 import { ERROR_CODES, NibError, type ErrorCode } from './errors';
 import { isOrigin } from './guards';
 import { COMMAND_NAMES, CONTENT_DIAG_KINDS, LOG_EVENTS, LOG_LEVELS } from './log';
@@ -162,6 +163,11 @@ export const requestSchema = z.discriminatedUnion('type', [
   /** The diagnostics page (task 4.7): the last events, metadata only. */
   z.object({ type: z.literal('diag.list') }),
   z.object({ type: z.literal('diag.clear') }),
+  /**
+   * Options → Test connection (Phase 6c): the background sends a fixed
+   * sentence to the LanguageTool server at this address, never your text.
+   */
+  z.object({ type: z.literal('server.test'), url: languageToolUrlSchema }),
 ]);
 
 export type Request = z.infer<typeof requestSchema>;
@@ -193,6 +199,7 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'settings.import': 'extension-page',
   'diag.list': 'extension-page',
   'diag.clear': 'extension-page',
+  'server.test': 'extension-page',
 };
 
 /** `missing`: no key saved. `unknown`: saved but not tested yet. */
@@ -210,6 +217,16 @@ export const liveConfigSchema = z
     hoverDelayMs: z.number().int().nonnegative(),
     /** Hide the browser's own spelling underlines in the fields Nib checks (task 4.9). */
     hideSpellcheck: z.boolean(),
+    /**
+     * Phase 6c: live checks need your API key (Claude). LanguageTool and
+     * hybrid don't: hybrid's LanguageTool half works without one (LTE-01).
+     */
+    needsKey: z.boolean(),
+    /**
+     * Live checks wait for a connection: Claude, or a LanguageTool server on
+     * another computer (LTE-18). Never the server's address (LTE-20).
+     */
+    needsNetwork: z.boolean(),
   })
   .strict();
 export type LiveConfigMessage = z.infer<typeof liveConfigSchema>;
@@ -293,6 +310,10 @@ export const responseSchemas = {
     ),
   }),
   'diag.clear': z.object({ cleared: z.literal(true) }),
+  'server.test': z.discriminatedUnion('ok', [
+    z.object({ ok: z.literal(true), latencyMs: z.number().nonnegative(), version: z.string() }),
+    z.object({ ok: z.literal(false), code: errorCodeSchema }),
+  ]),
 } satisfies Record<RequestType, z.ZodType>;
 
 export type ResponseOf<T extends RequestType> = z.infer<(typeof responseSchemas)[T]>;

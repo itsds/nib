@@ -64,6 +64,26 @@ describe('settings file (task 4.8, EXT-06)', () => {
     expect(result.ok && result.settings.dictionary).toEqual(['Kubernetes', 'Anthropic']);
   });
 
+  it('LTE-19: a version 2 file gets the default engine; a version 3 file carries its engine both ways', () => {
+    const v2: Record<string, unknown> = { ...mine(), schemaVersion: 2 };
+    delete v2.engine;
+    const old = parseSettingsFile(file(v2));
+    expect(old.ok && old.settings.engine).toEqual({
+      check: 'claude',
+      languageToolUrl: 'http://localhost:8081',
+    });
+    const engine = { check: 'languagetool' as const, languageToolUrl: 'http://127.0.0.1:8010' };
+    const back = parseSettingsFile(buildSettingsFile({ ...mine(), engine }, NOW));
+    expect(back.ok && back.settings.engine).toEqual(engine);
+    // A file is checked strictly: an address Nib wouldn't store is refused with where.
+    const bad = refused(
+      parseSettingsFile(
+        file({ ...mine(), engine: { check: 'languagetool', languageToolUrl: 'ftp://x' } }),
+      ),
+    );
+    expect(bad.reason).toBe('invalid');
+  });
+
   it('refuses what is not a Nib settings file', () => {
     expect(refused(parseSettingsFile('not json')).reason).toBe('not-json');
     expect(refused(parseSettingsFile('[]')).reason).toBe('not-nib');
@@ -73,7 +93,7 @@ describe('settings file (task 4.8, EXT-06)', () => {
 
   it('refuses a file or settings from a newer Nib', () => {
     expect(refused(parseSettingsFile(file(mine(), { version: 2 }))).reason).toBe('newer');
-    expect(refused(parseSettingsFile(file({ ...mine(), schemaVersion: 3 }))).reason).toBe('newer');
+    expect(refused(parseSettingsFile(file({ ...mine(), schemaVersion: 4 }))).reason).toBe('newer');
     expect(describeRefusal({ ok: false, reason: 'newer' })).toContain('newer version of Nib');
   });
 

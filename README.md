@@ -1,8 +1,8 @@
 # Nib
 
-A personal, Grammarly-style writing assistant for the browser. Nib underlines real mistakes as you type in Gmail, claude.ai, LinkedIn, Slack and more, fixes them in one click, and rewrites a selection or a whole message on demand: polish, professional, friendly, concise. It runs on the Claude API with your own key.
+A personal, Grammarly-style writing assistant for the browser. Nib underlines real mistakes as you type in Gmail, claude.ai, LinkedIn, Slack and more, fixes them in one click, and rewrites a selection or a whole message on demand: polish, professional, friendly, concise. It runs on the Claude API with your own key, or, for live checks, on a free LanguageTool server you run yourself, with no key at all.
 
-**Status:** v1.0 release candidate. Phases 0 to 4 are done, and Phase 5 (hardening and release v1.0) is done except for the steps that need a person or an API key: the manual checklist on real sites, the full 4-hour soak, the final prompt eval, three days of real use and the `v1.0.0` tag. See [CHANGELOG.md](CHANGELOG.md). Nib tests and saves your API key and rewrites text on any site: the hotkey, the Nib badge or the context menu open a panel that streams a rewrite you can Replace, Insert below or Copy, and `Ctrl+Z` undoes it. On sites you turn on, Nib checks as you write: after a pause it underlines mistakes in red, blue or violet, a card offers the fix with Accept, Dismiss, Add to dictionary and Turn off, the Badge counts the suggestions and offers **Fix all**, and sending a message clears its underlines. A first run walks you through the key, your sites and a budget. Options manages your sites, dictionary, style profile and checking settings, daily and monthly caps with a hard stop, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts, and settings export and import. The popup turns Nib on or off per site, sets its formality, pauses it, shows the day's and month's spend and has a Scratchpad, and there is a practice page. Nib reads every common editor exactly (Gmail, Outlook, ProseMirror, Lexical, Quill, Draft.js, Slate, TinyMCE, CKEditor 5, frames and shadow roots) and edits only the characters a fix changes. See the status table in [CLAUDE.md](CLAUDE.md) and the phases in [docs/PLAN.md](docs/PLAN.md).
+**Status:** v1.1. Phases 0 to 4 are done, and Phase 5 (hardening and release v1.0) is done except for the steps that need a person or an API key: the manual checklist on real sites, the full 4-hour soak, the final prompt eval, three days of real use and the `v1.0.0` tag. Phase 6c adds a second live-check engine: a LanguageTool server you run (Docker or Java), alone or as a hybrid with Claude, chosen in Options → **Checking engine**. Rewrites always use Claude. See [CHANGELOG.md](CHANGELOG.md). Nib tests and saves your API key and rewrites text on any site: the hotkey, the Nib badge or the context menu open a panel that streams a rewrite you can Replace, Insert below or Copy, and `Ctrl+Z` undoes it. On sites you turn on, Nib checks as you write: after a pause it underlines mistakes in red, blue or violet, a card offers the fix with Accept, Dismiss, Add to dictionary and Turn off, the Badge counts the suggestions and offers **Fix all**, and sending a message clears its underlines. A first run walks you through the key, your sites and a budget. Options manages your sites, dictionary, style profile and checking settings, daily and monthly caps with a hard stop, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts, and settings export and import. The popup turns Nib on or off per site, sets its formality, pauses it, shows the day's and month's spend and has a Scratchpad, and there is a practice page. Nib reads every common editor exactly (Gmail, Outlook, ProseMirror, Lexical, Quill, Draft.js, Slate, TinyMCE, CKEditor 5, frames and shadow roots) and edits only the characters a fix changes. See the status table in [CLAUDE.md](CLAUDE.md) and the phases in [docs/PLAN.md](docs/PLAN.md).
 
 ## Quick start
 
@@ -20,6 +20,8 @@ cd ~/Apps/nib && npm ci && npm run build
 2. The Nib options page opens. Paste your Anthropic API key (Console → API keys) and click **Test**. You should see ✓.
 3. Set a monthly spend limit in the Anthropic Console as a safety net.
 
+No key yet? Live checks can run on LanguageTool, free and on your computer: start it with `docker run -d --name languagetool -p 8081:8010 --restart unless-stopped erikvl87/languagetool`, then choose **LanguageTool** in Options → **Checking engine** and click **Test connection**. Rewrites still need a key. [docs/USAGE.md](docs/USAGE.md) section 8 has the details.
+
 [docs/USAGE.md](docs/USAGE.md) has the full guide.
 
 ## Development
@@ -34,9 +36,9 @@ cd ~/Apps/nib && npm ci && npm run build
 | `npm run build:debug` | A developer build with the debug overlay, in `.output/chrome-mv3-debug` |
 | `npm run zip` | Zips the production build for a release |
 | `npm run verify:build` | Checks the production build: manifest, no mock code, the key stays in the background |
-| `npm run eval` | Prompt-quality eval against the real API (needs `ANTHROPIC_API_KEY`; costs cents). `npm run eval -- --dry-run` is free |
+| `npm run eval` | Prompt-quality eval against the real API (needs `ANTHROPIC_API_KEY`; costs cents). `npm run eval -- --dry-run` is free, and so is `npm run eval -- --engine languagetool` against your LanguageTool server |
 
-Unit and E2E tests never call the Claude API. Only `npm run eval` does, and it prints what it spent.
+Unit and E2E tests never call the Claude API. Only `npm run eval` does, and it prints what it spent. E2E tests for LanguageTool use a fake server the fixtures start, with replies recorded from a real one: no Docker and no network.
 
 | Document | Contents |
 |---|---|

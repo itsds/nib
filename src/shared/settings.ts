@@ -9,6 +9,12 @@ import {
   MAX_STYLE_PROFILE_CHARS,
   STORAGE_KEYS,
 } from './constants';
+import {
+  CHECK_ENGINES,
+  type CheckEngine,
+  DEFAULT_LANGUAGETOOL_URL,
+  languageToolUrlSchema,
+} from './engine-settings';
 import { MODEL_ID_RE, isOrigin, isRecord } from './guards';
 import {
   type KeyValueArea,
@@ -19,7 +25,7 @@ import {
 } from './storage';
 
 /** Settings schema (docs/PLAN.md section 3.6). The API key is never part of it. */
-export const SETTINGS_VERSION = 2;
+export const SETTINGS_VERSION = 3;
 
 export const DIALECTS = ['en-US', 'en-GB', 'en-IN', 'en-AU', 'en-CA'] as const;
 export const CATEGORIES = [
@@ -55,6 +61,14 @@ export const settingsSchema = z.object({
   effort: z.object({
     check: z.enum(['low', 'medium']),
     rewrite: z.enum(['low', 'medium', 'high']),
+  }),
+  /**
+   * The live-check engine and your LanguageTool server (version 3, Phase 6c).
+   * Rewrites always use Claude.
+   */
+  engine: z.object({
+    check: z.enum(CHECK_ENGINES),
+    languageToolUrl: languageToolUrlSchema,
   }),
   categories: z.object({
     spelling: z.boolean(),
@@ -97,6 +111,7 @@ export function defaultSettings(): Settings {
     dialect: 'en-US',
     models: { check: DEFAULT_MODELS.check, rewrite: DEFAULT_MODELS.rewrite },
     effort: { check: 'low', rewrite: 'medium' },
+    engine: defaultEngine(),
     categories: {
       spelling: true,
       grammar: true,
@@ -124,6 +139,10 @@ export function defaultSettings(): Settings {
   };
 }
 
+export function defaultEngine(): { check: CheckEngine; languageToolUrl: string } {
+  return { check: 'claude', languageToolUrl: DEFAULT_LANGUAGETOOL_URL };
+}
+
 const DEFAULT_SITE: SiteSettings = { live: true, formality: 'neutral' };
 
 // ---------------------------------------------------------------------------
@@ -142,6 +161,9 @@ const MIGRATIONS: Readonly<Record<number, (old: RawSettings) => RawSettings>> = 
   // Version 2 (Phase 4) adds `onboarded`. Settings saved by an earlier Nib were
   // set up already: first-run setup isn't offered again.
   1: (old) => ({ ...old, schemaVersion: 2, onboarded: true }),
+  // Version 3 (Phase 6c) adds the live-check engine: Claude, as before, and
+  // LanguageTool's default address (LTE-19).
+  2: (old) => ({ ...old, schemaVersion: 3, engine: defaultEngine() }),
 };
 
 /** The version a stored value claims, or 0 when it has none. */
@@ -260,6 +282,7 @@ function sanitize(src: RawSettings): Settings {
     dialect: pick(s.dialect, src.dialect, d.dialect),
     models: mergeObject(s.models.shape, src.models, d.models),
     effort: mergeObject(s.effort.shape, src.effort, d.effort),
+    engine: mergeObject(s.engine.shape, src.engine, d.engine),
     categories: mergeObject(s.categories.shape, src.categories, d.categories),
     minConfidence: pick(s.minConfidence, src.minConfidence, d.minConfidence),
     dictionary: sanitizeDictionary(src.dictionary),

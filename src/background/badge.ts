@@ -21,6 +21,12 @@ const AMBER = '#b26a00';
 /** What the toolbar icon shows: the key's state, then the budget's. */
 export interface ToolbarState {
   key: KeyState;
+  /**
+   * Whether live checks need the key: not while LanguageTool checks (alone
+   * or in hybrid), so a missing key is no reason for "!" then (LTE-01).
+   * Absent: needed.
+   */
+  keyNeeded?: boolean;
   budget?: { state: BudgetState; limit: 'day' | 'month' };
 }
 
@@ -36,8 +42,12 @@ function budgetTitle(budget: NonNullable<ToolbarState['budget']>): string {
  * (NET-01, NET-02); otherwise "$" from 80% of a budget cap, amber, then red
  * once it is reached (NET-07, task 4.5).
  */
-export async function showToolbar(action: BadgeApi, { key, budget }: ToolbarState): Promise<void> {
-  if (key === 'missing' || key === 'invalid') {
+export async function showToolbar(
+  action: BadgeApi,
+  { key, keyNeeded = true, budget }: ToolbarState,
+): Promise<void> {
+  // A rejected key is always worth fixing; a missing one only while checks need it.
+  if (key === 'invalid' || (key === 'missing' && keyNeeded)) {
     await action.setBadgeBackgroundColor({ color: RED });
     await action.setBadgeText({ text: '!' });
     await action.setTitle({ title: TITLES[key] });
@@ -50,7 +60,7 @@ export async function showToolbar(action: BadgeApi, { key, budget }: ToolbarStat
     return;
   }
   await action.setBadgeText({ text: '' });
-  await action.setTitle({ title: TITLES[key] });
+  await action.setTitle({ title: key === 'missing' ? 'Nib' : TITLES[key] });
 }
 
 /** Keeps the last key and budget states and repaints the toolbar only when one changes. */
@@ -72,6 +82,11 @@ export function createToolbar(action: BadgeApi) {
   return {
     setKey(key: KeyState): Promise<void> {
       state.key = key;
+      return paint();
+    },
+    /** Whether live checks need the key (Phase 6c): set from the engine in the settings. */
+    setKeyNeeded(needed: boolean): Promise<void> {
+      state.keyNeeded = needed;
       return paint();
     },
     setBudget(budget: { state: BudgetState; limit: 'day' | 'month' }): Promise<void> {

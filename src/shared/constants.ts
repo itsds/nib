@@ -18,6 +18,11 @@ export const MAX_REWRITE_CHARS = 20_000;
 export const INFLIGHT_PER_FIELD = { inFlight: 1, queued: 1 } as const;
 export const INFLIGHT_GLOBAL = 4;
 export const RATE_LIMIT_CHECKS_PER_MINUTE = 30;
+/**
+ * LanguageTool's queue (Phase 6c): a server you run costs nothing per check,
+ * so it may take more; the per-field rules are the same.
+ */
+export const LT_CHECKS_PER_MINUTE = 120;
 
 export const CHECK_TIMEOUT_MS = 15_000;
 export const REWRITE_TIMEOUT_MS = 90_000;
@@ -27,6 +32,12 @@ export const REWRITE_IDLE_TIMEOUT_MS = 30_000;
 export const PORT_KEEPALIVE_MS = 20_000;
 /** The Options page "Test" request. */
 export const TEST_KEY_TIMEOUT_MS = 15_000;
+/**
+ * A LanguageTool check or Test (Phase 6c, LTE-05). A server on your computer
+ * answers in well under a second; one that is starting or overloaded gets
+ * this long before the check fails with LT_TIMEOUT.
+ */
+export const LT_TIMEOUT_MS = 10_000;
 
 export const CACHE_ENTRIES = 1_000;
 export const MAX_ISSUES_RENDERED = 100;
@@ -74,6 +85,7 @@ export const OPTIONS_SECTIONS = [
   'dictionary',
   'writing',
   'checking',
+  'engine',
   'budget',
   'usage',
   'models',

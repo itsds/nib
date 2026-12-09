@@ -409,6 +409,8 @@ describe('content and popup handlers', () => {
       debounceMs: 800,
       hoverDelayMs: 250,
       hideSpellcheck: false,
+      needsKey: true,
+      needsNetwork: true,
     });
     const mail = await handlers['content.config']?.(
       { type: 'content.config' },
@@ -420,6 +422,32 @@ describe('content and popup handlers', () => {
       fromPage('https://news.test/'),
     );
     expect(other && 'live' in other).toBe(false);
+  });
+
+  it('LTE-01, LTE-18, LTE-20: content.config says whether the engine needs a key and a connection, never the server address', async () => {
+    const { handlers, settings } = withSites();
+    const site = { 'https://claude.ai': { live: true, formality: 'neutral' as const } };
+    const live = async () =>
+      (
+        await handlers['content.config']?.(
+          { type: 'content.config' },
+          fromPage('https://claude.ai/new'),
+        )
+      )?.live;
+    const cases = [
+      ['languagetool', 'http://localhost:8081', false, false],
+      ['hybrid', 'http://127.0.0.1:8010', false, false],
+      ['hybrid', 'https://lt.example.org', false, true],
+      ['claude', 'http://localhost:8081', true, true],
+    ] as const;
+    for (const [check, languageToolUrl, needsKey, needsNetwork] of cases) {
+      await settings.update((s) => ({ ...s, sites: site, engine: { check, languageToolUrl } }));
+      const config = await live();
+      expect(config).toMatchObject({ needsKey, needsNetwork });
+      expect(JSON.stringify(config)).not.toMatch(
+        /localhost|127\.0\.0\.1|example\.org|languagetool/,
+      );
+    }
   });
 
   it('developer builds pass the debug overlay switch on; production builds never send it', async () => {

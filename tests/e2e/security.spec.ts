@@ -1,6 +1,5 @@
-import type { ConsoleMessage, Page } from '@playwright/test';
-import { readFile, readdir } from 'node:fs/promises';
-import path from 'node:path';
+import type { ConsoleMessage } from '@playwright/test';
+import { CANARY, filesWith, profilePath } from './disk';
 import { expect, test } from './fixtures';
 import { TEH } from './live-helpers';
 import { fromExtensionPage, openSite, pressCommand, serveFixtures } from './sites';
@@ -58,46 +57,6 @@ test("PRV-03: a content script cannot read the stored key, or any of Nib's stora
 /** Words that occur nowhere but in what you type and in what the model writes back. */
 const TYPED = 'Quixotrel';
 const WRITTEN = 'Vorplexian';
-/** Put in storage.local on purpose, to show the scan finds what is on disk. */
-const CANARY = 'Zymurgatek';
-
-/** Nib's own stores in a Chrome profile: storage.local and .sync, IndexedDB, Local Storage, its service worker. */
-const NIB_STORES = [
-  'Local Extension Settings',
-  'Sync Extension Settings',
-  'Managed Extension Settings',
-  'Extension State',
-  'IndexedDB',
-  'Local Storage',
-  'Service Worker',
-  'Storage',
-];
-
-async function files(dir: string): Promise<string[]> {
-  const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => []);
-  return entries.filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
-}
-
-/** Every file of Nib's stores that holds `word`, as UTF-8 or as UTF-16 (Local Storage). */
-async function filesWith(profile: string, word: string): Promise<string[]> {
-  const needles = [Buffer.from(word, 'utf8'), Buffer.from(word, 'utf16le')];
-  const found: string[] = [];
-  for (const store of NIB_STORES) {
-    for (const file of await files(path.join(profile, store))) {
-      const bytes = await readFile(file).catch(() => null);
-      if (bytes && needles.some((n) => bytes.includes(n))) found.push(path.relative(profile, file));
-    }
-  }
-  return found;
-}
-
-async function profilePath(page: Page): Promise<string> {
-  await page.goto('chrome://version');
-  const text = (await page.locator('#profile_path').textContent())?.trim();
-  if (!text) throw new Error('no profile path on chrome://version');
-  return text;
-}
-
 test('PRV-04: what you type and what Claude writes back never reach the disk or a log', async ({
   context,
   extensionId,

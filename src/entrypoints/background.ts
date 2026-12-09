@@ -13,9 +13,13 @@ import { createHandlers, currentKeyState } from '../background/handlers';
 import { createKeyStatusStore } from '../background/key-status';
 import { createOptionsOpener } from '../background/options-page';
 import { createCheckQueue } from '../background/queue';
+import { LanguageToolEngine } from '../engine/languagetool';
+import { LT_CHECKS_PER_MINUTE } from '../shared/constants';
+import { checkNeedsKey, serverPattern } from '../shared/engine-settings';
 import { createRewritePortHandler } from '../background/rewrite-port';
 import { createRouter } from '../background/router';
 import { createSecretStore } from '../background/secrets';
+import { releaseServerAccess } from '../background/server-access';
 import { type ScriptingApi, createSiteRegistry } from '../background/sites';
 import { createTestHook } from '../background/test-hook';
 import { log } from '../shared/log';
@@ -101,6 +105,9 @@ export default defineBackground(() => {
   const budget = createBudget({ settings, onStatus: (status) => void toolbar.setBudget(status) });
   // Live checks (Phase 3): one queue for every tab, and the answers cache in storage.session.
   const checkQueue = createCheckQueue();
+  // LanguageTool (Phase 6c): the real client in every build; E2E serves it a fake server.
+  const server = new LanguageToolEngine();
+  const serverQueue = createCheckQueue({ perMinute: LT_CHECKS_PER_MINUTE });
   const router = createRouter({
     runtimeId: browser.runtime.id,
     extensionOrigin: browser.runtime.getURL('/'),
@@ -126,9 +133,13 @@ export default defineBackground(() => {
         secrets,
         keyStatus,
         engine,
+        server,
+        hasAccess: (serverUrl) =>
+          browser.permissions.contains({ origins: [serverPattern(serverUrl)] }),
         cache: createCheckCache({ area: sessionArea() }),
         dismissed: createDismissStore(),
         queue: checkQueue,
+        serverQueue,
         budget,
         log,
         isOnline: () => navigator.onLine,
@@ -187,6 +198,7 @@ export default defineBackground(() => {
   // A closed tab's checks stop: waiting ones never start, running ones are aborted.
   browser.tabs.onRemoved.addListener((tabId) => {
     checkQueue.cancelOwner(ownerOf({ tab: { id: tabId } }));
+    serverQueue.cancelOwner(ownerOf({ tab: { id: tabId } }));
   });
 
   // EXT-04: a site permission removed in chrome://extensions disables that site.
@@ -195,10 +207,18 @@ export default defineBackground(() => {
   });
 
   // Open pages fetch `content.config` again when settings change.
-  settings.subscribe(() => {
+  // A missing key is no reason for "!" while LanguageTool checks (LTE-01).
+  void settings
+    .get()
+    .then((current) => toolbar.setKeyNeeded(checkNeedsKey(current.engine.check)))
+    .catch(() => undefined);
+  settings.subscribe((next, previous) => {
     void sites.broadcast({ type: 'config.changed' });
     // New caps may lift or raise the toolbar's budget warning.
     void budget.status().catch(() => undefined);
+    void toolbar.setKeyNeeded(checkNeedsKey(next.engine.check));
+    // Access to the old server goes back once nothing needs it (LTE-08).
+    void releaseServerAccess(previous, next, browser.permissions, log).catch(() => undefined);
   });
   if (import.meta.env.MODE !== 'production') {
     onDebugOverlayChange(() => {

@@ -19,7 +19,7 @@
 | 3 | Live checking and underlines | Done (real eval run open: needs an API key) | |
 | 4 | Personalisation, privacy and cost controls | Done | |
 | 5 | Hardening and release v1.0 | Done (open, yours: 5.1 checks on real sites, 5.2 the full 4-hour soak, 5.7 eval with a key, 3 days of use, the tag and release) | |
-| 6 | Optional add-ons | Not started | |
+| 6 | Optional add-ons | 6c (LanguageTool engine, v1.1.0) Done; 6a, 6b, 6d not started | |
 
 ## Workflow for every session
 
@@ -43,7 +43,8 @@
     - Opus 5.5 rewrites enable server-side refusal fallbacks.
     - Always check `stop_reason` (`refusal`, `max_tokens`) before reading content.
     - Prices live in `src/core/cost.ts`.
-- **Tests don't spend money:** E2E uses `MockEngine`. Only `npm run eval` calls the real API.
+- **Tests don't spend money:** E2E uses `MockEngine`, and a fake LanguageTool server (`tests/e2e/languagetool-server.ts`) for the LanguageTool engine. Only `npm run eval` calls the real API; `npm run eval -- --engine languagetool` calls only your LanguageTool server.
+- **LanguageTool (Phase 6c):** called only from the background, like Claude. Plain http only to this computer. Its address never goes to content scripts, logs or diagnostics. A mapping change bumps `LT_MAPPING_VERSION` and comes with a `--engine languagetool` eval report.
 
 ## Commands
 

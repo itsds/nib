@@ -2,6 +2,7 @@ import type { Logger } from '../shared/log';
 import type { Push } from '../shared/messages';
 import type { SettingsStore } from '../shared/settings';
 import { defaultFormality, isOriginEnabled, originPattern } from '../shared/sites';
+import { accessNeeded } from '../shared/server-access';
 
 /**
  * The site registry (docs/PLAN.md task 1.1 and section 3.9).
@@ -220,8 +221,13 @@ export function createSiteRegistry(deps: SiteRegistryDeps): SiteRegistry {
     if ((await ourScripts()).some((script) => script.id === id)) await unregister([id]);
     // Remove Nib's UI from open tabs at once (USR-04).
     await broadcast({ type: 'site.disabled', origin });
-    // Minimal permissions: give the host permission back.
-    await permissions.remove({ origins: [originPattern(origin)] }).catch(() => false);
+    // Minimal permissions: give the host permission back, unless your
+    // LanguageTool server or another enabled site on that host still needs it
+    // (Chrome patterns have no port, LTE-08).
+    const pattern = originPattern(origin);
+    if (!accessNeeded(await settings.get(), pattern)) {
+      await permissions.remove({ origins: [pattern] }).catch(() => false);
+    }
     log.info('diag', { kind: 'site.disabled', origin });
   }
 

@@ -4,6 +4,7 @@ import { OPTIONS_SECTIONS, type OptionsSection } from '../../shared/constants';
 import { BudgetSection } from './BudgetSection';
 import { CheckingSection } from './CheckingSection';
 import { DiagnosticsSection } from './DiagnosticsSection';
+import { EngineSection } from './EngineSection';
 import { DictionarySection } from './DictionarySection';
 import { KeySection } from './KeySection';
 import { ModelsSection } from './ModelsSection';
@@ -90,6 +91,7 @@ export function App() {
           <DictionarySection handle={handle} />
           <WritingSection handle={handle} />
           <CheckingSection handle={handle} />
+          <EngineSection handle={handle} />
           <BudgetSection handle={handle} />
           <UsageSection />
           <ModelsSection />

@@ -8,6 +8,7 @@ import {
 } from '@playwright/test';
 import path from 'node:path';
 import type { MockScenarioInput } from '../../src/engine/mock';
+import { type FakeLanguageTool, startFakeLanguageTool } from './languagetool-server';
 
 /**
  * Loads the E2E build (`npm run build:e2e`, which uses MockEngine) into a
@@ -33,6 +34,11 @@ interface Fixtures {
   mockCalls: () => Promise<string[]>;
   /** Open the options page in a new tab. */
   openOptions: () => Promise<Page>;
+  /**
+   * A fake LanguageTool server on 127.0.0.1 for this test (Phase 6c). It
+   * starts only for the tests that use it.
+   */
+  languageTool: FakeLanguageTool;
 }
 
 /** The options page Chrome opened on install (NET-01). */
@@ -123,6 +129,14 @@ export const test = base.extend<Fixtures>({
       await page.goto(`chrome-extension://${extensionId}/options.html`);
       return page;
     });
+  },
+
+  // Playwright reads fixture dependencies from this destructuring, so it must stay an object pattern.
+  // eslint-disable-next-line no-empty-pattern
+  languageTool: async ({}, use) => {
+    const server = await startFakeLanguageTool();
+    await use(server);
+    await server.close();
   },
 });
 

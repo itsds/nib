@@ -23,6 +23,12 @@ export const ERROR_CODES = [
   'TOO_LARGE',
   'BILLING',
   'UNSUPPORTED_PAGE',
+  'LT_UNREACHABLE',
+  'LT_BAD_URL',
+  'LT_TIMEOUT',
+  'LT_BAD_RESPONSE',
+  'LT_SERVER_ERROR',
+  'LT_NO_ACCESS',
   'UNKNOWN',
 ] as const;
 
@@ -42,6 +48,7 @@ export type RecoveryAction =
   | 'raise-budget'
   | 'select-less'
   | 'use-scratchpad'
+  | 'fix-languagetool'
   | 'none';
 
 export interface ErrorInfo {
@@ -108,6 +115,37 @@ export const ERROR_INFO: Readonly<Record<ErrorCode, ErrorInfo>> = {
   UNSUPPORTED_PAGE: {
     message: "Nib can't work on this page. Use the Scratchpad instead.",
     action: 'use-scratchpad',
+  },
+  // LanguageTool (Phase 6c): only live checks use it, so these show on the
+  // Badge. Its way out is Options → Checking engine, where Test connection
+  // says what is wrong.
+  LT_UNREACHABLE: {
+    message:
+      "Couldn't reach your LanguageTool server. Make sure it is running, or check its address in Options → Checking engine.",
+    action: 'fix-languagetool',
+  },
+  LT_BAD_URL: {
+    message:
+      "Something answered at your LanguageTool address, but it isn't LanguageTool's API. Check the address and port.",
+    action: 'fix-languagetool',
+  },
+  LT_TIMEOUT: {
+    message: 'Your LanguageTool server took too long to answer. It may still be starting.',
+    action: 'fix-languagetool',
+  },
+  LT_BAD_RESPONSE: {
+    message:
+      "The answer from your LanguageTool address couldn't be read. Check that it is a LanguageTool server.",
+    action: 'fix-languagetool',
+  },
+  LT_SERVER_ERROR: {
+    message: 'Your LanguageTool server reported an error. Check that it runs and supports English.',
+    action: 'fix-languagetool',
+  },
+  LT_NO_ACCESS: {
+    message:
+      'Nib needs your permission to reach your LanguageTool server. Allow it in Options → Checking engine.',
+    action: 'fix-languagetool',
   },
   UNKNOWN: { message: 'Something went wrong. Try again.', action: 'retry' },
 };

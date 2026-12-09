@@ -2,7 +2,7 @@
 
 Every row has an ID. Tests that prove a row include the ID in their name, for example `it('TXT-07: ambiguous repeat is dropped')`. When a new edge case is found (usually from a bug), add a row before fixing it.
 
-**Test column:** U = unit test · E = Playwright E2E on fixtures · M = manual check on the real site · V = prompt eval.
+**Test column:** U = unit test · E = Playwright E2E on fixtures · M = manual check on the real site · V = prompt eval (for `LTE-*`, the LanguageTool eval run).
 **Phase column:** the phase that must handle it (see `docs/PLAN.md`, section 5).
 
 ## FLD — Finding fields and deciding if they are eligible
@@ -236,6 +236,35 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | SITE-WA-01 | WhatsApp Web (Lexical): Enter sends; emoji images | Work; emoji are opaque | 3 | M |
 | SITE-GH-01 | GitHub: comment textareas with markdown; Preview tab | Work; code fences masked | 3 | M |
 | SITE-X-01 | X (Draft.js) | Apply through paste; verify | 2/3 | M |
+
+## LTE — LanguageTool engine (Phase 6c)
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| LTE-01 | No API key, engine LanguageTool | Live checks work fully (underlines, cards, Fix all, Dismiss, dictionary); the Badge never says "Add your API key" and the toolbar shows no "!"; the Claude engine gets no request; the rewrite panel says plainly that rewrites use Claude and need a key | 6c | U+E |
+| LTE-02 | The LanguageTool server isn't running (connection refused) | `LT_UNREACHABLE`: the Badge shows "!" with the message and **Checking engine** (Options); the next pause tries again | 6c | U+E |
+| LTE-03 | Wrong address: something answers, but there is no LanguageTool API there (404, 405) | `LT_BAD_URL`, with the same way out | 6c | U+E |
+| LTE-04 | A reply that isn't LanguageTool's (a web page, other JSON, a shape that fails validation) | `LT_BAD_RESPONSE`; nothing is underlined and nothing from it is cached | 6c | U+E |
+| LTE-05 | The server takes too long (starting, overloaded) | `LT_TIMEOUT` after 10 s; the next pause tries again | 6c | U+E |
+| LTE-06 | The server answers with an error (400, 5xx, 413) or its own limit (429) | `LT_SERVER_ERROR`; 429 is `RATE_LIMITED`, with the queue's back-off (NET-03) | 6c | U |
+| LTE-07 | Chrome's access to the server's address is missing or was removed in `chrome://extensions` | `LT_NO_ACCESS`: no request is sent; Options offers **Allow access** | 6c | U+E |
+| LTE-08 | Access to the server | Asked from Options when you turn LanguageTool or hybrid on, or change the address, never at install; refused → the engine doesn't change. Turning the engine off gives it back, unless an enabled site on the same host uses it; turning that site off keeps it while the engine needs it | 6c | U+E |
+| LTE-09 | The address typed in another form (`localhost:8081`, a trailing `/`, `/v2`, `/v2/check`) | Normalised to the server's base. Refused: anything that isn't http(s), a user name or password, a query or fragment. Plain http only for this computer (`localhost`, `127.x.x.x`, `[::1]`); another computer needs https | 6c | U |
+| LTE-10 | Mapping a match | `original` is the text at LanguageTool's offsets (UTF-16, as in JavaScript: emoji and combining marks stay whole), context is copied from the text, at most 3 fixes, the message without LanguageTool's `<suggestion>` markup, a Nib category and confidence | 6c | U |
+| LTE-11 | Dialect | `en-US`, `en-GB`, `en-AU`, `en-CA` are sent as they are; `en-IN` as `en-GB` (LanguageTool has no Indian English) | 6c | U |
+| LTE-12 | Formality | Casual: only clear spelling, grammar and punctuation (style, typography and redundancy rules off). Formal: LanguageTool's picky level | 6c | U+V |
+| LTE-13 | LanguageTool calls a name, brand or acronym a misspelling | Spelling matches on capitalised words inside a sentence, all-caps words and words with inner capitals or digits are dropped; the dictionary covers the rest (LLM-03, TXT-21) | 6c | U+V |
+| LTE-14 | Non-English or romanised non-English text (TXT-15) | LanguageTool detects another language, or most words are unknown to it: no issues for that paragraph | 6c | U+V |
+| LTE-15 | A long paragraph split in parts (TXT-16) | The text before a part is sent with it so sentences read right; matches inside that text are dropped | 6c | U |
+| LTE-16 | Hybrid | Correctness from LanguageTool, word choice, clarity and tone from Claude; each engine's other issues are dropped, overlaps resolved as usual. Without a usable key, at a budget cap or offline, Claude's half is skipped and LanguageTool's issues still show; Claude's half failing (busy, rate limit) leaves them too, and only its code is logged. LanguageTool failing fails the check with its error; Claude's answer is kept in the cache, so it isn't paid for twice | 6c | U+E |
+| LTE-17 | Cost | LanguageTool checks cost $0: the usage dashboard lists them under LanguageTool at $0; they never count toward a cap, and at a cap LanguageTool keeps checking | 6c | U+E |
+| LTE-18 | Offline | A server on this computer keeps checking (no offline gate); a server on another computer, or Claude, waits for the connection (NET-05) | 6c | U |
+| LTE-19 | Settings version 3 | The migration adds the engine (Claude) and the default address and keeps everything else (EXT-12); an imported older file gets them too; export carries them | 6c | U |
+| LTE-20 | Privacy | Only the background calls the server; content scripts never get its address; diagnostics name the engine and whether the server is on this computer, never the address; nothing LanguageTool checked reaches storage or logs | 6c | U+E |
+| LTE-21 | You switch engines or change the address while pages are open | The next check uses the new engine (USR-06); answers are cached per engine and address, so switching back costs nothing | 6c | U+E |
+| LTE-22 | Casual chat: LanguageTool's spell checker offers a fix that only changes letter case ("omg" → "OMG", "tbh" → "TBH", "mondays" → "Mondays"). Found by the 6c.9 eval | On a casual site, no underline: case is left to you there, as LanguageTool's casing rules are off (LTE-12). Neutral and formal still show it | 6c | U+V |
+| LTE-23 | LanguageTool offers a fix that only adds or removes accents ("cafe" → "café", "Reykjavik" → "Reykjavík"). Found by the 6c.9 eval | No underline at any formality: both spellings are English | 6c | U+V |
+| LTE-24 | A name after a title: "Dr. Oyelaran", "Mr. Wójcik" (the title's period isn't the end of a sentence). Found by the 6c.9 eval | The name is treated as one inside a sentence (LTE-13): no spelling underline | 6c | U+V |
 
 ## USR — How you use it
 

@@ -1,0 +1,75 @@
+{
+  "software": {
+    "name": "LanguageTool",
+    "version": "6.8",
+    "buildDate": "2026-05-05 16:34:58 +0200",
+    "apiVersion": 1,
+    "premium": false,
+    "premiumHint": "You might be missing errors only the Premium version can find. Contact us at support<at>languagetoolplus.com.",
+    "status": ""
+  },
+  "warnings": {
+    "incompleteResults": false
+  },
+  "language": {
+    "name": "English (US)",
+    "code": "en-US",
+    "detectedLanguage": {
+      "name": "English (US)",
+      "code": "en-US",
+      "confidence": 0.99999714,
+      "source": "+fallback"
+    }
+  },
+  "matches": [
+    {
+      "message": "Possible typo: you repeated a word.",
+      "shortMessage": "Word repetition",
+      "replacements": [
+        {
+          "value": "the"
+        }
+      ],
+      "offset": 8,
+      "length": 7,
+      "context": {
+        "text": "I think the the plan is good.",
+        "offset": 8,
+        "length": 7
+      },
+      "sentence": "I think the the plan is good.",
+      "type": {
+        "typeName": "Other"
+      },
+      "rule": {
+        "id": "ENGLISH_WORD_REPEAT_RULE",
+        "description": "Word repetition (e.g. 'will will')",
+        "issueType": "duplication",
+        "category": {
+          "id": "MISC",
+          "name": "Miscellaneous"
+        }
+      },
+      "ignoreForIncompleteSentence": false,
+      "contextForSureMatch": 1
+    }
+  ],
+  "sentenceRanges": [
+    [
+      0,
+      29
+    ]
+  ],
+  "extendedSentenceRanges": [
+    {
+      "from": 0,
+      "to": 29,
+      "detectedLanguages": [
+        {
+          "language": "en",
+          "rate": 1
+        }
+      ]
+    }
+  ]
+}

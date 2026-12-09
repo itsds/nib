@@ -161,10 +161,19 @@ export function App({ tabId }: { tabId: number | null }) {
         </button>
       </header>
 
-      {key === 'missing' && (
+      {key === 'missing' && settings.engine.check === 'claude' && (
         <section class="card problem" data-testid="nib-popup-key" role="alert">
           <p>Add your Claude API key to start rewriting.</p>
           <button type="button" onClick={() => openOptions('key')}>
+            Add your key
+          </button>
+        </section>
+      )}
+      {key === 'missing' && settings.engine.check !== 'claude' && (
+        // LTE-01: live checks run on LanguageTool without a key; only rewrites need one.
+        <section class="card" data-testid="nib-popup-key" data-engine={settings.engine.check}>
+          <p>Live checks use your LanguageTool server. Rewrites use Claude and need an API key.</p>
+          <button type="button" class="secondary" onClick={() => openOptions('key')}>
             Add your key
           </button>
         </section>

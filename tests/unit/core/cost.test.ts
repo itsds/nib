@@ -18,6 +18,17 @@ describe('prices (D-14)', () => {
     expect(PRICES['claude-opus-5-5']).toEqual({ input: 4, output: 20 });
   });
 
+  it('LTE-17: a LanguageTool check costs $0, whatever its size', () => {
+    expect(priceOf('languagetool')).toEqual({ input: 0, output: 0 });
+    expect(costOf({ model: 'languagetool', inTokens: 10_000_000, outTokens: 10_000_000 })).toBe(0);
+    expect(
+      totalCost([
+        { model: 'languagetool', inTokens: 0, outTokens: 0 },
+        { model: 'claude-haiku-5-5', inTokens: 50_000, outTokens: 0 },
+      ]),
+    ).toBeCloseTo(0.005);
+  });
+
   it('prices dated IDs by their family and unknown models at the highest price', () => {
     expect(priceOf('claude-opus-5-5-20261101')).toBe(PRICES['claude-opus-5-5']);
     expect(priceOf('claude-opus-5-20260601')).toBe(PRICES['claude-opus-5']);

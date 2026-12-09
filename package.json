@@ -1,6 +1,6 @@
 {
   "name": "nib",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "A personal, Grammarly-style writing assistant for the browser, powered by the Claude API.",
   "license": "UNLICENSED",
@@ -27,7 +27,8 @@
     "test:soak": "npm run build:e2e && npm run build:fixtures && playwright test --config playwright.long.config.ts soak",
     "test:stress": "npm run build:e2e && npm run build:fixtures && playwright test --config playwright.long.config.ts stress",
     "eval": "node tests/eval/run-eval.ts",
-    "verify:build": "node scripts/verify-build.mjs"
+    "verify:build": "node scripts/verify-build.mjs",
+    "record:languagetool": "node tests/languagetool/record.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.17.0",

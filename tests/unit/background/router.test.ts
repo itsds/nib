@@ -135,6 +135,10 @@ describe('router', () => {
     expect(levelOf('OFFLINE')).toBe('warn');
     expect(levelOf('BUDGET_EXCEEDED')).toBe('warn');
     expect(levelOf('BAD_RESPONSE')).toBe('error');
+    // LTE-02, LTE-07: a LanguageTool server that isn't running, or no access to it, is a state you see.
+    expect(levelOf('LT_UNREACHABLE')).toBe('warn');
+    expect(levelOf('LT_NO_ACCESS')).toBe('warn');
+    expect(levelOf('LT_BAD_RESPONSE')).toBe('error');
     const { router, log } = setup({
       'key.status': () => Promise.reject(new NibError('ABORTED')),
     });

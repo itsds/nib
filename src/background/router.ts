@@ -70,6 +70,10 @@ const EXPECTED: ReadonlySet<ErrorCode> = new Set([
   'RATE_LIMITED',
   'BUDGET_EXCEEDED',
   'FORBIDDEN',
+  // Your LanguageTool server isn't running, or Chrome's access to it was
+  // taken away (Phase 6c): the Badge says so and Options fixes it.
+  'LT_UNREACHABLE',
+  'LT_NO_ACCESS',
 ]);
 
 export function levelOf(code: ErrorCode): 'debug' | 'warn' | 'error' {
