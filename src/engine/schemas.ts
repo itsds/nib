@@ -1,5 +1,5 @@
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
-import { z } from 'zod';
+import { z } from '../shared/zod';
 import { type Issue, issueSchema } from '../shared/messages';
 
 /**

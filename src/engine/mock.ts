@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../shared/zod';
 import { NibError } from '../shared/errors';
 import { errorCodeSchema, issueSchema } from '../shared/messages';
 import { type KeyValueArea, localArea } from '../shared/storage';

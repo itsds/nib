@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod';
 import { browser } from 'wxt/browser';
 import { MAX_BATCH, MAX_DICTIONARY_WORD, MAX_REWRITE_CHARS, OPTIONS_SECTIONS } from './constants';
 import { languageToolUrlSchema } from './engine-settings';

@@ -31,7 +31,7 @@ const KNOWN = [
     file: /^(background\.js|chunks\/[\w-]+\.js|content-scripts\/content\.js)$/,
     // zod's probe: `try{return Function(``),!0}catch{return!1}`.
     code_at: /return Function\((``|""|'')\),!0\}catch/,
-    why: "zod's test of whether `Function('')` is allowed; the extension's policy refuses it, so zod validates without it",
+    why: "zod's test of whether `Function('')` is allowed; Nib runs zod jitless (src/shared/zod.ts, FFX-14), so the test never runs, and the extension's policy would refuse it anyway",
   },
 ];
 
