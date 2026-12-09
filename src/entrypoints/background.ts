@@ -19,6 +19,7 @@ import { checkNeedsKey, serverPattern } from '../shared/engine-settings';
 import { createRewritePortHandler } from '../background/rewrite-port';
 import { createRouter } from '../background/router';
 import { createSecretStore, secretArea } from '../background/secrets';
+import { createPendingSites } from '../background/pending-sites';
 import { releaseServerAccess } from '../background/server-access';
 import { type ScriptingApi, createSiteRegistry } from '../background/sites';
 import { createTestHook } from '../background/test-hook';
@@ -42,6 +43,7 @@ export default defineBackground(() => {
   const secrets = createSecretStore(
     secretArea(BROWSER, () => log.error('diag', { kind: 'secret.indexeddb', ok: false })),
   );
+  const pendingSites = createPendingSites(sessionArea());
   const keyStatus = createKeyStatusStore();
   const sites = createSiteRegistry({
     scripting: browser.scripting as unknown as ScriptingApi,
@@ -127,6 +129,7 @@ export default defineBackground(() => {
         isOnline: () => navigator.onLine,
         onKeyStateChange,
         sites,
+        pendingSites,
         budget,
         diagnostics,
         openOptions,
@@ -209,6 +212,15 @@ export default defineBackground(() => {
   // EXT-04: a site permission removed in chrome://extensions disables that site.
   browser.permissions.onRemoved.addListener(() => {
     void sites.onPermissionsRemoved();
+  });
+  // FFX-03: Firefox may close the popup when its prompt opens; the site you
+  // chose there is turned on here once access to it is given. Access given
+  // in about:addons, with nothing chosen in Nib, turns nothing on (FFX-04).
+  browser.permissions.onAdded.addListener(({ origins }) => {
+    void pendingSites
+      .take(origins ?? [])
+      .then((origins) => Promise.all(origins.map((origin) => sites.enable(origin))))
+      .catch(() => undefined);
   });
 
   // Open pages fetch `content.config` again when settings change.

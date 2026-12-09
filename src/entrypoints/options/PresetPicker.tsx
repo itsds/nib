@@ -1,13 +1,13 @@
 import { useState } from 'preact/hooks';
 import { PRESET_SITES, type PresetSite } from '../../shared/sites';
 import type { Settings } from '../../shared/settings';
-import { disableOrigins, enableOrigins } from './site-actions';
+import { changePresets } from './site-actions';
 import { BROWSER_NAME } from '../../shared/platform';
 
 /**
  * The preset sites as checkboxes (PLAN 3.6: "On first run you tick which ones
- * to enable"). Saving asks Chrome for access to the newly ticked sites in one
- * prompt, then turns them on; unticked sites are turned off.
+ * to enable"). Saving asks the browser for access to the newly ticked sites in
+ * one prompt, then turns the unticked sites off and the ticked ones on.
  */
 
 function presetOn(settings: Settings, preset: PresetSite): boolean {
@@ -43,8 +43,8 @@ export function PresetPicker({
           remove.push(...preset.origins.filter((o) => Object.hasOwn(settings.sites, o)));
         }
       }
-      await disableOrigins(remove);
-      const { refused } = await enableOrigins(add);
+      // Access is asked before anything is awaited (FFX-03).
+      const { refused } = await changePresets(add, remove);
       if (refused.length > 0) {
         setStatus(`${BROWSER_NAME} didn't give Nib access to some sites. You can add them later.`);
         return;

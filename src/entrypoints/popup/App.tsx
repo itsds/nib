@@ -16,7 +16,12 @@ import {
 } from '../../shared/settings';
 import { PRACTICE_PAGE, describeSite, originPattern } from '../../shared/sites';
 import { tabAddress } from '../../shared/tab-address';
-import { BROWSER_NAME, RESTRICTED_PAGES, openShortcutSettings } from '../../shared/platform';
+import {
+  BROWSER,
+  BROWSER_NAME,
+  RESTRICTED_PAGES,
+  openShortcutSettings,
+} from '../../shared/platform';
 
 /**
  * The toolbar popup (docs/PLAN.md task 1.11): the site you're on, pause,
@@ -131,6 +136,11 @@ export function App({ tabId }: { tabId: number | null }) {
     setBusy(true);
     try {
       if (enabled) {
+        // Firefox may close this popup when its prompt opens: the background
+        // then turns the site on once access is given (FFX-03). Not awaited.
+        if (BROWSER === 'firefox') {
+          void sendRequest({ type: 'site.intent', origin }).catch(() => undefined);
+        }
         // Asked first, while the click still counts as your gesture.
         const granted = await browser.permissions.request({ origins: [originPattern(origin)] });
         if (!granted) {
