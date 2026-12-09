@@ -540,6 +540,7 @@ Tasks
 - [x] 5.6 Security review against 3.10: grep for banned APIs, confirm the key never leaves the background, no text in storage or logs, strict CSP fixture passes.
   - `docs/SECURITY-REVIEW.md`: every rule holds, with its evidence. Added: PRV-10 (new), a content script's diagnostics limited to its own kinds and counts; `tests/e2e/security.spec.ts`, which shows a content script is refused Nib's storage (PRV-03) and scans Nib's files in the Chrome profile for the text you typed and the text Claude wrote (PRV-04). `npm audit --audit-level=high`: 0 vulnerabilities.
 - [ ] 5.7 Final eval run; save the report to `tests/eval/reports/`.
+  - **Open: needs your API key.** The harness and dataset pass a dry run on the v1.0 code (`tests/eval/reports/2026-12-09-check-v1-dry-run.md`, nothing sent). The real run sends 300 requests, about $0.06 (at most $0.33): `ANTHROPIC_API_KEY=sk-ant-… npm run eval`, then commit the report it writes to `tests/eval/reports/`. It also closes task 3.12. If a gate fails, the prompt needs tuning before the release.
 - [ ] 5.8 Finish USAGE.md and the README; write `CHANGELOG.md`.
 - [ ] 5.9 Tag `v1.0.0`; GitHub release with a zipped build.
 
