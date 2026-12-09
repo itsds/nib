@@ -52,8 +52,12 @@ export interface Nib {
   grant(pattern: string): Promise<void>;
   /** Take it away again (EXT-04, FFX-04). */
   revoke(pattern: string): Promise<void>;
-  /** Stop the event page, as about:debugging's "Terminate background script" does (FFX-02). */
-  terminate(): Promise<void>;
+  /**
+   * Stop the event page, as about:debugging's "Terminate background script"
+   * does (FFX-02). Firefox may put that off while the page is busy; `force`
+   * stops it anyway, as a crash of the extension's process would.
+   */
+  terminate(options?: { force?: boolean }): Promise<void>;
   /** Errors Firefox reported from Nib's scripts so far: the background, pages and content scripts. */
   errors(): Promise<string[]>;
 }
@@ -283,8 +287,33 @@ function createNib(
         pattern,
       );
     },
-    async terminate() {
-      await rdp.request(descriptor, 'terminateBackgroundScript');
+    async terminate(options = {}) {
+      if (options.force) {
+        await parent(async (id: string) => {
+          const extension = (
+            globalThis as unknown as {
+              WebExtensionPolicy: {
+                getByID(i: string): {
+                  extension?: {
+                    terminateBackground(o: {
+                      ignoreDevToolsAttached: boolean;
+                      disableResetIdleForTest: boolean;
+                    }): Promise<void>;
+                  };
+                } | null;
+              };
+            }
+          ).WebExtensionPolicy.getByID(id)?.extension;
+          if (!extension) throw new Error('Nib is not running');
+          await extension.terminateBackground({
+            ignoreDevToolsAttached: true,
+            disableResetIdleForTest: true,
+          });
+          return true;
+        }, GECKO_ID);
+      } else {
+        await rdp.request(descriptor, 'terminateBackgroundScript');
+      }
       where = null;
     },
     async errors() {

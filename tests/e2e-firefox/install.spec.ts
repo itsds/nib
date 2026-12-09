@@ -26,7 +26,8 @@ test('FFX-10, NET-01: the build installs as a temporary add-on with an event pag
   expect(facts).toMatchObject({
     id: GECKO_ID,
     gecko: GECKO_ID,
-    scripts: ['background.js'],
+    // Firefox gives the scripts as full URLs.
+    scripts: [expect.stringMatching(/^(moz-extension:\/\/[^/]+\/)?background\.js$/)],
     worker: null,
     origin: `${EXTENSION_ORIGIN}/`,
   });

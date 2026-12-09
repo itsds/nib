@@ -51,7 +51,7 @@ test('FFX-02, TIM-13: the event page stops during a rewrite: "Connection lost." 
   nib,
   serviceWorker,
   setScenario,
-}) => {
+}, testInfo) => {
   const page = await openSite({ context, nib, serviceWorker, setScenario }, 'textarea');
   await setScenario({ delayMs: 30_000, rewrite: { chunks: ['I have an apple.'] } });
   await page.locator('#ta').fill('I has an apple.');
@@ -59,7 +59,19 @@ test('FFX-02, TIM-13: the event page stops during a rewrite: "Connection lost." 
   const panel = page.getByTestId('nib-panel');
   await panel.getByRole('button', { name: 'Polish' }).click();
   await expect(page.getByTestId('nib-thinking')).toBeVisible();
+  // Asked as about:debugging asks, Firefox may put the stop off while a
+  // rewrite runs (recorded, not asserted). Then stop it as a crash would.
+  await nib.background(mark);
   await nib.terminate();
+  const stillUp = await nib.background(marked);
+  testInfo.annotations.push({
+    type: 'firefox',
+    description: `a stop asked for mid-rewrite ${stillUp ? 'was put off' : 'stopped the page'}`,
+  });
+  console.log(
+    `[FFX-02] a stop asked for mid-rewrite ${stillUp ? 'was put off' : 'stopped the page'}`,
+  );
+  if (stillUp) await nib.terminate({ force: true });
 
   const error = page.getByTestId('nib-error');
   await expect(error).toHaveAttribute('data-code', 'CONNECTION_LOST');
