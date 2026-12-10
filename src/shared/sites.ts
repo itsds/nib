@@ -76,7 +76,9 @@ export function originPattern(origin: string): string {
  *   pages, the Web Store, the PDF viewer, view-source: (EXT-07); in Firefox,
  *   about: pages, addons.mozilla.org and Mozilla's other restricted domains,
  *   reader view, the PDF viewer, view-source: (FFX-08).
- * - `canvas`: the editor draws text on a canvas, so Nib can't read it (FLD-18).
+ * - `canvas`: the editor draws text on a canvas, so Nib can't read it (FLD-18):
+ *   Google Docs, Sheets, Slides, Drawings, Figma. Nib reads nothing there; the
+ *   hotkey opens its clipboard panel instead (Phase 6d).
  */
 export type PageSupport = 'ok' | 'restricted' | 'canvas';
 
@@ -97,13 +99,25 @@ export function pageSupport(
   }
   if (/\.pdf$/i.test(pathname)) return 'restricted';
   if (
-    hostname === 'docs.google.com' &&
-    /^\/(document|spreadsheets|presentation)\//.test(pathname)
+    CANVAS_EDITORS.some((editor) => editor.hosts.includes(hostname) && editor.path.test(pathname))
   ) {
     return 'canvas';
   }
   return 'ok';
 }
+
+/**
+ * Editors that draw their text on a canvas, so Nib can't read it (FLD-18).
+ * On these pages Nib reads nothing: the hotkey opens its clipboard panel
+ * (Phase 6d, CLP-01, CLP-02). Other pages of the same hosts (the Docs file
+ * list, Google Forms, Figma's file browser) are ordinary pages.
+ */
+const CANVAS_EDITORS: readonly { hosts: readonly string[]; path: RegExp }[] = [
+  // Google Docs, Sheets, Slides and Drawings.
+  { hosts: ['docs.google.com'], path: /^\/(document|spreadsheets|presentation|drawings)\// },
+  // Figma: design files, FigJam boards and Figma Slides (PLAN section 4).
+  { hosts: ['www.figma.com', 'figma.com'], path: /^\/(design|file|board|slides)\// },
+];
 
 /** Is this origin one of your enabled sites? */
 export function isOriginEnabled(settings: Pick<Settings, 'sites'>, origin: string | null): boolean {

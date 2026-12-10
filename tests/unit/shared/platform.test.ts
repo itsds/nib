@@ -5,6 +5,7 @@ import {
   BROWSER_NAME,
   CHROME_SHORTCUTS_URL,
   browserName,
+  clipboardKeys,
   openShortcutSettings,
   restrictLocalStorage,
   restrictedHosts,
@@ -82,5 +83,23 @@ describe('platform (Phase 6a)', () => {
     expect(chrome.setAccessLevel).toHaveBeenCalledWith({ accessLevel: 'TRUSTED_CONTEXTS' });
     // Firefox has no setAccessLevel: nothing to call, and the key lives elsewhere.
     await expect(restrictLocalStorage({})).resolves.toBe(false);
+  });
+});
+
+describe('clipboardKeys (Phase 6d)', () => {
+  it('CLP-11: Cmd on a Mac, Ctrl elsewhere', () => {
+    const mac =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+    const macFirefox =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 14.6; rv:155.0) Gecko/20100101 Firefox/155.0';
+    const windows =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+    expect(clipboardKeys(mac)).toEqual({ copy: 'Cmd+C', paste: 'Cmd+V' });
+    expect(clipboardKeys(macFirefox)).toEqual({ copy: 'Cmd+C', paste: 'Cmd+V' });
+    expect(clipboardKeys(windows)).toEqual({ copy: 'Ctrl+C', paste: 'Ctrl+V' });
+    expect(clipboardKeys(FIREFOX_UA)).toEqual({ copy: 'Ctrl+C', paste: 'Ctrl+V' });
+    expect(clipboardKeys('')).toEqual({ copy: 'Ctrl+C', paste: 'Ctrl+V' });
+    // Without an argument it reads the runtime's own user agent.
+    expect(clipboardKeys().paste).toMatch(/^(Ctrl|Cmd)\+V$/);
   });
 });

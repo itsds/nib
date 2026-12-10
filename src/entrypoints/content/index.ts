@@ -1,4 +1,6 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
+import { canvasFrame } from '../../content/canvas';
+import { startClipboardPanel } from '../../content/clipboard-panel';
 import { startContent } from '../../content/main';
 
 /**
@@ -13,6 +15,10 @@ export default defineContentScript({
   // window.postMessage (PLAN 3.5).
   noScriptStartedPostMessage: true,
   main(ctx) {
-    startContent(ctx);
+    // Canvas editors (Google Docs, Figma): Nib reads nothing there. Their page
+    // gets only the clipboard panel, their frames nothing (Phase 6d, CLP-02).
+    const canvas = canvasFrame();
+    if (canvas === 'panel') startClipboardPanel(ctx);
+    else if (canvas === null) startContent(ctx);
   },
 });

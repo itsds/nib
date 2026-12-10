@@ -115,3 +115,17 @@ export async function restrictLocalStorage(area: AccessLevelArea): Promise<boole
   await area.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   return true;
 }
+
+/**
+ * The copy and paste keys as your computer names them, for the clipboard
+ * panel's steps (Phase 6d, CLP-11): Cmd on a Mac, Ctrl elsewhere. Reads the
+ * browser's user agent only, never the page.
+ */
+export function clipboardKeys(userAgent: string = globalThis.navigator?.userAgent ?? ''): {
+  copy: string;
+  paste: string;
+} {
+  return /Macintosh|Mac OS X|iPhone|iPad/.test(userAgent)
+    ? { copy: 'Cmd+C', paste: 'Cmd+V' }
+    : { copy: 'Ctrl+C', paste: 'Ctrl+V' };
+}

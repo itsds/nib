@@ -19,8 +19,15 @@ import { Recovery } from './Recovery';
  * popup's Scratchpad.
  */
 
+/**
+ * Where the panel's text comes from: a scope on the page (`scope.ts`), or
+ * `clipboard`: on a canvas editor (Google Docs), where Nib reads nothing and
+ * you paste what you copied into the panel's box (Phase 6d, CLP-01).
+ */
+export type PanelKind = ScopeKind | 'clipboard';
+
 export interface PanelSource {
-  kind: ScopeKind;
+  kind: PanelKind;
   text: string;
   rich: boolean;
   tooLong: boolean;
@@ -38,6 +45,11 @@ export interface PanelActions {
   /** The source as it is now, for "Run again" after an edit (RWR-04). */
   refresh?: () => PanelSource;
   copy: (text: string) => Promise<boolean>;
+  /**
+   * After a successful Copy in the clipboard workflow (Phase 6d, CLP-06):
+   * close the panel and go back to the document, which pastes it.
+   */
+  afterCopy?: () => void;
   /** Options, at the section that fixes an error when there is one (task 5.5). */
   openOptions: (section?: OptionsSection) => void;
   close: () => void;
@@ -69,11 +81,12 @@ export const MODE_LABELS: Record<RewriteMode, string> = {
 };
 const MODES = Object.keys(MODE_LABELS) as RewriteMode[];
 
-const SCOPE_LABELS: Record<ScopeKind, string> = {
+const SCOPE_LABELS: Record<PanelKind, string> = {
   selection: 'Selected text',
   field: 'Whole message',
   page: 'Selected text (copy only)',
   scratchpad: 'Scratchpad',
+  clipboard: 'From your clipboard',
 };
 
 function errorText(code: RunErrorCode): string {
@@ -135,7 +148,7 @@ export function RewritePanel({
   const closeRef = useRef<HTMLButtonElement>(null);
   const scratchRef = useRef<HTMLTextAreaElement>(null);
 
-  const isScratch = source.kind === 'scratchpad';
+  const isScratch = source.kind === 'scratchpad' || source.kind === 'clipboard';
   const text = isScratch ? scratch : source.text;
   const tooLong = isScratch ? scratch.length > MAX_REWRITE_CHARS : source.tooLong;
   // LTE-01: say that rewrites need a key, unless the Badge's summary above says so already.

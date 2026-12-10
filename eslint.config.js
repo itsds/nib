@@ -42,6 +42,26 @@ const bannedSyntax = [
   },
 ];
 
+/**
+ * PLAN 3.10 rule 13 (Phase 6d): Nib never reads the clipboard. Text comes in
+ * only through a paste you make into Nib's own box. Source files only: the
+ * tests read the clipboard to see what Nib copied.
+ */
+const clipboardReads = [
+  {
+    selector: 'MemberExpression[property.name="readText"]',
+    message: 'Banned (PLAN 3.10 rule 13): Nib never reads the clipboard. You paste into its box.',
+  },
+  {
+    selector: 'MemberExpression[object.property.name="clipboard"][property.name="read"]',
+    message: 'Banned (PLAN 3.10 rule 13): Nib never reads the clipboard. You paste into its box.',
+  },
+  {
+    selector: 'CallExpression[callee.property.name="execCommand"][arguments.0.value="paste"]',
+    message: 'Banned (PLAN 3.10 rule 13): Nib never reads the clipboard. You paste into its box.',
+  },
+];
+
 const bannedProperties = [
   { object: 'document', property: 'write', message: 'Banned (PLAN 3.10).' },
   { object: 'document', property: 'writeln', message: 'Banned (PLAN 3.10).' },
@@ -85,7 +105,7 @@ export default tseslint.config(
       globals: { ...globals.browser },
     },
     rules: {
-      'no-restricted-syntax': ['error', ...bannedSyntax],
+      'no-restricted-syntax': ['error', ...bannedSyntax, ...clipboardReads],
       'no-restricted-properties': ['error', ...bannedProperties],
       'no-restricted-imports': [
         'error',
@@ -153,6 +173,44 @@ export default tseslint.config(
     },
   },
   {
+    // Phase 6d, CLP-02: on a canvas editor (Google Docs) Nib reads nothing and
+    // edits nothing. The clipboard panel can't import the code that finds
+    // fields, reads text or selections, checks as you type or edits a page.
+    files: ['src/content/clipboard-panel.ts', 'src/content/canvas.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [sdkImport, zodImport],
+          patterns: [
+            secretsImport,
+            {
+              group: ['**/engine/*', '**/background/*'],
+              message: 'Content scripts talk to the background only through messages.',
+            },
+            {
+              group: [
+                '**/fields/*',
+                '**/adapters/*',
+                '**/textmodel/*',
+                '**/live/*',
+                '**/debug/*',
+                '**/scope',
+                '**/text',
+                '**/apply',
+                '**/apply-session',
+                '**/cards',
+                '**/scheduler',
+                '**/main',
+              ],
+              message: 'On canvas editors Nib reads nothing and edits nothing (CLP-02).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The one place that imports zod itself (FFX-14).
     files: ['src/shared/zod.ts'],
     rules: {
@@ -163,7 +221,11 @@ export default tseslint.config(
     // Tests and tooling may import anything and run in Node.
     files: ['tests/**/*.{ts,tsx}', '*.config.ts', 'scripts/**/*.{ts,js,mjs}'],
     languageOptions: { globals: { ...globals.node } },
-    rules: { 'no-restricted-imports': 'off' },
+    rules: {
+      'no-restricted-imports': 'off',
+      // Tests read the clipboard to see what Nib copied (rule 13 is for Nib's code).
+      'no-restricted-syntax': ['error', ...bannedSyntax],
+    },
   },
   {
     files: ['**/*.{js,mjs,cjs}'],
