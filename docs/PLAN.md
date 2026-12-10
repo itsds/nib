@@ -581,7 +581,7 @@ Exit criteria
 - **6a Firefox:** WXT Firefox build, `browser.*` differences, signing as an unlisted add-on on AMO (free, automated). Tasks below.
 - **6b Desktop helper:** select text in **any** app (Word, the Slack or Claude desktop app) → press a global hotkey → Nib rewrites it → the result is pasted back. Windows: AutoHotkey v2 script or a small Tauri tray app. Mac: Hammerspoon or Raycast. Same prompts as the extension.
 - **6c Offline / zero-cost engine:** a local LanguageTool server (Docker) as an alternative live-check engine, or a hybrid (LanguageTool for spelling, Claude for the rest). Tasks below.
-- **6d Google Docs:** a smoother clipboard workflow (copy → hotkey → result → paste).
+- **6d Google Docs:** a smoother clipboard workflow (copy → hotkey → result → paste). Tasks below.
 
 #### Phase 6a — Firefox
 
@@ -662,6 +662,46 @@ Exit criteria
 - [x] PLAN 3.10 still holds: content scripts make no requests, the server is called only from the background (`verify:build`), and no text reaches storage or logs (the security scan, run with LanguageTool). See `docs/SECURITY-REVIEW.md`, Phase 6c.
 
 Your hands-on check: start LanguageTool with Docker, choose LanguageTool in Options with no key, and write with mistakes on a site you enabled.
+
+#### Phase 6d — Google Docs (clipboard workflow)
+
+**Goal:** one hotkey and one paste for the editors Nib can't read: Google Docs, Sheets, Slides and other canvas editors. You copy your text (Ctrl+C), press Nib's hotkey, and Nib's panel opens on the page, ready for it: press Ctrl+V there, choose a mode (Polish, Professional, Friendly, Concise, Custom…), the rewrite streams, **Copy** puts it on the clipboard and takes you back to your document, and you press Ctrl+V. Nib says what to do at each step. It works in Chrome and Firefox, on `docs.google.com`, without turning the site on. Branch `phase-6d-google-docs`, version 1.3.0.
+
+**What the browsers and Google Docs allow** (checked in December 2026 against Chrome's and MDN's documentation, Firefox's own API schemas in `addons-linter` and Google's help pages, not from memory):
+
+| Area | Chrome | Firefox | What Nib does |
+|---|---|---|---|
+| Reading the clipboard | `navigator.clipboard.readText()` needs the `clipboardRead` permission (install warning "Read data you copy and paste") or the page's own clipboard prompt; a background read needs an offscreen document (reason `CLIPBOARD`) | Without `clipboardRead`, `readText()` needs a user action and a click on Firefox's own "Paste" prompt (in extensions since Firefox 147); `clipboardRead` is an optional permission | Reads no clipboard at all. You paste with Ctrl+V into Nib's own box: a paste you make needs no permission in either browser (CLP-03, CLP-16) |
+| Writing the clipboard | `writeText()` after a click in a page or content script; `clipboardWrite` only for writes with no click (service workers, Chrome 157+) | `writeText()` after a user action; `clipboardWrite` only for writes without one | **Copy** is a click, as today (`content/clipboard.ts`, with the `execCommand('copy')` fallback): no new permission (CLP-06) |
+| The hotkey | An extension's shortcut grants `activeTab` for the tab; `onCommand` gets the tab | The same; Firefox also counts it as a user action (since Firefox 63), which an `await` before the call uses up | Injects the content script one time into the tab's top frame, as on any site you haven't turned on (D-08, CLP-01) |
+| Google Docs | Draws documents on a `<canvas>` since 2021. Its text is in the DOM ("annotated canvas") only for extension IDs Google allowlists; Google points integrations to Workspace Add-ons. Keyboard Ctrl+C and Ctrl+V always work; its Edit menu's paste needs Google's Docs Offline extension in Chrome, or Firefox's paste prompt | Same | Never reads Docs and never edits it: the Applier doesn't run there. You copy and paste with the keyboard (CLP-02) |
+
+**No new permission.** Section 3.9 is unchanged: the hotkey's `activeTab`, `scripting` to inject the content script and the paste you make are all Nib needs. An optional `clipboardRead` would open the panel with your text already in it, but it adds an install-time or prompt-time permission to read everything you copy, so it isn't proposed. Section 3.10 gains rule 13 (Nib never reads the clipboard), which `verify:build` checks in both builds.
+
+**Canvas pages** (`pageSupport` → `canvas`): Google Docs, Sheets, Slides and Drawings (`docs.google.com/document|spreadsheets|presentation|drawings/…`) and Figma (`www.figma.com/design|file|board|slides/…`, listed as unsupported in section 4). There, the content script runs only the clipboard panel: no field watcher, no selection, no Badge, no live checks, nothing read from the page, even if the site is one of yours; in frames inside such a page (Docs' hidden text-input frame) it does nothing at all. On other canvas editors Nib doesn't know, the hotkey finds no field and opens the in-page Scratchpad, which gets the same steps and **Copy**.
+
+Tasks
+- [x] 6d.1 This task list, the research above and the `CLP-*` rows in `docs/EDGE-CASES.md`.
+- [ ] 6d.2 Canvas pages: `pageSupport` knows Google Docs, Sheets, Slides, Drawings and Figma; the content script on a canvas page starts only the clipboard panel (`src/content/clipboard-panel.ts`), which imports no field, scope, adapter or Applier code; in a frame inside a canvas page it starts nothing; whether the site is one of yours makes no difference (CLP-02, CLP-12).
+- [ ] 6d.3 The hotkey and "Rewrite with Nib" on a canvas page: inject the content script one time into the top frame through `activeTab` and open the clipboard panel there; pressed again, it closes; if the browser refuses the injection, the popup opens as before (CLP-01, CLP-08, CLP-13).
+- [ ] 6d.4 The clipboard panel (the Rewrite Panel with the source `clipboard`): the paste box has focus; the panel says each step (Ctrl or Cmd, as your computer uses); the modes wait for text; nothing is sent until you choose a mode; **Copy** copies, closes the panel, puts focus back where it was in your document and says "Press Ctrl+V in your document"; Esc and Close; a paste with no text; too long; an Incomplete rewrite isn't copied unless you allow it; no key; paste, copy and key events in the panel never reach the page. The in-page Scratchpad (other canvas editors) gets the same steps and **Copy** (CLP-03–CLP-11, CLP-14, CLP-17–CLP-19).
+- [ ] 6d.5 The popup on a canvas page: says what to do (copy, the hotkey as you have it set, paste into Nib's panel) and keeps the Scratchpad (CLP-15).
+- [ ] 6d.6 Privacy: the pasted text and the rewrite are never stored or logged (diagnostics hold the command and lengths only) and go to the engine only when you choose a mode; PLAN 3.10 rule 13, and `verify:build` fails if any bundle in either build reads the clipboard (`readText`, `clipboard.read`, `execCommand('paste')`) or the manifest asks for a clipboard permission (CLP-09, CLP-16).
+- [ ] 6d.7 A canvas-editor fixture (`tests/fixtures/canvas-editor.html`): text drawn on a `<canvas>`, keys taken by a hidden same-origin frame as Docs does, its own selection, copy and paste. The E2E serves it at a Google Docs address (`https://docs.google.com/document/d/…`, answered locally by Playwright: nothing reaches the network) and at a fixture host Nib doesn't know.
+- [ ] 6d.8 Chrome E2E (`tests/e2e/clipboard.spec.ts`, MockEngine): copy in the fixture → hotkey → paste → mode → stream → Copy → Ctrl+V in the fixture replaces the selection; nothing read or sent before a mode; the site turned on changes nothing; Esc; the hotkey twice; no text; Incomplete; the unknown canvas editor; the profile scan.
+- [ ] 6d.9 Firefox E2E (`tests/e2e-firefox/clipboard.spec.ts`): the same core flow, the hotkey twice, nothing sent before a mode, and the profile scan, in Firefox (CI).
+- [ ] 6d.10 Docs and release: USAGE.md (the Google Docs rows, the steps, troubleshooting), README, PLAN (1, 3.4, 3.10, 4), FLD-18, TESTING.md (the fixture, the specs, manual checks for Google Docs in Chrome and Firefox), the security review, version 1.3.0 and `CHANGELOG.md`.
+
+Edge cases: all `CLP-*`, and again on canvas pages: `FLD-18`, `PRV-01`, `PRV-04`, `RWR-02`, `RWR-03`, `RWR-10`, `RWR-12`, `RWR-13`, `USR-07`, `LTE-01`.
+
+Exit criteria
+- [ ] `npm run check` and `npm run test:e2e` green, locally and in CI; the existing unit tests and the Chrome and Firefox E2E unchanged, except the one unit test of the old hotkey behaviour on Google Docs (it opened the popup; it now opens the clipboard panel).
+- [ ] The clipboard flow's E2E is green in Chrome and in Firefox (CI), on the canvas fixture at a Google Docs address, with MockEngine.
+- [ ] Every `CLP-*` row has a test named by its ID, or a manual check in `docs/TESTING.md` where a real Google Docs is needed.
+- [ ] No new permission or host access: the manifests match section 3.9 in both builds; `verify:build` checks rule 13 in both.
+- [ ] After the flow, the profile scan finds neither the pasted text nor the rewrite, in Chrome and in Firefox.
+
+Your hands-on check: in Google Docs, Sheets and Slides, in Chrome and Firefox, with the mock build: copy → hotkey → Ctrl+V → Polish → Copy → Ctrl+V (steps in the PR).
 
 ---
 
