@@ -47,6 +47,12 @@ export interface RewritePortDeps {
   budget?: RewriteBudget;
   isOnline: () => boolean;
   log: Logger;
+  /**
+   * Called for every message on the Port. Firefox doesn't count Port
+   * messages as activity, so its event page would stop 30 s into a long
+   * rewrite; there this makes an extension API call, which does (FFX-02).
+   */
+  onActivity?: () => void;
 }
 
 type StartMessage = Extract<RewriteClientMessage, { type: 'start' }>;
@@ -142,6 +148,7 @@ export function createRewritePortHandler(deps: RewritePortDeps): (port: PortLike
     });
 
     port.onMessage.addListener((raw) => {
+      deps.onActivity?.();
       const parsed = rewriteClientMessageSchema.safeParse(raw);
       if (!parsed.success) {
         log.warn('message.rejected', { reason: 'schema', kind: 'port.rewrite' });

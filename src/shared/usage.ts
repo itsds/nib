@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod';
 
 /**
  * Usage statistics (docs/PLAN.md tasks 1.10 and 4.6): what Nib spent, per

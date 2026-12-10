@@ -12,6 +12,7 @@ import type { KeyStatusStore } from './key-status';
 import type { Budget } from './budget';
 import type { Diagnostics } from './diagnostics';
 import type { Handlers } from './router';
+import type { PendingSites } from './pending-sites';
 import type { SecretStore } from './secrets';
 import type { SiteRegistry } from './sites';
 
@@ -25,6 +26,8 @@ export interface HandlerDeps {
   /** Called after the key or its state changes (updates the toolbar badge). */
   onKeyStateChange?: (state: KeyState) => Promise<void>;
   sites?: SiteRegistry;
+  /** Sites the popup is asking access for (FFX-03). */
+  pendingSites?: PendingSites;
   budget?: Pick<Budget, 'status' | 'count' | 'usage'>;
   openOptions?: (section?: OptionsSection) => Promise<void>;
   now?: () => number;
@@ -143,6 +146,11 @@ export function createHandlers(deps: HandlerDeps): Handlers {
     'options.open': async (request) => {
       await deps.openOptions?.(request.section);
       return { opened: true };
+    },
+
+    'site.intent': async ({ origin }) => {
+      await deps.pendingSites?.note(origin);
+      return { noted: true };
     },
 
     'site.toggle': async ({ origin, enabled }) => {

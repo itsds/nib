@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../shared/zod';
 import { hashText } from '../core/hash';
 import { CACHE_ENTRIES } from '../shared/constants';
 import { issueSchema } from '../shared/messages';

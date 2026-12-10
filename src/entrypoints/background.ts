@@ -18,11 +18,13 @@ import { LT_CHECKS_PER_MINUTE } from '../shared/constants';
 import { checkNeedsKey, serverPattern } from '../shared/engine-settings';
 import { createRewritePortHandler } from '../background/rewrite-port';
 import { createRouter } from '../background/router';
-import { createSecretStore } from '../background/secrets';
+import { createSecretStore, secretArea } from '../background/secrets';
+import { createPendingSites } from '../background/pending-sites';
 import { releaseServerAccess } from '../background/server-access';
 import { type ScriptingApi, createSiteRegistry } from '../background/sites';
 import { createTestHook } from '../background/test-hook';
 import { log } from '../shared/log';
+import { BROWSER, restrictLocalStorage } from '../shared/platform';
 import { createSettingsStore } from '../shared/settings';
 import { sessionArea } from '../shared/storage';
 import { onDebugOverlayChange, readDebugOverlay } from '../debug/flag';
@@ -31,12 +33,17 @@ import { withAddresses } from '../shared/tab-address';
 export default defineBackground(() => {
   // Content scripts can't read chrome.storage.local, where the API key lives.
   // They get the few settings they need through messages (PLAN 3.10, rule 1).
-  void browser.storage.local
-    .setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
-    .catch(() => log.error('diag', { kind: 'storage.access-level', ok: false }));
+  // Firefox can't hide it, so there the key lives elsewhere (FFX-01).
+  void restrictLocalStorage(browser.storage.local).catch(() =>
+    log.error('diag', { kind: 'storage.access-level', ok: false }),
+  );
 
   const settings = createSettingsStore();
-  const secrets = createSecretStore();
+  // Chrome: storage.local. Firefox: the extension's IndexedDB (FFX-01).
+  const secrets = createSecretStore(
+    secretArea(BROWSER, () => log.error('diag', { kind: 'secret.indexeddb', ok: false })),
+  );
+  const pendingSites = createPendingSites(sessionArea());
   const keyStatus = createKeyStatusStore();
   const sites = createSiteRegistry({
     scripting: browser.scripting as unknown as ScriptingApi,
@@ -122,6 +129,7 @@ export default defineBackground(() => {
         isOnline: () => navigator.onLine,
         onKeyStateChange,
         sites,
+        pendingSites,
         budget,
         diagnostics,
         openOptions,
@@ -147,6 +155,18 @@ export default defineBackground(() => {
     },
   });
 
+  if (import.meta.env.MODE === 'e2e') {
+    // The Firefox E2E sends Options' requests through this: Playwright can't
+    // drive Firefox's extension pages (task 6a.9). Same checks as a message.
+    Object.assign(globalThis, {
+      nibTestRequest: (message: unknown) =>
+        router.handle(message, {
+          id: browser.runtime.id,
+          url: browser.runtime.getURL('/options.html'),
+        }),
+    });
+  }
+
   async function startup(): Promise<void> {
     const { changed } = await settings.migrateStored();
     if (changed) log.info('settings.migrated');
@@ -168,6 +188,10 @@ export default defineBackground(() => {
       budget,
       isOnline: () => navigator.onLine,
       log,
+      // FFX-02: an extension API call resets Firefox's idle timer; Port messages don't.
+      ...(BROWSER === 'firefox'
+        ? { onActivity: () => void browser.runtime.getPlatformInfo().catch(() => undefined) }
+        : {}),
     }),
   );
 
@@ -204,6 +228,15 @@ export default defineBackground(() => {
   // EXT-04: a site permission removed in chrome://extensions disables that site.
   browser.permissions.onRemoved.addListener(() => {
     void sites.onPermissionsRemoved();
+  });
+  // FFX-03: Firefox may close the popup when its prompt opens; the site you
+  // chose there is turned on here once access to it is given. Access given
+  // in about:addons, with nothing chosen in Nib, turns nothing on (FFX-04).
+  browser.permissions.onAdded.addListener(({ origins }) => {
+    void pendingSites
+      .take(origins ?? [])
+      .then((origins) => Promise.all(origins.map((origin) => sites.enable(origin))))
+      .catch(() => undefined);
   });
 
   // Open pages fetch `content.config` again when settings change.

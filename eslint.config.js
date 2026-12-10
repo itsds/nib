@@ -51,6 +51,10 @@ const sdkImport = {
   name: '@anthropic-ai/sdk',
   message: 'The Claude SDK is used only in src/engine/claude.ts and src/engine/errors.ts.',
 };
+const zodImport = {
+  name: 'zod',
+  message: "Import z from src/shared/zod.ts: it turns zod's eval probe off (FFX-14).",
+};
 const secretsImport = {
   group: ['**/background/secrets', '**/background/secrets.ts'],
   message: 'The API key stays in the background (PLAN 3.10 rule 1).',
@@ -65,6 +69,9 @@ export default tseslint.config(
       'coverage/',
       'playwright-report/',
       'test-results/',
+      'playwright-report-firefox/',
+      'test-results-firefox/',
+      'web-ext-artifacts/',
     ],
   },
   js.configs.recommended,
@@ -80,7 +87,10 @@ export default tseslint.config(
     rules: {
       'no-restricted-syntax': ['error', ...bannedSyntax],
       'no-restricted-properties': ['error', ...bannedProperties],
-      'no-restricted-imports': ['error', { paths: [sdkImport], patterns: [secretsImport] }],
+      'no-restricted-imports': [
+        'error',
+        { paths: [sdkImport, zodImport], patterns: [secretsImport] },
+      ],
       'no-eval': 'error',
       'no-implied-eval': 'error',
       'no-new-func': 'error',
@@ -101,12 +111,14 @@ export default tseslint.config(
   {
     // The engine may use the SDK, but never reads the stored key itself.
     files: ['src/engine/claude.ts', 'src/engine/errors.ts'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [secretsImport] }] },
+    rules: {
+      'no-restricted-imports': ['error', { paths: [zodImport], patterns: [secretsImport] }],
+    },
   },
   {
     // The background owns the key.
     files: ['src/background/**/*.ts', 'src/entrypoints/background.ts'],
-    rules: { 'no-restricted-imports': ['error', { paths: [sdkImport] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: [sdkImport, zodImport] }] },
   },
   {
     // Content scripts make no network requests and never touch the engine or the key.
@@ -128,7 +140,7 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          paths: [sdkImport],
+          paths: [sdkImport, zodImport],
           patterns: [
             secretsImport,
             {
@@ -138,6 +150,13 @@ export default tseslint.config(
           ],
         },
       ],
+    },
+  },
+  {
+    // The one place that imports zod itself (FFX-14).
+    files: ['src/shared/zod.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: [sdkImport], patterns: [secretsImport] }],
     },
   },
   {

@@ -32,7 +32,10 @@ jobs:
       - name: Production build
         run: npm run build
 
-      - name: Verify the production build (manifest, no mock, key stays in the background)
+      - name: Firefox build (Phase 6a)
+        run: npm run build:firefox
+
+      - name: Verify both builds (manifest, no mock, key stays in the background)
         run: npm run verify:build
 
       - name: Install Chromium for Playwright
@@ -52,4 +55,44 @@ jobs:
           path: |
             playwright-report/
             test-results/
+          retention-days: 7
+
+  # Phase 6a: the Firefox build, Mozilla's add-on linter and the Firefox E2E.
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Firefox build
+        run: npm run build:firefox
+
+      - name: Verify the Firefox build
+        run: node scripts/verify-build.mjs .output/firefox-mv3
+
+      - name: Mozilla's add-on linter (web-ext lint)
+        run: npm run lint:firefox
+
+      - name: Install Firefox for Playwright
+        run: npx playwright install --with-deps firefox
+
+      - name: Firefox E2E (mock engine and fake LanguageTool server, no API calls)
+        run: npm run test:e2e:firefox
+
+      - name: Upload the Firefox Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-firefox
+          path: |
+            playwright-report-firefox/
+            test-results-firefox/
           retention-days: 7

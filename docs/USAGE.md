@@ -1,12 +1,12 @@
 # Using Nib
 
-> This guide describes Nib v1.1. Nib rewrites text on any site (hotkey, the Badge, or right-click → **Rewrite with Nib**) and, on sites you turned on, checks as you write, with cards, **Fix all**, a dictionary and a style profile. A first run walks you through the key, your sites and your budget. Live checks can also run on a free LanguageTool server on your own computer, with no API key (section 8). Options also holds your sites, the writing and checking settings, the checking engine, a daily and a monthly budget, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts and settings export and import. What changed in each version is in [`CHANGELOG.md`](../CHANGELOG.md).
+> This guide describes Nib v1.2. Nib runs in Chrome and other Chromium browsers, and in Firefox (section 14). It rewrites text on any site (hotkey, the Badge, or right-click → **Rewrite with Nib**) and, on sites you turned on, checks as you write, with cards, **Fix all**, a dictionary and a style profile. A first run walks you through the key, your sites and your budget. Live checks can also run on a free LanguageTool server on your own computer, with no API key (section 8). Options also holds your sites, the writing and checking settings, the checking engine, a daily and a monthly budget, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts and settings export and import. What changed in each version is in [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## 1. What you need (one time)
 
 | Item | Why | Where |
 |---|---|---|
-| Chrome, Edge, Brave or Arc | Nib is a Chromium extension | Already installed |
+| Chrome, Edge, Brave or Arc; or Firefox 142 or newer | Nib is a Chromium extension, and a Firefox add-on (section 14) | Already installed |
 | Git | To download and update Nib | git-scm.com |
 | Node.js LTS (24.x) | To build Nib | nodejs.org |
 | An Anthropic Console account with an API key | Nib calls Claude with **your** key. API billing is separate from a claude.ai subscription. Live checks can run without one on LanguageTool (section 8); rewrites always need it | platform.claude.com → API keys |
@@ -30,6 +30,8 @@ cd ~/Apps/nib && npm ci && npm run build
 4. Pin Nib to the toolbar (puzzle icon → pin).
 
 > Keep the folder where it is. Chrome loads Nib from that folder, so moving or deleting it breaks Nib. Chrome may sometimes show a notice about developer-mode extensions; that's expected.
+
+**Firefox:** see section 14. The rest of this guide holds for Firefox too; where Firefox differs, section 14 says so.
 
 ## 3. First run (about 2 minutes)
 
@@ -101,7 +103,7 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 
 **Keyboard only and screen readers.** Everything Nib shows can be reached with the keyboard: the panel opens with focus in it, focus stays there while a rewrite runs or a button goes away, and `Esc` always puts you back in your text. Screen readers read a card's fix and its reason, each suggestion in the Badge's list as a sentence ("Grammar: has, change to have."), and say when a rewrite is ready. The box you type in reads as it does without Nib.
 
-**Options → Keyboard shortcuts** lists each one as Chrome has it now ("Not set" if it has no key) and opens `chrome://extensions/shortcuts`, where you change them. Chrome doesn't give an extension a key it already uses itself, so if one says "Not set", choose a key there.
+**Options → Keyboard shortcuts** lists each one as Chrome has it now ("Not set" if it has no key) and opens `chrome://extensions/shortcuts`, where you change them. Chrome doesn't give an extension a key it already uses itself, so if one says "Not set", choose a key there. In Firefox it opens **Manage Extension Shortcuts** in `about:addons` instead.
 
 ## 6. The popup (toolbar icon)
 
@@ -109,7 +111,7 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 - **Pause:** 1 hour, or until tomorrow.
 - **Spend:** today's and this month's estimated cost against your caps.
 - **Scratchpad:** paste any text, rewrite it, copy the result.
-- On browser pages, the Web Store and PDFs it says **Not available on this page**; the Scratchpad still works.
+- On browser pages, the Web Store and PDFs (in Firefox: its own pages, addons.mozilla.org, reader view and PDFs) it says **Not available on this page**; the Scratchpad still works.
 - Links to the **practice page** and to **Change the hotkey**.
 
 ## 7. Costs
@@ -170,6 +172,8 @@ cd ~/Apps/nib && git pull && npm ci && npm run build
 
 Then `chrome://extensions` → Nib → **reload** (↻). Open tabs on the sites you turned on get the new version by themselves; on other sites the next hotkey press starts it.
 
+In Firefox, sign the new version and install it over the old one (section 14).
+
 ## 10. Backup and other computers
 
 Options → **Back up and move settings** → **Export settings** saves a file with your sites, dictionary, style profile, checking and model choices and budget. Your API key is in it only if you tick **Include my API key**; anyone with that file can then use the key, so keep it private. A pause is not carried over.
@@ -209,7 +213,7 @@ On another computer or Chrome profile: install Nib, then **Import settings…**.
 - **With LanguageTool** (section 8), a check sends the changed paragraphs, the English variety and which rules to leave out to your LanguageTool server only, and nothing goes to Anthropic. In Hybrid, Claude gets what a Claude check sends. Only Nib's background talks to the server; the pages you write on never do.
 - Nothing you type is saved to disk by Nib. Answers to checks are kept in memory only, and are gone when Chrome closes. Usage holds numbers and model names; a dismissed suggestion is kept as a fingerprint; diagnostics hold timings and error codes only.
 - **Incognito:** Nib is off in incognito windows unless you allow it (`chrome://extensions` → Nib → **Details** → **Allow in Incognito**). Then it works there with the same sites, settings and key, and keeps nothing more: answers stay in memory, and usage counts and dismissed fingerprints are saved as in a normal window.
-- **Your API key** is stored in this Chrome profile's extension storage (`chrome.storage.local`), on this computer's disk, unencrypted. Content scripts and web pages can't read it, but anyone who can use this Chrome profile, or read its files, can. On a shared computer:
+- **Your API key** is stored in this Chrome profile's extension storage (`chrome.storage.local`), on this computer's disk, unencrypted. Content scripts and web pages can't read it, but anyone who can use this Chrome profile, or read its files, can. In Firefox it is in Nib's own IndexedDB in your Firefox profile, for the same reason and with the same limits (section 14). On a shared computer:
   - Use your own computer account or a Chrome profile only you use.
   - Set a monthly spend limit in the Console, and turn on **Hard stop** in Options → Budget.
   - Don't export the key with your settings.
@@ -217,4 +221,83 @@ On another computer or Chrome profile: install Nib, then **Import settings…**.
 
 ## 13. Uninstall
 
-`chrome://extensions` → Nib → **Remove**. Optionally revoke the API key in the Console and delete the `~/Apps/nib` folder.
+`chrome://extensions` → Nib → **Remove**. In Firefox: `about:addons` → Nib → **…** → **Remove**. Optionally revoke the API key in the Console and delete the `~/Apps/nib` folder.
+
+## 14. Firefox
+
+Nib runs in Firefox 142 or newer, on the desktop, with the same features as in Chrome. Firefox installs only add-ons Mozilla has signed, so there are two ways in: a **temporary add-on** to try it (gone when Firefox closes), or **your own signed copy**, which stays.
+
+### Build it
+
+```bash
+cd ~/Apps/nib && npm ci && npm run build:firefox
+```
+
+The build is in `~/Apps/nib/.output/firefox-mv3`.
+
+### Try it: a temporary add-on
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on…** and pick `~/Apps/nib/.output/firefox-mv3/manifest.json`.
+3. The welcome page opens.
+
+Firefox removes it when it closes. Load it again to go on; you may have to set Nib up again, key included. For everyday use, sign your own copy.
+
+### Signing your own copy
+
+Mozilla signs Nib as an **unlisted** add-on: it isn't on addons.mozilla.org's listings, only you have the file, and signing is automatic, usually within minutes. You need a free Mozilla account.
+
+1. Sign in at `addons.mozilla.org`, open the **Developer Hub**, then **Tools** → **Manage API Keys** (the first time, accept the developer agreement). Click **Generate new credentials**. You get a **JWT issuer** (it looks like `user:12345:678`) and a **JWT secret**. Keep the secret private: it signs add-ons as you. Never put it in the repository or a file in it.
+2. In a terminal, put them in this session only (typing the secret hides it, and it stays out of your shell history):
+
+```bash
+cd ~/Apps/nib
+read -r -p "JWT issuer: " WEB_EXT_API_KEY && export WEB_EXT_API_KEY
+read -r -s -p "JWT secret: " WEB_EXT_API_SECRET && export WEB_EXT_API_SECRET && echo
+```
+
+3. Check everything first, without contacting Mozilla:
+
+```bash
+npm run sign:firefox -- --dry-run
+```
+
+It builds Nib, zips its sources, runs `verify:build` and Mozilla's linter, and prints what it would send.
+
+4. Sign:
+
+```bash
+npm run sign:firefox
+```
+
+It uploads the build and its sources (Mozilla's reviewers can rebuild it from them, as the README says) and waits for the signature. The signed `.xpi` lands in `~/Apps/nib/web-ext-artifacts/`. If it times out, the request is still on Mozilla's side: run it again a little later, or download the signed file from the Developer Hub (**My Add-ons** → Nib → **Manage Status & Versions**).
+
+5. Install it: `about:addons` → the gear → **Install Add-on From File…** → pick the `.xpi`. Firefox lists what Nib may access and asks you to agree that Nib sends the text you choose to Anthropic, or to your LanguageTool server; click **Add**.
+
+**Each new version:** a version number can be signed only once, and Mozilla keeps it. After `git pull` (or a change of your own, committed), run `npm run sign:firefox` again and install the new `.xpi` the same way: Firefox updates Nib in place and keeps your settings and key. The script refuses to sign uncommitted changes, so the sources Mozilla gets are the ones you have.
+
+When you're done signing, close the terminal or run `unset WEB_EXT_API_KEY WEB_EXT_API_SECRET`. If the secret leaks, revoke it on the same **Manage API Keys** page.
+
+### What's different in Firefox
+
+Everything in this guide works in Firefox: rewrites, live checks with Claude, LanguageTool or hybrid, cards, the Badge, **Fix all**, the popup, the dictionary, budgets and usage, the hotkeys and the context menu. Where Firefox differs:
+
+- **Access to sites.** Firefox asks when you turn a site on, from Options or the popup, as Chrome does. If the popup closes while Firefox asks, Nib still turns the site on once you allow it. You can also change Nib's site access in `about:addons` → Nib → **Permissions**: taking a site's access away turns Nib off there, but giving access, even to all websites, turns nothing on. Sites are turned on only in Nib.
+- **Hotkeys.** Options → **Keyboard shortcuts** → **Change the shortcuts** opens Firefox's **Manage Extension Shortcuts**. On pages where Nib can't run, `Ctrl+Shift+Space` opens the popup in Firefox 149 or newer; in older versions it does nothing there.
+- **Pages where Nib can't run:** Firefox's own pages (`about:` pages), addons.mozilla.org, reader view and PDFs.
+- **Your API key** is kept in Nib's own IndexedDB in your Firefox profile, which only Nib's background opens (Firefox can't keep `storage.local` from the pages' scripts, as Chrome does). Export and import work the same.
+- **Private windows:** Nib is off there until you allow it in `about:addons` → Nib → **Run in Private Windows**. Then it works as in Chrome's incognito: the same sites, answers kept in memory only.
+- **Diagnostics** give Firefox's version.
+
+### Troubleshooting in Firefox
+
+| Symptom | Fix |
+|---|---|
+| Nib is gone after Firefox restarts | It was a temporary add-on. Sign your own copy (above) and install the `.xpi` |
+| "This add-on could not be installed because it has not been verified" | Install the signed `.xpi` from `web-ext-artifacts/`, not the zip in `.output/` |
+| `npm run sign:firefox` says the credentials aren't set | Set `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` in the same terminal (above) |
+| `npm run sign:firefox` says the version was already used | A version number can be signed only once. Pull or commit the next version, then sign again |
+| A site you allowed in Firefox's prompt doesn't get underlines | Options → **Sites**: turn it on there. Access given in `about:addons` alone turns nothing on |
+| The hotkey does nothing on `about:` pages or addons.mozilla.org | Nib can't run there, and before Firefox 149 the hotkey can't open the popup either. Click Nib's toolbar icon: its Scratchpad works everywhere |
+| "Couldn't reach your LanguageTool server" | As in section 11; also check that Firefox gave Nib access: Options → **Checking engine** → **Allow access** |
+| Something else | about:debugging → **This Firefox** → Nib → **Inspect** shows the background's errors; Options → **Diagnostics** → **Copy diagnostics** for a bug report |

@@ -195,7 +195,16 @@ export function createSiteRegistry(deps: SiteRegistryDeps): SiteRegistry {
     return { registered: missing, removed: stale.map((id) => id.slice(SCRIPT_ID_PREFIX.length)) };
   }
 
-  async function enable(origin: string): Promise<boolean> {
+  // One enable at a time: in Firefox the popup and the background may both
+  // turn the same site on (FFX-03), and a script ID registers only once.
+  let enabling: Promise<unknown> = Promise.resolve();
+  function enable(origin: string): Promise<boolean> {
+    const run = enabling.then(() => enableNow(origin));
+    enabling = run.catch(() => undefined);
+    return run;
+  }
+
+  async function enableNow(origin: string): Promise<boolean> {
     if (!(await granted(origin))) return false;
     const before = await settings.get();
     if (!isOriginEnabled(before, origin)) {

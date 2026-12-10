@@ -57,6 +57,27 @@ const HOST_STYLE = [
   .map((rule) => `${rule} !important;`)
   .join(' ');
 
+/**
+ * Nib's stylesheet in its shadow root: a constructed sheet, which no page CSP
+ * can block. A Firefox content script may not be able to set
+ * `adoptedStyleSheets` through its Xray view of the page (FFX-07); then a
+ * `<style>` element in the shadow root carries the same rules.
+ */
+function attachStyles(root: ShadowRoot, css: string, doc: Document): 'adopted' | 'element' {
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    root.adoptedStyleSheets = [sheet];
+    if (root.adoptedStyleSheets.length === 1) return 'adopted';
+  } catch {
+    // Firefox: "Accessing from Xray wrapper is not supported" (FFX-07).
+  }
+  const style = doc.createElement('style');
+  style.textContent = css;
+  root.append(style);
+  return 'element';
+}
+
 export function createLayer(options: LayerOptions): Layer {
   const doc = options.doc ?? document;
   const host = doc.createElement(NIB_HOST_TAG);
@@ -65,12 +86,11 @@ export function createLayer(options: LayerOptions): Layer {
   // `* { … !important }` one that matches the host (OVL-22).
   host.setAttribute('style', HOST_STYLE);
   const root = host.attachShadow({ mode: options.mode ?? 'closed' });
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(options.css);
-  root.adoptedStyleSheets = [sheet];
+  const styles = attachStyles(root, options.css, doc);
   const mount = doc.createElement('div');
   mount.className = 'nib-layer';
   mount.dataset.theme = 'auto';
+  mount.dataset.styles = styles;
   root.append(mount);
   const home = doc.documentElement ?? doc.body;
   home.append(host);

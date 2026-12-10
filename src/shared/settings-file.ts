@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod';
 import { MAX_DICTIONARY_ENTRIES } from './constants';
 import { isRecord } from './guards';
 import { apiKeySchema, dictionaryWordSchema } from './messages';

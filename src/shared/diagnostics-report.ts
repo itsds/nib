@@ -21,8 +21,10 @@ export interface ReportInput {
   now: number;
 }
 
-/** "Chrome 131.0.6778.85", or "unknown". */
+/** "Chrome 131.0.6778.85", "Firefox 155.0" (FFX-11), or "unknown". */
 export function browserVersion(userAgent: string): string {
+  const firefox = /Firefox\/([\d.]+)/.exec(userAgent);
+  if (firefox) return `Firefox ${firefox[1]}`;
   const match = /(?:Chrome|Chromium)\/([\d.]+)/.exec(userAgent);
   return match ? `Chrome ${match[1]}` : 'unknown';
 }

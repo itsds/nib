@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod';
 
 /**
  * Which engine runs live checks, and where your LanguageTool server is

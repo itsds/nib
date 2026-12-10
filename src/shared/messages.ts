@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod';
 import { browser } from 'wxt/browser';
 import { MAX_BATCH, MAX_DICTIONARY_WORD, MAX_REWRITE_CHARS, OPTIONS_SECTIONS } from './constants';
 import { languageToolUrlSchema } from './engine-settings';
@@ -136,6 +136,12 @@ export const requestSchema = z.discriminatedUnion('type', [
   /** Open Options, at one section when an error names the setting that fixes it (task 5.5). */
   z.object({ type: z.literal('options.open'), section: z.enum(OPTIONS_SECTIONS).optional() }),
   z.object({ type: z.literal('site.toggle'), origin: originSchema, enabled: z.boolean() }),
+  /**
+   * The popup is about to ask for access to this site (FFX-03): if Firefox
+   * closes the popup when its prompt opens, the background turns the site on
+   * once access to it is given.
+   */
+  z.object({ type: z.literal('site.intent'), origin: originSchema }),
   z.object({ type: z.literal('pause.set'), until: z.number().int().nonnegative().nullable() }),
   /** A content script showed a one-time notice (FLD-20): don't show it again. */
   z.object({ type: z.literal('notice.shown'), notice: z.enum(['other-checker']) }),
@@ -192,6 +198,7 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'content.config': 'any',
   'options.open': 'any',
   'site.toggle': 'extension-page',
+  'site.intent': 'extension-page',
   'pause.set': 'extension-page',
   'notice.shown': 'any',
   'diag.event': 'any',
@@ -284,6 +291,7 @@ export const responseSchemas = {
   'category.off': z.object({ off: z.literal(true) }),
   'options.open': z.object({ opened: z.literal(true) }),
   'site.toggle': z.object({ enabled: z.boolean() }),
+  'site.intent': z.object({ noted: z.literal(true) }),
   'pause.set': z.object({ pausedUntil: z.number().nullable() }),
   'notice.shown': z.object({ recorded: z.literal(true) }),
   'diag.event': z.object({ recorded: z.boolean() }),

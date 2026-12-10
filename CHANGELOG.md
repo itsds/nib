@@ -2,6 +2,28 @@
 
 All notable changes to Nib. Versions follow [semantic versioning](https://semver.org); each phase of `docs/PLAN.md` is one release. Dates are when the phase was merged; 1.0.0 is dated by its tag.
 
+## [1.2.0] — Firefox (Phase 6a)
+
+Nib now runs in Firefox 142 or newer, on the desktop, with the same features as in Chrome: rewrites, live checks with Claude, LanguageTool or hybrid, cards, the Badge, **Fix all**, Options, the popup, the dictionary, budgets and usage, the hotkeys and the context menu. Chrome's version is unchanged.
+
+### Added
+
+- `npm run build:firefox` builds the Firefox add-on into `.output/firefox-mv3`; `npm run zip:firefox` zips it with its sources. Load it as a temporary add-on to try it (`docs/USAGE.md`, section 14).
+- `npm run sign:firefox` signs it as an **unlisted** add-on on addons.mozilla.org with `web-ext sign --channel unlisted`, so it installs for good: only you have the file. Your AMO credentials come from `WEB_EXT_API_KEY` and `WEB_EXT_API_SECRET` in your terminal, never from the repository; `-- --dry-run` checks everything without contacting Mozilla. The sources zip rebuilds to a byte-identical add-on, and the README says how, for Mozilla's reviewers.
+- Firefox's install prompt says what Nib sends: the text you write on websites, and in mail and chats, to Anthropic or your LanguageTool server.
+- `npm run lint:firefox` runs Mozilla's add-on linter on the build and fails on any error or any warning that isn't explained.
+- A Firefox E2E (`npm run test:e2e:firefox`): Playwright's Firefox with the mock engine and the fake LanguageTool server, through Firefox's remote debugging protocol. CI now has a `firefox` job: the build, `verify:build`, the linter and the Firefox E2E.
+- Firefox's ways show in the text: access prompts, the shortcuts page (`about:addons` → **Manage Extension Shortcuts**), the pages where Nib can't run (Firefox's own pages, addons.mozilla.org, reader view, PDFs), and Firefox's version in diagnostics.
+- 14 new edge cases (`FFX-01` to `FFX-14`) and a manual Firefox checklist (`docs/TESTING.md`, section 6.3).
+
+### Changed
+
+- Locked decisions D-05, D-09, D-10 and D-11 (`docs/PLAN.md`, section 2) gain their Firefox parts: the background is an event page in Firefox; the API key lives in Nib's own IndexedDB there, because Firefox can't keep `storage.local` from content scripts; Firefox installs Nib as a temporary or a signed unlisted add-on; and testing adds the Firefox E2E.
+- `npm run verify:build` checks both builds, Chrome's and Firefox's, including Firefox's own manifest fields.
+- Nothing in Nib tries `eval` any more, not even zod's probe for its faster parser (zod runs `jitless`); Firefox reported each refused probe as an error.
+- In Firefox, a running rewrite keeps the event page awake; a site you ask for in the popup is turned on once Firefox gives access, even if the popup closed; access you give in `about:addons` turns no site on by itself.
+- `docs/TESTING.md`, section 9: each version is built and tagged from its own merge commit (1.0.0 from `9fdee99`, 1.1.0 from `8eb09fb`), never from `main`'s HEAD.
+
 ## [1.1.0] — LanguageTool engine (Phase 6c)
 
 Live checks can now run on a free LanguageTool server on your own computer, with no API key. Claude stays the default, and rewrites always use Claude.

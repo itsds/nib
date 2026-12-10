@@ -8,6 +8,7 @@ import {
 import { PRESET_SITES, parseSiteInput, siteLabel } from '../../shared/sites';
 import { disableOrigins, enableOrigins } from './site-actions';
 import type { SettingsHandle } from './useSettings';
+import { BROWSER_NAME } from '../../shared/platform';
 
 /**
  * The sites manager (docs/PLAN.md task 4.2): every site where Nib checks as
@@ -104,7 +105,7 @@ export function SitesSection({ handle }: { handle: SettingsHandle }) {
       setStatus(
         refused.length === 0
           ? { text: `Nib now checks on ${name}.`, ok: true }
-          : { text: `Chrome didn't give Nib access to ${name}.`, ok: false },
+          : { text: `${BROWSER_NAME} didn't give Nib access to ${name}.`, ok: false },
       );
       if (refused.length === 0) setDraft('');
     } finally {

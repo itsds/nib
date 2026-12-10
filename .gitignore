@@ -4,9 +4,12 @@ node_modules/
 coverage/
 playwright-report/
 test-results/
+playwright-report-firefox/
+test-results-firefox/
 tests/eval/reports/*.tmp
 *.log
 .DS_Store
 .env
 .env.*
 !.env.example
+web-ext-artifacts/
