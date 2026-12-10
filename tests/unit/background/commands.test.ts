@@ -114,12 +114,53 @@ describe('open-panel command and context menu', () => {
     expect(popups).toEqual([7, 7]);
   });
 
-  it('FLD-18: a canvas editor (Google Docs) opens the popup, which offers the Scratchpad', async () => {
-    const { commands, popups, injected } = setup({ 0: { nib: false } });
+  // Phase 6d changed this case on purpose: it opened the popup.
+  it('FLD-18, CLP-01: on a canvas editor (Google Docs) Nib goes into the top frame only and opens the clipboard panel', async () => {
+    const { commands, popups, injected, sent } = setup({ 0: { nib: false }, 3: { nib: false } });
     const docs = { id: 1, url: 'https://docs.google.com/document/d/abc/edit', windowId: 3 };
-    expect(await commands.openPanel(docs, 'command')).toBe('popup');
-    expect(popups).toEqual([3]);
+    expect(await commands.openPanel(docs, 'command')).toBe('injected');
+    expect(injected).toEqual([0]);
+    expect(popups).toEqual([]);
+    // Straight to the top frame: no message to "the focused frame" first.
+    expect(sent.every((s) => s.frameId === 0)).toBe(true);
+    expect(sent.at(-1)?.message).toEqual({
+      type: 'panel.toggle',
+      source: 'command',
+      target: 'this',
+    });
+  });
+
+  it('CLP-01: "Rewrite with Nib" on a canvas editor goes to the top frame too, whichever frame you clicked', async () => {
+    const { commands, injected, sent } = setup({ 0: { nib: false }, 3: { nib: false } });
+    const sheet = { id: 1, url: 'https://docs.google.com/spreadsheets/d/abc/edit', windowId: 3 };
+    expect(await commands.openPanel(sheet, 'menu', 3)).toBe('injected');
+    expect(injected).toEqual([0]);
+    expect(sent.at(-1)).toEqual({
+      message: { type: 'panel.toggle', source: 'menu', target: 'this' },
+      frameId: 0,
+    });
+  });
+
+  it('CLP-08, CLP-12: once Nib runs there (or the site is yours), the top frame is asked again; its frames never', async () => {
+    const { commands, injected, sent } = setup({
+      0: { nib: true },
+      // Google Docs' hidden text box, focused: Nib runs nothing there.
+      3: { nib: true, focused: true },
+    });
+    const figma = { id: 1, url: 'https://www.figma.com/design/abc/Name', windowId: 3 };
+    expect(await commands.openPanel(figma, 'command')).toBe('opened');
+    expect(await commands.openPanel(figma, 'command')).toBe('opened');
     expect(injected).toEqual([]);
+    expect(sent.map((s) => s.frameId)).toEqual([0, 0]);
+  });
+
+  it('CLP-13: when the browser refuses the injection on a canvas editor, the popup opens', async () => {
+    const { commands, popups } = setup({ 0: { nib: false, locked: true } });
+    const docs = { id: 1, url: 'https://docs.google.com/presentation/d/abc/edit', windowId: 6 };
+    expect(await commands.openPanel(docs, 'command')).toBe('popup');
+    expect(popups).toEqual([6]);
+    const failing = setup({ 0: { nib: false, locked: true } }, { popupFails: true });
+    expect(await failing.commands.openPanel(docs, 'command')).toBe('failed');
   });
 
   it('EXT-07: when Chrome refuses the injection (URL hidden), the popup opens', async () => {
