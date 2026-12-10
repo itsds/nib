@@ -2,7 +2,7 @@
 
 > **Working name:** Nib (the tip of a pen). Rename with one find-and-replace if your repo uses another name.
 > **What it is:** a personal, Grammarly-style writing assistant for the browser, powered by the Claude API.
-> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 done (`v0.1.0`) · Phase 2 done · Phase 3 done (real eval run open) · next step: Phase 4
+> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 done (`v0.1.0`) · Phases 2 to 4 done · Phase 5 done (open: the steps that need a person or an API key) · Phase 6c done (v1.1.0) · Phase 6a done (v1.2.0) · Phase 6d done (v1.3.0) · Phase 6b not started. `CLAUDE.md` has the details
 > **Plan date:** 2026-12-07
 
 ## 0. How to read these documents
@@ -37,7 +37,7 @@ While you type in a web text box on sites you choose (Gmail, claude.ai, LinkedIn
 No software is bug-free by luck. We get there through **gates**. Every phase has exit criteria, automated tests named after edge-case IDs, a prompt-quality eval and a hands-on check by you on real sites before the next phase starts. Bugs are ranked by severity (section 7), and v1.0 ships only when no P0, P1 or P2 bug is open.
 
 ### Non-goals for v1
-- **Google Docs, Sheets and Slides.** They draw text on a canvas, so Nib can't read it. Use the popup Scratchpad instead.
+- **Reading Google Docs, Sheets and Slides.** They draw text on a canvas, so Nib can't read or check them. Since Phase 6d the hotkey opens a panel you paste into (copy → hotkey → paste → mode → **Copy** → paste back); Nib still reads nothing there.
 - **Native desktop apps** (Word, Slack desktop, the Claude desktop app). See the optional Phase 6b.
 - Mobile browsers, languages other than English, the Chrome Web Store, and team or multi-user features.
 
@@ -162,12 +162,12 @@ nib/
 
 ### 3.4 Rewrite flow
 
-1. **Trigger.** The hotkey `open-panel` (default `Ctrl+Shift+Space`; on Mac Chrome maps it to `Cmd+Shift+Space`), a click on the Nib Badge, or the context menu item "Rewrite with Nib". On a site that isn't enabled, the hotkey uses `activeTab` to inject the content script one time.
-2. **Scope.** A selection inside the field rewrites the selection. No selection rewrites the whole field, minus quoted replies and signatures. A selection outside any field gets a result with **Copy** only. With no field and no selection, the panel opens in Scratchpad mode.
+1. **Trigger.** The hotkey `open-panel` (default `Ctrl+Shift+Space`; on Mac Chrome maps it to `Cmd+Shift+Space`), a click on the Nib Badge, or the context menu item "Rewrite with Nib". On a site that isn't enabled, the hotkey uses `activeTab` to inject the content script one time. On a canvas editor (Google Docs, Figma; Phase 6d) it injects into the top frame only and opens the clipboard panel.
+2. **Scope.** A selection inside the field rewrites the selection. No selection rewrites the whole field, minus quoted replies and signatures. A selection outside any field gets a result with **Copy** only. With no field and no selection, the panel opens in Scratchpad mode. On a canvas editor the scope is `clipboard`: the panel's own box, which you paste into; Nib reads nothing from the page (CLP-02).
 3. **Mode.** Fix only · Polish · Professional · Friendly · Concise · Simplify · Custom instruction.
 4. **Stream.** The panel opens a Port to the background, which calls `ClaudeEngine.rewrite()` with streaming. The panel shows "Thinking…" until the first text arrives, then the text as it streams. Cancel or Esc aborts the request with an `AbortController`.
 5. **Review.** A word-level diff can be toggled. Warnings appear for missing facts (numbers, dates, links, emails, @mentions), a suspicious length, simplified formatting or a cut-off output.
-6. **Apply.** Replace (after confirming the source text hasn't changed), Insert below, Copy, Retry, or "Back to original" while the panel is open.
+6. **Apply.** Replace (after confirming the source text hasn't changed), Insert below, Copy, Retry, or "Back to original" while the panel is open. In the clipboard panel and the in-page Scratchpad, Copy only: it closes the panel, puts focus back where it was and says to press `Ctrl+V` (CLP-06, CLP-18).
 
 ### 3.5 Message protocol (`src/shared/messages.ts`)
 
@@ -359,7 +359,8 @@ content_security_policy:    extension_pages "script-src 'self'" (Firefox's defau
 |---|---|---|
 | **Tier 1** | Gmail, claude.ai, ChatGPT, LinkedIn, Slack (web), WhatsApp Web, Outlook (web), GitHub (comments, issues, PRs) | Must pass the full manual checklist for v1.0 |
 | **Tier 2** | X, Reddit, Notion, Discord (web), Telegram (web), Teams (web), Gemini, Jira/Confluence | Best effort; issues fixed when found |
-| **Unsupported** | Google Docs/Sheets/Slides (canvas), Figma, code editors (Monaco, CodeMirror, Ace; skipped on purpose), password and payment fields | Popup explains the limit and offers the Scratchpad |
+| **Clipboard only** (Phase 6d) | Google Docs, Sheets, Slides and Drawings, Figma (canvas editors) | Nothing read, no live checks; the hotkey opens the clipboard panel (paste in, **Copy** out) and the popup says how. Checked by hand in `docs/TESTING.md` section 6.4 |
+| **Unsupported** | Code editors (Monaco, CodeMirror, Ace; skipped on purpose), password and payment fields | Popup explains the limit and offers the Scratchpad |
 
 **Editor technology to expect.** Sites change their editors, so Phase 2 confirms each one and records it in `adapters/quirks/`.
 
@@ -582,7 +583,7 @@ Exit criteria
 - **6a Firefox:** WXT Firefox build, `browser.*` differences, signing as an unlisted add-on on AMO (free, automated). Tasks below.
 - **6b Desktop helper:** select text in **any** app (Word, the Slack or Claude desktop app) → press a global hotkey → Nib rewrites it → the result is pasted back. Windows: AutoHotkey v2 script or a small Tauri tray app. Mac: Hammerspoon or Raycast. Same prompts as the extension.
 - **6c Offline / zero-cost engine:** a local LanguageTool server (Docker) as an alternative live-check engine, or a hybrid (LanguageTool for spelling, Claude for the rest). Tasks below.
-- **6d Google Docs:** a smoother clipboard workflow (copy → hotkey → result → paste). Tasks below.
+- **6d Google Docs:** a smoother clipboard workflow (copy → hotkey → result → paste). Done (v1.3.0); tasks below.
 
 #### Phase 6a — Firefox
 
@@ -690,17 +691,17 @@ Tasks
 - [x] 6d.6 Privacy: the pasted text and the rewrite are never stored or logged (diagnostics hold the command and lengths only) and go to the engine only when you choose a mode; PLAN 3.10 rule 13, and `verify:build` fails if any bundle in either build reads the clipboard (`readText`, `clipboard.read`, `execCommand('paste')`) or the manifest asks for a clipboard permission (CLP-09, CLP-16).
 - [x] 6d.7 A canvas-editor fixture (`tests/fixtures/canvas-editor.html`): text drawn on a `<canvas>`, keys taken by a hidden same-origin frame as Docs does, its own selection, copy and paste. The E2E serves it at a Google Docs address (`https://docs.google.com/document/d/…`, every request answered locally by Playwright: no Google page loads) and at a fixture host Nib doesn't know.
 - [x] 6d.8 Chrome E2E (`tests/e2e/clipboard.spec.ts`, MockEngine): copy in the fixture → hotkey → paste → mode → stream → Copy → Ctrl+V in the fixture replaces the selection; nothing read or sent before a mode; the site turned on changes nothing; Esc; the hotkey twice; no text; too long; Incomplete; no key; the unknown canvas editor; the popup; the profile scan.
-- [ ] 6d.9 Firefox E2E (`tests/e2e-firefox/clipboard.spec.ts`): the same core flow, the hotkey twice, nothing sent before a mode, and the profile scan, in Firefox (CI).
-- [ ] 6d.10 Docs and release: USAGE.md (the Google Docs rows, the steps, troubleshooting), README, PLAN (1, 3.4, 3.10, 4), FLD-18, TESTING.md (the fixture, the specs, manual checks for Google Docs in Chrome and Firefox), the security review, version 1.3.0 and `CHANGELOG.md`.
+- [x] 6d.9 Firefox E2E (`tests/e2e-firefox/clipboard.spec.ts`): the same core flow, the hotkey twice, nothing sent before a mode, and the profile scan, in Firefox (CI).
+- [x] 6d.10 Docs and release: USAGE.md (the Google Docs rows, the steps, troubleshooting), README, PLAN (1, 3.4, 3.10, 4), FLD-18, TESTING.md (the fixture, the specs, manual checks for Google Docs in Chrome and Firefox), the security review, version 1.3.0 and `CHANGELOG.md`.
 
 Edge cases: all `CLP-*`, and again on canvas pages: `FLD-18`, `PRV-01`, `PRV-04`, `RWR-02`, `RWR-03`, `RWR-10`, `RWR-12`, `RWR-13`, `USR-07`, `LTE-01`.
 
 Exit criteria
-- [ ] `npm run check` and `npm run test:e2e` green, locally and in CI; the existing unit tests and the Chrome and Firefox E2E unchanged, except the one unit test of the old hotkey behaviour on Google Docs (it opened the popup; it now opens the clipboard panel).
-- [ ] The clipboard flow's E2E is green in Chrome and in Firefox (CI), on the canvas fixture at a Google Docs address, with MockEngine.
-- [ ] Every `CLP-*` row has a test named by its ID, or a manual check in `docs/TESTING.md` where a real Google Docs is needed.
-- [ ] No new permission or host access: the manifests match section 3.9 in both builds; `verify:build` checks rule 13 in both.
-- [ ] After the flow, the profile scan finds neither the pasted text nor the rewrite, in Chrome and in Firefox.
+- [x] `npm run check` and `npm run test:e2e` green, locally and in CI; the existing unit tests and the Chrome and Firefox E2E unchanged, except the one unit test of the old hotkey behaviour on Google Docs (it opened the popup; it now opens the clipboard panel).
+- [x] The clipboard flow's E2E is green in Chrome and in Firefox (CI), on the canvas fixture at a Google Docs address, with MockEngine.
+- [x] Every `CLP-*` row has a test named by its ID, or a manual check in `docs/TESTING.md` where a real Google Docs is needed.
+- [x] No new permission or host access: the manifests match section 3.9 in both builds; `verify:build` checks rule 13 in both.
+- [x] After the flow, the profile scan finds neither the pasted text nor the rewrite, in Chrome and in Firefox.
 
 Your hands-on check: in Google Docs, Sheets and Slides, in Chrome and Firefox, with the mock build: copy → hotkey → Ctrl+V → Polish → Copy → Ctrl+V (steps in the PR).
 

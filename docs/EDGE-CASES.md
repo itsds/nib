@@ -26,7 +26,7 @@ Every row has an ID. Tests that prove a row include the ID in their name, for ex
 | FLD-15 | An editable element inside another editable element | Attach to the outermost editing host | 2 | E |
 | FLD-16 | `contenteditable=false` islands (mentions, chips, attachments, inline images) | Treat each as one opaque character; never edit across one | 2 | U+E |
 | FLD-17 | `spellcheck="false"` on a field | Respect it on `<input>`; ignore it for the main editor on enabled sites. "Hide browser spellcheck" never overrides the site's own value | 1/4 | E |
-| FLD-18 | Canvas editors (Google Docs, Sheets) | Show "This editor isn't supported — use the Scratchpad" in the popup | 1 | M |
+| FLD-18 | Canvas editors (Google Docs, Sheets) | Read nothing there. Since Phase 6d the hotkey opens the clipboard panel (CLP-*) and the popup says how, with the Scratchpad (before: the popup said "This editor isn't supported — use the Scratchpad") | 1, 6d | U+M |
 | FLD-19 | Field with more than 50,000 characters | Turn live check off for that field (tooltip explains why); rewriting a selection still works | 2 | E |
 | FLD-20 | Grammarly or another checker is also active | Show a one-time notice suggesting you disable one per site; keep working | 2 | E |
 | FLD-21 | Site re-creates the editor element while you type (React remount) | Re-attach to the new element and dispose of the old state | 2 | E |

@@ -1,6 +1,6 @@
 # Using Nib
 
-> This guide describes Nib v1.2. Nib runs in Chrome and other Chromium browsers, and in Firefox (section 14). It rewrites text on any site (hotkey, the Badge, or right-click → **Rewrite with Nib**) and, on sites you turned on, checks as you write, with cards, **Fix all**, a dictionary and a style profile. A first run walks you through the key, your sites and your budget. Live checks can also run on a free LanguageTool server on your own computer, with no API key (section 8). Options also holds your sites, the writing and checking settings, the checking engine, a daily and a monthly budget, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts and settings export and import. What changed in each version is in [`CHANGELOG.md`](../CHANGELOG.md).
+> This guide describes Nib v1.3. Nib runs in Chrome and other Chromium browsers, and in Firefox (section 14). It rewrites text on any site (hotkey, the Badge, or right-click → **Rewrite with Nib**), in Google Docs, Sheets and Slides too with one hotkey and one paste (section 4), and, on sites you turned on, checks as you write, with cards, **Fix all**, a dictionary and a style profile. A first run walks you through the key, your sites and your budget. Live checks can also run on a free LanguageTool server on your own computer, with no API key (section 8). Options also holds your sites, the writing and checking settings, the checking engine, a daily and a monthly budget, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts and settings export and import. What changed in each version is in [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## 1. What you need (one time)
 
@@ -53,7 +53,20 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 | Posting on LinkedIn | Formal mode: also clarity and tone suggestions | `Ctrl+Shift+Space` → **Professional** or **Concise** |
 | Chatting on Slack or WhatsApp | Casual mode, so no nagging about informal style | Accept what you like |
 | On any other website | No live checking (privacy) | Select text or click into the box → `Ctrl+Shift+Space`. Or popup → **Enable on this site** |
-| In Google Docs or a desktop app | Nib can't read these editors | Copy the text → Nib popup → **Scratchpad** → rewrite → **Copy** → paste back |
+| In Google Docs, Sheets or Slides | Nib can't read them (they draw their text), and reads nothing there, even if you turned the site on | Select your text and press `Ctrl+C` → `Ctrl+Shift+Space` → `Ctrl+V` in Nib's panel → **Polish** → **Copy** → `Ctrl+V` in your document (below) |
+| In Figma, or another editor that draws its own text | The same: Nib can't read it | The same steps. In an editor Nib doesn't know, the hotkey opens the **Scratchpad** on the page, which works the same way |
+| In a desktop app | Nib runs in the browser only | Copy the text → Nib popup → **Scratchpad** → rewrite → **Copy** → paste back |
+
+**Google Docs, Sheets and Slides: one hotkey, one paste.** No setup: the site doesn't need to be one of yours, and Nib asks for no new permission.
+
+1. In your document, select the text and press `Ctrl+C` (on a Mac, `Cmd` for `Ctrl` throughout).
+2. Press `Ctrl+Shift+Space`. Nib's panel opens on the page, **From your clipboard**, with the cursor in its box. It says what to do next.
+3. Press `Ctrl+V` in the panel. Your text shows in the box, where you can still edit it. Nothing is sent yet.
+4. Choose a mode: **Polish**, **Professional**, **Friendly**, **Concise**, **Custom…** (and the others). The rewrite streams in.
+5. Press **Copy**. The panel closes, your document gets the cursor back (your text is normally still selected, so the paste replaces it), and a note says "Copied. Press Ctrl+V in your document."
+6. Press `Ctrl+V`. The rewrite replaces your selection.
+
+`Esc` or the hotkey again closes the panel at any step, stops a rewrite and copies nothing; the next press opens an empty panel. If the rewrite was cut off (**Incomplete**), **Copy** stays off until you tick **Allow Copy anyway**, so a half answer doesn't replace your whole selection. Nib never reads your clipboard itself: the text gets to Nib only through the paste you make, and to Anthropic only when you choose a mode. The rewrite is plain text, so Docs pastes it without bold, links or lists.
 
 **The Badge** (the small round button at the box's corner) shows how the box is doing: the number of suggestions, in the colour of the most important one; a pulsing ring while Nib checks; **✓** when it found nothing; **‖** paused; **○** offline; **$** a budget cap is used up; **!** a problem, with the reason in its tooltip.
 
@@ -94,7 +107,7 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 
 | Keys (Mac uses Cmd for Ctrl) | Action |
 |---|---|
-| `Ctrl+Shift+Space` | Open or close the rewrite panel (selection, or the whole message) |
+| `Ctrl+Shift+Space` | Open or close the rewrite panel (selection, or the whole message). In Google Docs, Sheets and Slides, the panel you paste into (section 4) |
 | `Alt+Shift+J` | Jump to the next underline and open its card |
 | No key until you choose one | Turn checking as you type on or off for the site you're on (a short note says which). On a site Nib isn't on, it opens the popup |
 | In a card: `Enter` / `Esc` / `Tab` | Accept / close (back to your text) / move between buttons |
@@ -111,6 +124,7 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 - **Pause:** 1 hour, or until tomorrow.
 - **Spend:** today's and this month's estimated cost against your caps.
 - **Scratchpad:** paste any text, rewrite it, copy the result.
+- In Google Docs, Sheets, Slides and Figma it says how to rewrite there: copy in your document, press your hotkey (as you have it set, or **Set one** if none is), paste into Nib's panel, **Copy**, paste back. The Scratchpad works there too.
 - On browser pages, the Web Store and PDFs (in Firefox: its own pages, addons.mozilla.org, reader view and PDFs) it says **Not available on this page**; the Scratchpad still works.
 - Links to the **practice page** and to **Change the hotkey**.
 
@@ -197,6 +211,11 @@ On another computer or Chrome profile: install Nib, then **Import settings…**.
 | Nothing works after moving the folder | Load unpacked again from the new location |
 | Hotkey does nothing | Options → **Keyboard shortcuts**: if it says "Not set", Chrome or another extension has that key. Otherwise another app owns it. Choose a key at `chrome://extensions/shortcuts` |
 | "Extension context invalidated" after an update | Reload the tab |
+| Google Docs: the hotkey opens the popup, not the panel | The browser didn't let Nib run on the page this time (for example, it was still loading, or a browser policy blocks extensions there). Reload the tab and press the hotkey again. The popup's Scratchpad works in the meantime |
+| Google Docs: the panel says your clipboard had no text | Copy in your document first: select the text and press `Ctrl+C`. A drawing or a picture has no text to rewrite |
+| Google Docs: `Ctrl+V` in the panel does nothing | Click into Nib's box ("Text to rewrite"), then press `Ctrl+V` again. Paste with the keyboard: Docs' own **Edit → Paste** menu isn't Nib's |
+| Google Docs: after **Copy**, `Ctrl+V` pastes in the wrong place or pastes your old text | If you clicked elsewhere first, select the text again, then press `Ctrl+V`. If the panel said "Couldn't copy", the browser refused: select the rewrite in the panel, press `Ctrl+C`, then paste |
+| Google Docs: bold, links or lists are gone after the paste | The rewrite is plain text. Format it again in Docs |
 | A note says Grammarly (or LanguageTool) is also checking the page | Two checkers mark the same mistakes twice. Turn one of them off for that site: Nib's popup → **Disable on this site**, or the other checker's own site setting. The note appears only once; Nib keeps working either way |
 | The Badge's tooltip says live checking is off in this field | The field holds more than 50,000 characters. Select the part you want and press `Ctrl+Shift+Space` to rewrite it |
 | Found a bug | Options → **Diagnostics** → **Copy diagnostics**, then paste it into the bug template in `docs/TESTING.md`. It holds versions, switches, counts and timings, never your text, sites or key |
@@ -204,6 +223,7 @@ On another computer or Chrome profile: install Nib, then **Import settings…**.
 ## 12. Privacy
 
 - Nib reads text only on sites you enabled, or when you call it yourself (hotkey, context menu, Scratchpad).
+- **Google Docs, Sheets, Slides and Figma:** Nib reads nothing from these pages and never changes them, even if you turned the site on. Its panel holds only what you paste into it. Nib never reads your clipboard (it has no permission to); the pasted text goes to Anthropic only when you choose a mode, and neither it nor the rewrite is saved or logged.
 - It never reads password, payment or one-time-code fields.
 - To tell whether Grammarly or LanguageTool also runs on a page, Nib only looks for the markers they add to the page. It reads none of their data.
 - What's sent to Anthropic, and nothing else of yours:
@@ -288,6 +308,7 @@ Everything in this guide works in Firefox: rewrites, live checks with Claude, La
 - **Your API key** is kept in Nib's own IndexedDB in your Firefox profile, which only Nib's background opens (Firefox can't keep `storage.local` from the pages' scripts, as Chrome does). Export and import work the same.
 - **Private windows:** Nib is off there until you allow it in `about:addons` → Nib → **Run in Private Windows**. Then it works as in Chrome's incognito: the same sites, answers kept in memory only.
 - **Diagnostics** give Firefox's version.
+- **Google Docs** works as in Chrome (section 4). Firefox shows no paste prompt: Nib doesn't read the clipboard, you paste into its panel with `Ctrl+V`.
 
 ### Troubleshooting in Firefox
 
