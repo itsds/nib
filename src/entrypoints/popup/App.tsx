@@ -20,6 +20,7 @@ import {
   BROWSER,
   BROWSER_NAME,
   RESTRICTED_PAGES,
+  clipboardKeys,
   openShortcutSettings,
 } from '../../shared/platform';
 
@@ -96,6 +97,55 @@ function SiteControls({
         </select>
       </label>
     </div>
+  );
+}
+
+/**
+ * Google Docs and other canvas editors (Phase 6d, CLP-15): Nib can't read
+ * them, so the popup says how the clipboard workflow goes, with the hotkey
+ * you actually have (EXT-10). The Scratchpad below still works.
+ */
+function CanvasSteps({ host }: { host: string }) {
+  const keys = useMemo(() => clipboardKeys(), []);
+  // undefined while loading; '' when no hotkey is set.
+  const [hotkey, setHotkey] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    browser.commands
+      .getAll()
+      .then((commands) =>
+        setHotkey(commands.find((command) => command.name === 'open-panel')?.shortcut ?? ''),
+      )
+      .catch(() => setHotkey(''));
+  }, []);
+  return (
+    <>
+      <p>
+        <strong>Rewrite here with copy and paste.</strong>
+      </p>
+      <ol class="steps" data-testid="nib-popup-canvas-steps">
+        <li>Copy your text in your document ({keys.copy}).</li>
+        <li data-testid="nib-popup-canvas-hotkey">
+          {hotkey === '' ? (
+            <>
+              Press your Nib hotkey: none is set yet.{' '}
+              <button type="button" class="link" onClick={() => void openShortcutSettings()}>
+                Set one
+              </button>
+            </>
+          ) : (
+            <>
+              Press <kbd>{hotkey ?? 'your Nib hotkey'}</kbd>: Nib's panel opens on the page.
+            </>
+          )}
+        </li>
+        <li>Press {keys.paste} in the panel, choose a mode, then Copy.</li>
+        <li>Press {keys.paste} in your document.</li>
+      </ol>
+      <p class="muted">
+        {host} draws its own text, so Nib can't read or change it: you paste it in and out. The
+        Scratchpad below works too.
+      </p>
+    </>
   );
 }
 
@@ -210,14 +260,7 @@ export function App({ tabId }: { tabId: number | null }) {
             This is Nib's <strong>practice page</strong>. Click into a box and press the hotkey.
           </p>
         )}
-        {site.kind === 'canvas' && (
-          <>
-            <p>
-              <strong>This editor isn't supported — use the Scratchpad.</strong>
-            </p>
-            <p class="muted">{site.host} draws its own text, so Nib can't read or change it.</p>
-          </>
-        )}
+        {site.kind === 'canvas' && <CanvasSteps host={site.host} />}
         {site.kind === 'enabled' && (
           <>
             <p>
