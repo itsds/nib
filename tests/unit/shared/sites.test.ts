@@ -70,6 +70,9 @@ describe('sites', () => {
     expect(pageSupport('https://www.figma.com/files/recents-and-sharing')).toBe('ok');
     expect(pageSupport('https://www.figma.com/')).toBe('ok');
     expect(pageSupport('https://docs.google.com/')).toBe('ok');
+    // The file lists of Docs, Sheets and Slides aren't editors (CLP-12).
+    expect(pageSupport('https://docs.google.com/document/u/0/')).toBe('ok');
+    expect(pageSupport('https://docs.google.com/spreadsheets/u/1/?tgif=d')).toBe('ok');
     expect(pageSupport('https://example.com/document/d/abc')).toBe('ok');
     // A canvas editor's site can still be added: its other pages are ordinary (CLP-12).
     expect(parseSiteInput('docs.google.com')).toBe('https://docs.google.com');

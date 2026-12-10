@@ -113,8 +113,12 @@ export function pageSupport(
  * list, Google Forms, Figma's file browser) are ordinary pages.
  */
 const CANVAS_EDITORS: readonly { hosts: readonly string[]; path: RegExp }[] = [
-  // Google Docs, Sheets, Slides and Drawings.
-  { hosts: ['docs.google.com'], path: /^\/(document|spreadsheets|presentation|drawings)\// },
+  // Google Docs, Sheets, Slides and Drawings: a file (`/d/<id>`), also under
+  // another account (`/u/1/d/<id>`). Their file lists aren't editors.
+  {
+    hosts: ['docs.google.com'],
+    path: /^\/(document|spreadsheets|presentation|drawings)\/(u\/\d+\/)?d\//,
+  },
   // Figma: design files, FigJam boards and Figma Slides (PLAN section 4).
   { hosts: ['www.figma.com', 'figma.com'], path: /^\/(design|file|board|slides)\// },
 ];

@@ -5,6 +5,7 @@ import { type RewriteWarning, reviewRewrite } from '../../core/review';
 import { MAX_REWRITE_CHARS, type OptionsSection } from '../../shared/constants';
 import { ERROR_INFO } from '../../shared/errors';
 import type { RewriteMode } from '../../shared/messages';
+import { clipboardKeys } from '../../shared/platform';
 import type { ConnectRewrite } from '../../shared/rewrite-client';
 import type { ScopeKind } from '../scope';
 import { type RunErrorCode, useRewrite } from './useRewrite';
@@ -142,6 +143,8 @@ export function RewritePanel({
   const [applied, setApplied] = useState(0);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ text: string; ok: boolean } | null>(null);
+  /** A paste brought no text: an image, nothing, or only spaces (CLP-04). */
+  const [pasteEmpty, setPasteEmpty] = useState(false);
   const { state, start, cancel } = useRewrite(connect);
   const rootRef = useRef<HTMLDivElement>(null);
   const firstRef = useRef<HTMLButtonElement>(null);
@@ -149,6 +152,14 @@ export function RewritePanel({
   const scratchRef = useRef<HTMLTextAreaElement>(null);
 
   const isScratch = source.kind === 'scratchpad' || source.kind === 'clipboard';
+  /**
+   * Phase 6d: you paste in, Nib rewrites, **Copy** takes you back to paste it
+   * out. The clipboard panel on canvas editors, and the in-page Scratchpad
+   * for editors Nib doesn't know (CLP-18). The popup's Scratchpad stays as it is.
+   */
+  const clipboardFlow =
+    source.kind === 'clipboard' || (source.kind === 'scratchpad' && variant === 'page');
+  const keys = useMemo(() => clipboardKeys(), []);
   const text = isScratch ? scratch : source.text;
   const tooLong = isScratch ? scratch.length > MAX_REWRITE_CHARS : source.tooLong;
   // LTE-01: say that rewrites need a key, unless the Badge's summary above says so already.
@@ -188,6 +199,20 @@ export function RewritePanel({
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
   }, []);
 
+  // CLP-10: paste, copy, cut and typing in the panel stay in the panel, so a
+  // canvas editor's own handlers don't paste or act a second time. The
+  // panel's own handlers sit below the root, so they still run.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const stop = (event: Event) => event.stopPropagation();
+    const types = ['paste', 'copy', 'cut', 'beforeinput', 'input'] as const;
+    for (const type of types) root.addEventListener(type, stop);
+    return () => {
+      for (const type of types) root.removeEventListener(type, stop);
+    };
+  }, []);
+
   // With nothing to run (too long or empty, RWR-17) it goes to Close, so Esc
   // and Tab still work: focus is never left behind in the editor.
   useLayoutEffect(() => {
@@ -212,6 +237,8 @@ export function RewritePanel({
   const empty = review !== null && review.text.trim() === '';
   const incomplete = review?.warnings.some((w) => w.kind === 'incomplete') ?? false;
   const result = review && !empty ? review.text : null;
+  // CLP-14: pasting a cut-off rewrite over your selection would lose the rest of it.
+  const copyBlocked = clipboardFlow && incomplete && !allowIncomplete;
   const running = state.phase === 'thinking' || state.phase === 'streaming';
 
   // The output isn't read aloud as it streams: a screen reader hears when it
@@ -296,11 +323,27 @@ export function RewritePanel({
     const value = showRaw && review ? review.raw : result;
     if (!value) return;
     const ok = await actions.copy(value);
+    // CLP-06: copied, so the panel closes and you paste it in your document.
+    if (ok && actions.afterCopy) {
+      actions.afterCopy();
+      return;
+    }
     setStatus(
       ok
         ? { text: 'Copied.', ok: true }
         : { text: "Couldn't copy. Select the text and copy it.", ok: false },
     );
+  }
+
+  /**
+   * CLP-04: after the paste lands, an empty box means the clipboard had no
+   * text. Only the box's own value is looked at, never the clipboard.
+   */
+  function onPaste() {
+    setTimeout(() => {
+      const box = scratchRef.current;
+      if (box) setPasteEmpty(box.value.trim() === '');
+    }, 0);
   }
 
   function onFocusIn() {
@@ -386,16 +429,27 @@ export function RewritePanel({
             ref={scratchRef}
             value={scratch}
             rows={5}
-            placeholder="Paste or type text here"
-            onInput={(e) => setScratch(e.currentTarget.value)}
+            placeholder={
+              source.kind === 'clipboard'
+                ? `Press ${keys.paste} to paste your text`
+                : 'Paste or type text here'
+            }
+            onPaste={onPaste}
+            onInput={(e) => {
+              const value = e.currentTarget.value;
+              setScratch(value);
+              if (value.trim()) setPasteEmpty(false);
+            }}
           />
         </label>
       )}
 
       {tooLong ? (
         <p class="message problem" role="alert" data-testid="nib-too-long">
-          This text is {text.length.toLocaleString()} characters long. Select a part of up to{' '}
-          {MAX_REWRITE_CHARS.toLocaleString()} characters and try again.
+          This text is {text.length.toLocaleString()} characters long.{' '}
+          {clipboardFlow
+            ? `Copy a part of up to ${MAX_REWRITE_CHARS.toLocaleString()} characters and paste it here.`
+            : `Select a part of up to ${MAX_REWRITE_CHARS.toLocaleString()} characters and try again.`}
         </p>
       ) : (
         <div class="modes" role="group" aria-label="Rewrite mode">
@@ -458,9 +512,23 @@ export function RewritePanel({
             </button>
           </div>
         )}
-        {state.phase === 'idle' && !tooLong && !keyNotice && (
-          <p class="muted">
-            {isScratch ? 'Paste text, then choose a mode.' : 'Choose how to rewrite it.'}
+        {state.phase === 'idle' && !tooLong && !keyNotice && pasteEmpty && clipboardFlow && (
+          <p class="message problem" role="alert" data-testid="nib-no-text">
+            Your clipboard had no text. Copy your text in your document ({keys.copy}) first, then
+            press {keys.paste} here.
+          </p>
+        )}
+        {state.phase === 'idle' && !tooLong && !keyNotice && !(pasteEmpty && clipboardFlow) && (
+          <p class="muted" {...(clipboardFlow ? { 'data-testid': 'nib-step' } : {})}>
+            {clipboardFlow
+              ? text.trim()
+                ? 'Choose how to rewrite it.'
+                : source.kind === 'clipboard'
+                  ? `Copy your text in your document (${keys.copy}), then press ${keys.paste} here.`
+                  : `Copy your text (${keys.copy}), then press ${keys.paste} here.`
+              : isScratch
+                ? 'Paste text, then choose a mode.'
+                : 'Choose how to rewrite it.'}
           </p>
         )}
         {state.phase === 'thinking' && (
@@ -516,6 +584,16 @@ export function RewritePanel({
         )}
       </div>
 
+      {clipboardFlow && state.phase === 'done' && result && (
+        <p class="muted step" data-testid="nib-step">
+          {copyBlocked
+            ? 'The rewrite was cut off. Retry, or tick "Allow Copy anyway".'
+            : source.kind === 'clipboard'
+              ? `Press Copy, then ${keys.paste} in your document.`
+              : `Press Copy, then ${keys.paste} where you want it.`}
+        </p>
+      )}
+
       {warnings.length > 0 && state.phase === 'done' && !empty && (
         <ul class="warnings" aria-label="Warnings">
           {warnings.map((warning, i) => (
@@ -569,7 +647,7 @@ export function RewritePanel({
             <button
               type="button"
               class={canApply ? 'secondary' : ''}
-              disabled={!result}
+              disabled={!result || copyBlocked}
               onClick={trusted(() => void copy())}
             >
               Copy
@@ -621,6 +699,16 @@ export function RewritePanel({
                 onChange={(e) => setAllowIncomplete(e.currentTarget.checked)}
               />
               Allow Replace anyway
+            </label>
+          )}
+          {incomplete && clipboardFlow && (
+            <label>
+              <input
+                type="checkbox"
+                checked={allowIncomplete}
+                onChange={(e) => setAllowIncomplete(e.currentTarget.checked)}
+              />
+              Allow Copy anyway
             </label>
           )}
         </div>

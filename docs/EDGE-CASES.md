@@ -293,23 +293,24 @@ A canvas page is one Nib can't read: Google Docs, Sheets, Slides and Drawings, a
 |---|---|---|---|---|
 | CLP-01 | You press the hotkey (or "Rewrite with Nib") on a canvas page, a site you haven't turned on | Inject the content script one time into the top frame (`activeTab`) and open the clipboard panel there: focus in the paste box, the first step said ("Copy your text in your document (Ctrl+C), then press Ctrl+V here."); nothing read from the page, no request | 6d | U+E+EF |
 | CLP-02 | A canvas page draws its text on a `<canvas>` and takes keys in a hidden frame | Read nothing there: no field watcher, no selection, no Badge, no live checks, no look for another checker; never edit it (the Applier doesn't run). Only the clipboard panel, in Nib's own layer | 6d | U+E |
-| CLP-03 | You press Ctrl+V in the panel | The text shows in the box, where you can edit it; nothing is sent; the panel says "Choose how to rewrite it."; only a mode sends the text, in one rewrite request that streams as RWR-02 | 6d | E+EF |
-| CLP-04 | The clipboard holds no text (an image, nothing) or only spaces | The modes stay off; the panel says your clipboard had no text and to copy it in your document first | 6d | E |
-| CLP-05 | The pasted text is over 20,000 characters (RWR-10) | Say so, and to copy a part of up to 20,000 characters and paste it; the box keeps the text; nothing is sent | 6d | E |
+| CLP-03 | You press Ctrl+V in the panel | The text shows in the box, where you can edit it; nothing is sent; the panel says "Choose how to rewrite it."; only a mode sends the text, in one rewrite request that streams as RWR-02 | 6d | U+E+EF |
+| CLP-04 | The clipboard holds no text (an image, nothing) or only spaces | The modes stay off; the panel says your clipboard had no text and to copy it in your document first | 6d | U+E |
+| CLP-05 | The pasted text is over 20,000 characters (RWR-10) | Say so, and to copy a part of up to 20,000 characters and paste it; the box keeps the text; nothing is sent | 6d | U+E |
 | CLP-06 | You press **Copy** | The rewrite goes to the clipboard; the panel closes; focus goes back to where it was in your document, so its selection is kept; a note says "Copied. Press Ctrl+V in your document." Ctrl+V there replaces the selection with the rewrite | 6d | E+EF |
-| CLP-07 | The browser refuses to copy | The panel stays open and says "Couldn't copy. Select the text and copy it."; nothing else changes | 6d | E |
+| CLP-07 | The browser refuses to copy | The panel stays open and says "Couldn't copy. Select the text and copy it."; nothing else changes | 6d | U |
 | CLP-08 | You press the hotkey while the panel is open, then again | The first press closes it (a running rewrite is cancelled, focus goes back to your document); the next opens a fresh, empty panel: the earlier text isn't kept (USR-07) | 6d | E+EF |
 | CLP-09 | The text you paste and the rewrite | Never stored or logged: not in storage, caches or diagnostics, which hold the command and lengths only; the profile scan finds neither (PRV-04) | 6d | E+EF |
-| CLP-10 | Keys, paste, copy and typing in the panel | Never reach the page: a canvas editor's own handlers for paste, copy, cut, input and keys don't see them, so it doesn't paste or act twice | 6d | E |
+| CLP-10 | Keys, paste, copy and typing in the panel | Never reach the page: a canvas editor's own handlers for paste, copy, cut, input and keys don't see them, so it doesn't paste or act twice | 6d | U+E+EF |
 | CLP-11 | A Mac | The steps say Cmd+C and Cmd+V; elsewhere Ctrl+C and Ctrl+V | 6d | U |
-| CLP-12 | Google Docs (or Figma) is one of your sites | Still nothing read on its canvas pages: the top frame runs only the clipboard panel, its frames (Docs' hidden text-input frame) run nothing; no check request, no Badge. Its other pages (the Docs file list, Forms) work as any site | 6d | U+E |
+| CLP-12 | Google Docs (or Figma) is one of your sites | Still nothing read on its canvas pages: the top frame runs only the clipboard panel, its frames (Docs' hidden text-input frame, which a script builds with `document.open()` and so has the page's own address) run nothing; no check request, no Badge. Its other pages (the Docs file list, Forms) work as any site | 6d | U+E |
 | CLP-13 | The browser refuses the injection (no `activeTab`, a page it guards) | Open the popup instead, as on pages Nib can't run on (EXT-07; in Firefox, FFX-06) | 6d | U |
-| CLP-14 | The rewrite was cut off (RWR-13) | **Copy** stays off until you tick "Allow Copy anyway": pasting a cut-off text over your selection would lose the rest of it | 6d | E |
+| CLP-14 | The rewrite was cut off (RWR-13) | **Copy** stays off until you tick "Allow Copy anyway": pasting a cut-off text over your selection would lose the rest of it | 6d | U+E |
 | CLP-15 | You open the popup on a canvas page | It says how: copy in your document, press your hotkey (as you have it set, or "set one" with the link), paste into Nib's panel; the Scratchpad still works | 6d | U+E |
 | CLP-16 | Reading the clipboard | Nib never reads it: no `clipboardRead` or `clipboardWrite` permission, and no `readText`, `clipboard.read` or `execCommand('paste')` in any bundle of either build (`verify:build`). Text comes in only through a paste you make | 6d | U |
 | CLP-17 | Esc or Close at any step | A running rewrite is cancelled (RWR-03); nothing is copied; focus goes back to your document | 6d | E |
-| CLP-18 | Another canvas editor, one Nib doesn't know | The hotkey finds no field and opens the in-page Scratchpad, with the same steps and **Copy**: it closes the panel, puts focus back and says to press Ctrl+V | 6d | E |
+| CLP-18 | Another canvas editor, one Nib doesn't know | The hotkey finds no field and opens the in-page Scratchpad, with the same steps and **Copy**: it closes the panel, puts focus back and says to press Ctrl+V | 6d | U+E |
 | CLP-19 | No API key | Before you paste, the panel says rewrites use Claude and need your key, with **Add your key** (LTE-01); a mode sends nothing and shows the key error | 6d | E |
+| CLP-20 | Google Docs (or Figma) embedded in another site's page, in a frame | Nib runs nothing in that frame; the hotkey opens the in-page Scratchpad in the page around it (CLP-18) | 6d | U |
 
 ## USR — How you use it
 

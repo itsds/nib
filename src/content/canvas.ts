@@ -9,7 +9,7 @@ import { pageSupport } from '../shared/sites';
  * - `panel`: the canvas editor's own page. Only the clipboard panel runs
  *   (`clipboard-panel.ts`): you paste your text into Nib's box.
  * - `inert`: a frame inside such a page, like the hidden frame Google Docs
- *   types into. Nothing runs.
+ *   types into, or a canvas editor embedded in a frame. Nothing runs.
  * - `null`: any other page; Nib works as usual.
  *
  * Only addresses are read: this frame's, and its top frame's when that one
@@ -23,9 +23,14 @@ interface FrameLike {
 }
 
 export function canvasFrame(win: FrameLike = window): CanvasFrame {
-  if (pageSupport(win.location.href) === 'canvas') return 'panel';
+  const own = pageSupport(win.location.href) === 'canvas';
   const top = win.top;
-  if (!top || Object.is(top, win)) return null;
+  if (!top || Object.is(top, win)) return own ? 'panel' : null;
+  // A frame built with document.open(), as Docs builds its input frame, has
+  // its page's address: a frame is never the panel's place (CLP-12). A canvas
+  // editor embedded in another site's page runs nothing either; the hotkey
+  // opens the Scratchpad in the top frame there (CLP-18).
+  if (own) return 'inert';
   let topUrl: string;
   try {
     topUrl = top.location.href;

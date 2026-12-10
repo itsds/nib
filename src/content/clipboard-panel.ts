@@ -88,6 +88,11 @@ export function startClipboardPanel(ctx: ContentScriptContext): NibClipboardPane
       theme = config.theme;
       keyMissing = config.keyState === 'missing';
       layer?.setTheme(theme);
+      // The hotkey that injected this script opens the panel before the
+      // answer comes: say "Add your key" as soon as it does (CLP-19).
+      if (state.panel && state.panel.keyMissing !== keyMissing) {
+        set({ panel: { ...state.panel, keyMissing } });
+      }
     } catch {
       invalid();
     }
