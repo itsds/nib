@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Canvas editor fixture</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./fixture.css" />
+    <style>
+      #page {
+        border: 1px solid #ccc;
+        background: #fff;
+        cursor: text;
+      }
+      #input-frame {
+        position: absolute;
+        left: -10000px;
+        top: 0;
+        width: 1px;
+        height: 1px;
+        border: 0;
+        opacity: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Canvas editor (Google Docs style)</h1>
+    <p>
+      The text below is drawn on a canvas. Keys go to a hidden frame, as in Google Docs: there is no
+      text in the page's DOM for an extension to read.
+    </p>
+    <canvas id="page" width="720" height="160" aria-label="Document"></canvas>
+    <!-- What the test checks: the document's text and selection, and the events
+         that reached this page from outside the editor (CLP-10). -->
+    <pre id="model" hidden></pre>
+    <output id="events" hidden></output>
+    <script type="module" src="./canvas-editor.ts"></script>
+  </body>
+</html>

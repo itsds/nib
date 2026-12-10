@@ -40,6 +40,12 @@ Phase 3 adds:
 | `layout-torture.html` | Underline layout (OVL-*): nested scroll containers, a fixed header that covers what scrolls under it, a transformed parent, a compose window that slides, a menu that covers a field, a wrapping issue, a dark theme, fullscreen, a 120-paragraph document, right-to-left text and a textarea. Every editor has one "teh" per paragraph for the mock engine to flag |
 | `chat.html` | A Slack-style composer on the window's bottom edge where Enter sends and clears, with a note field at the top: cards must not take Enter (OVL-16), flip above the word at the edge (OVL-14), and go when the text is sent (TIM-09). Also a Send button that clears the box 400 ms later from script, a claude.ai-style contenteditable prompt reset 300 ms after Enter (SITE-CL-04), and a pushState route that hides the composer's view (TIM-12) |
 
+Phase 6d adds:
+
+| Fixture | Simulates |
+|---|---|
+| `canvas-editor.html` | A Google Docs-style canvas editor: the text is drawn on a `<canvas>`, so none is in the page's DOM; keys go to a hidden same-origin frame built with `document.open()` (so it has the page's address, as Docs' does); the editor keeps its own selection and does its own copy, cut and paste through the clipboard events. `#model` shows its text and selection for the tests, `#events` counts the clipboard, input and key events that reach the page's document from outside the editor (CLP-10), and `window.canvasEditor.setText()` sets a long text without typing it (CLP-05). The E2E also serves it at `https://docs.google.com/document/d/nib-e2e/edit` (`tests/e2e/canvas.ts`) |
+
 Two dependency notes, to keep `npm audit` clean: Draft.js pins an old `immutable`, so
 `package.json` overrides it to 3.8.4 (same 3.x API, with the security fixes), and
 Quill is pinned to 2.0.2 because the advisory GHSA-v3m3-f69x-jf25 affects 2.0.3 only.
