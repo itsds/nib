@@ -1,6 +1,7 @@
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
+import { CLIPBOARD_READS } from '../../../scripts/clipboard-reads.mjs';
 
 /**
  * The security rules in docs/PLAN.md section 3.10 are enforced by ESLint.
@@ -179,6 +180,29 @@ describe('Nib never reads the clipboard (PLAN 3.10 rule 13, Phase 6d)', () => {
     expect(await rulesFor('tests/e2e/snippet.ts', 'void navigator.clipboard.readText();')).toEqual(
       [],
     );
+  });
+});
+
+describe("verify:build's clipboard check (PLAN 3.10 rule 13, CLP-16)", () => {
+  const found = (code: string) =>
+    CLIPBOARD_READS.filter(([, pattern]) => pattern.test(code)).map(([name]) => name);
+
+  it('CLP-16: finds every clipboard read, as minified bundles write them', () => {
+    expect(found('navigator.clipboard.readText().then(a)')).toEqual(['readText']);
+    expect(found('e.readText()')).toEqual(['readText']);
+    expect(found('await navigator.clipboard.read()')).toEqual(['clipboard.read']);
+    expect(found('n.clipboard . read()')).toEqual(['clipboard.read']);
+    expect(found('document.execCommand("paste")')).toEqual(["execCommand('paste')"]);
+    expect(found("document.execCommand( 'paste' )")).toEqual(["execCommand('paste')"]);
+    expect(found('document.execCommand(`paste`)')).toEqual(["execCommand('paste')"]);
+  });
+
+  it('CLP-16: leaves Copy alone: writing the clipboard is allowed', () => {
+    expect(found('navigator.clipboard.writeText(t)')).toEqual([]);
+    expect(found('navigator.clipboard.write([item])')).toEqual([]);
+    expect(found('document.execCommand("copy")')).toEqual([]);
+    expect(found('e.clipboardData.setData("text/plain", t)')).toEqual([]);
+    expect(found('reader.readTextFile(f); clipboardReady.reading')).toEqual([]);
   });
 });
 
