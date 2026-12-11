@@ -324,7 +324,7 @@ func (a *App) SetUp(ctx context.Context) {
 	}
 	a.P.Choose(ctx, "Set up for browsers",
 		"Nib Helper is set up for "+strings.Join(browsers, ", ")+
-			", and starts when you log in. Now turn on Desktop helper in Nib's Options (restart the browser if it was open before).", ok)
+			", and starts when you log in. Now turn on Use Nib Helper in Nib's Options → Desktop helper (or click Check again there).", ok)
 }
 
 // OpenSettings opens Nib's Options at Desktop helper.

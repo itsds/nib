@@ -362,7 +362,7 @@ The helper (`helper/`, Go) owns the hotkey, the clipboard and the menu; the exte
 | DSK-42 | The selected text holds instructions for the model, or markup | Treated as data like page text (rule 8); the rewrite is pasted as plain text, never run | 6b | U |
 | DSK-43 | Set up and Remove (tray menu or command line) | Write the host manifests for the browsers found (Windows: files and `HKCU` keys; macOS: JSON files) and the login item, for your user only; Remove takes all of it away | 6b | G |
 | DSK-44 | You move or update the helper | `status` and Options say to run Set up again; on macOS, Accessibility must be given again after an update (USAGE) | 6b | M |
-| DSK-45 | Nib's unpacked ID changes (you loaded it from another folder) | Options shows the new ID; Set up again with it | 6b | U+M |
+| DSK-45 | Nib's unpacked ID changes (you loaded it from another folder) | Options shows the new ID; Set up again with it | 6b | G+U+M |
 | DSK-46 | The helper runs from a place that goes away: on macOS opened from Downloads before it was moved (App Translocation runs a temporary copy), on Windows opened inside the zip (the temporary folder) | Set up refuses and says where to put it (Applications; a folder that stays, such as `%LOCALAPPDATA%\Programs\Nib`); nothing is written | 6b | G |
 
 ## USR — How you use it

@@ -121,15 +121,15 @@ export function DesktopSection() {
         <ol>
           <li>Turn on Use Nib Helper above{firefox ? '' : ' and copy your Nib ID'}.</li>
           <li>
-            Windows: download <code>nib-helper-windows.zip</code>, unzip it to a folder you keep
-            (for example Documents\Nib Helper) and open <code>nib-helper.exe</code>. macOS: download{' '}
-            <code>nib-helper-macos.zip</code>, move Nib Helper to Applications, then Control-click
-            it and choose Open the first time.
+            Windows: download <code>nib-helper-…-windows.zip</code>, extract{' '}
+            <code>nib-helper.exe</code> to a folder that stays (for example{' '}
+            <code>%LOCALAPPDATA%\Programs\Nib</code>) and open it. macOS: download{' '}
+            <code>nib-helper-…-macos.zip</code>, move Nib Helper to Applications and open it; if
+            macOS won’t open it, click Open Anyway in System Settings → Privacy & Security.
           </li>
           <li>
             In the helper’s menu (the pen nib in the notification area or the menu bar), choose Set
-            up for browsers…{firefox ? '' : ' and paste your Nib ID'}. Restart the browser if it was
-            open.
+            up for browsers…{firefox ? '' : ' and paste your Nib ID'}. Then click Check again here.
           </li>
           <li>macOS: allow Nib Helper in System Settings → Privacy & Security → Accessibility.</li>
           <li>

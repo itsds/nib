@@ -2,7 +2,7 @@
 
 > **Working name:** Nib (the tip of a pen). Rename with one find-and-replace if your repo uses another name.
 > **What it is:** a personal, Grammarly-style writing assistant for the browser, powered by the Claude API.
-> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 done (`v0.1.0`) · Phases 2 to 4 done · Phase 5 done (open: the steps that need a person or an API key) · Phase 6c done (v1.1.0) · Phase 6a done (v1.2.0) · Phase 6d done (v1.3.0) · Phase 6b in progress (v1.4.0). `CLAUDE.md` has the details
+> **Status:** Phase 0 done (`v0.0.1`) · Phase 1 done (`v0.1.0`) · Phases 2 to 4 done · Phase 5 done (open: the steps that need a person or an API key) · Phase 6c done (v1.1.0) · Phase 6a done (v1.2.0) · Phase 6d done (v1.3.0) · Phase 6b done (v1.4.0; open: the checks on Windows and macOS). `CLAUDE.md` has the details
 > **Plan date:** 2026-12-07
 
 ## 0. How to read these documents
@@ -775,8 +775,8 @@ Tasks
 - [ ] 6b.10 The Windows layer (`golang.org/x/sys/windows`, no cgo): tray icon and menu, `RegisterHotKey`, `SendInput`, clipboard save and restore, delayed rendering, history formats, `ES_PASSWORD` and UI Automation, the administrator check, the mode menu, the prompt, progress and message windows; clipboard and hotkey tests on the Windows runner.
 - [ ] 6b.11 The macOS layer (cgo, Objective-C): status item and menu, `RegisterEventHotKey` and `CopySymbolicHotKeys`, `CGEventPost` with the Accessibility check, pasteboard save and restore, the data provider, secure input and `AXSecureTextField`, the menu at the pointer, prompts and the progress panel; `Nib Helper.app` (an agent app, no Dock icon); clipboard and hotkey tests on the macOS runner.
 - [x] 6b.12 Desktop E2E (`tests/e2e-desktop`, `npm run test:e2e:desktop`): its own E2E build (`nativeMessaging` required, `.output/chrome-mv3-e2e-desktop`), the real bridge installed into the profile, and a scripted tray (`helper/cmd/nib-fake-tray`: the real hub and flow, the system faked) against MockEngine: rewrite and paste, cancel, no key, budget, offline, too long, Custom, cut off, warnings, Open settings, the tray restarting, the browser side closing, and the profile scan.
-- [ ] 6b.13 CI: `helper-windows` and `helper-macos` (vet, test, build; the zip and the `.app` as artifacts) and `desktop-e2e` on Ubuntu.
-- [ ] 6b.14 Docs and release: USAGE (install on Windows and macOS, the hotkey, troubleshooting), README, PLAN, TESTING (commands, CI, the manual checks in 6.5), the security review, CHANGELOG, the CLAUDE.md status, version 1.4.0.
+- [x] 6b.13 CI: `helper-windows` and `helper-macos` (vet, test, build; the zip and the `.app` as artifacts) and `desktop-e2e` on Ubuntu.
+- [x] 6b.14 Docs and release: USAGE (install on Windows and macOS, the hotkey, troubleshooting), README, PLAN, TESTING (commands, CI, the manual checks in 6.5), the security review, CHANGELOG, the CLAUDE.md status, version 1.4.0.
 
 Edge cases: all `DSK-*`, and again through the helper: `RWR-03`, `RWR-10`, `RWR-13`, `NET-01`, `NET-07`, `PRV-04`, `LLM` prompt-injection rows (rule 8).
 

@@ -122,4 +122,12 @@ describe('Options → Desktop helper', () => {
       expect(describeDesktop(status({ state })).length).toBeGreaterThan(3);
     }
   });
+
+  it('DSK-45: a new Nib ID: Options says to set up again with the ID it shows', () => {
+    const text = describeDesktop(
+      status({ state: 'forbidden', extensionId: 'ponmlkjihgfedcbaponmlkjihgfedcba' }),
+    );
+    expect(text).toContain('Set up for browsers…');
+    expect(text).toContain('your Nib ID below');
+  });
 });

@@ -71,6 +71,10 @@ export default defineConfig({
       'test-results/**',
       'playwright-report-firefox/**',
       'test-results-firefox/**',
+      'playwright-report-desktop/**',
+      'test-results-desktop/**',
+      // Nib Helper's builds (Phase 6b); its sources stay in.
+      'helper/dist/**',
       'web-ext-artifacts/**',
       'docs/errors/**',
       '.env*',

@@ -43,6 +43,16 @@ const bannedSyntax = [
 ];
 
 /**
+ * PLAN 3.10 rule 14 (Phase 6b, DSK-41): only the background holds the desktop
+ * helper's native port. Extension pages, content scripts and shared code never
+ * call it (`verify:build` checks the built bundles too).
+ */
+const nativeMessaging = {
+  selector: 'MemberExpression[property.name=/^(connectNative|sendNativeMessage)$/]',
+  message: 'Banned (PLAN 3.10 rule 14): only the background talks to Nib Helper.',
+};
+
+/**
  * PLAN 3.10 rule 13 (Phase 6d): Nib never reads the clipboard. Text comes in
  * only through a paste you make into Nib's own box. Source files only: the
  * tests read the clipboard to see what Nib copied.
@@ -107,7 +117,7 @@ export default tseslint.config(
       globals: { ...globals.browser },
     },
     rules: {
-      'no-restricted-syntax': ['error', ...bannedSyntax, ...clipboardReads],
+      'no-restricted-syntax': ['error', ...bannedSyntax, ...clipboardReads, nativeMessaging],
       'no-restricted-properties': ['error', ...bannedProperties],
       'no-restricted-imports': [
         'error',
@@ -138,9 +148,12 @@ export default tseslint.config(
     },
   },
   {
-    // The background owns the key.
+    // The background owns the key, and the desktop helper's port (DSK-41).
     files: ['src/background/**/*.ts', 'src/entrypoints/background.ts'],
-    rules: { 'no-restricted-imports': ['error', { paths: [sdkImport, zodImport] }] },
+    rules: {
+      'no-restricted-imports': ['error', { paths: [sdkImport, zodImport] }],
+      'no-restricted-syntax': ['error', ...bannedSyntax, ...clipboardReads],
+    },
   },
   {
     // Content scripts make no network requests and never touch the engine or the key.
