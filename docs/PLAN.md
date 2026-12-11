@@ -772,8 +772,8 @@ Tasks
 - [x] 6b.7 Helper core (Go): framing, protocol, socket and peer checks, the bridge, the hub (bridges, the active one, requests, cancel, time-outs), config, hotkey names (DSK-03, DSK-26, DSK-29, DSK-31–DSK-33, DSK-35, DSK-39, DSK-40).
 - [x] 6b.8 The hotkey flow (`helper/internal/flow`) with Go tests by `DSK-*` ID on fakes (DSK-01, DSK-04–DSK-08, DSK-10, DSK-12–DSK-20, DSK-24, DSK-25, DSK-29, DSK-36–DSK-38).
 - [x] 6b.9 Set up and Remove: host manifests for Chrome, Edge, Chromium, Brave (macOS) and Firefox, registry keys or files, the login item, `status`; from the tray menu and the command line (DSK-43, DSK-44).
-- [ ] 6b.10 The Windows layer (`golang.org/x/sys/windows`, no cgo): tray icon and menu, `RegisterHotKey`, `SendInput`, clipboard save and restore, delayed rendering, history formats, `ES_PASSWORD` and UI Automation, the administrator check, the mode menu, the prompt, progress and message windows; clipboard and hotkey tests on the Windows runner.
-- [ ] 6b.11 The macOS layer (cgo, Objective-C): status item and menu, `RegisterEventHotKey` and `CopySymbolicHotKeys`, `CGEventPost` with the Accessibility check, pasteboard save and restore, the data provider, secure input and `AXSecureTextField`, the menu at the pointer, prompts and the progress panel; `Nib Helper.app` (an agent app, no Dock icon); clipboard and hotkey tests on the macOS runner.
+- [x] 6b.10 The Windows layer (`golang.org/x/sys/windows`, no cgo): tray icon and menu, `RegisterHotKey`, `SendInput`, clipboard save and restore, delayed rendering, history formats, `ES_PASSWORD` and UI Automation, the administrator check, the mode menu, the prompt, progress and message windows; clipboard and hotkey tests on the Windows runner.
+- [x] 6b.11 The macOS layer (cgo, Objective-C): status item and menu, `RegisterEventHotKey` and `CopySymbolicHotKeys`, `CGEventPost` with the Accessibility check, pasteboard save and restore, the data provider, secure input and `AXSecureTextField`, the menu at the pointer, prompts and the progress panel; `Nib Helper.app` (an agent app, no Dock icon); clipboard and hotkey tests on the macOS runner.
 - [x] 6b.12 Desktop E2E (`tests/e2e-desktop`, `npm run test:e2e:desktop`): its own E2E build (`nativeMessaging` required, `.output/chrome-mv3-e2e-desktop`), the real bridge installed into the profile, and a scripted tray (`helper/cmd/nib-fake-tray`: the real hub and flow, the system faked) against MockEngine: rewrite and paste, cancel, no key, budget, offline, too long, Custom, cut off, warnings, Open settings, the tray restarting, the browser side closing, and the profile scan.
 - [x] 6b.13 CI: `helper-windows` and `helper-macos` (vet, test, build; the zip and the `.app` as artifacts) and `desktop-e2e` on Ubuntu.
 - [x] 6b.14 Docs and release: USAGE (install on Windows and macOS, the hotkey, troubleshooting), README, PLAN, TESTING (commands, CI, the manual checks in 6.5), the security review, CHANGELOG, the CLAUDE.md status, version 1.4.0.
@@ -781,11 +781,11 @@ Tasks
 Edge cases: all `DSK-*`, and again through the helper: `RWR-03`, `RWR-10`, `RWR-13`, `NET-01`, `NET-07`, `PRV-04`, `LLM` prompt-injection rows (rule 8).
 
 Exit criteria
-- [ ] `npm run check` and `npm run test:e2e` green, locally and in CI, with the existing unit tests and E2E unchanged.
-- [ ] The helper builds and its Go tests pass on Windows, macOS and Linux runners; the desktop E2E is green in CI with MockEngine.
-- [ ] Every `DSK-*` row has a test named by its ID, or a manual check in `docs/TESTING.md` where a real desktop app is needed.
-- [ ] The manifests match section 3.9 in both builds: the only new permission is the optional `nativeMessaging`; the key, budget and prompts stay in the background.
-- [ ] After a rewrite through the helper, the profile scan finds neither the text nor the rewrite, and the helper wrote no text to disk.
+- [x] `npm run check` and `npm run test:e2e` green, locally and in CI, with the existing unit tests and E2E unchanged.
+- [x] The helper builds and its Go tests pass on Windows, macOS and Linux runners; the desktop E2E is green in CI with MockEngine.
+- [x] Every `DSK-*` row has a test named by its ID, or a manual check in `docs/TESTING.md` where a real desktop app is needed.
+- [x] The manifests match section 3.9 in both builds: the only new permission is the optional `nativeMessaging`; the key, budget and prompts stay in the background.
+- [x] After a rewrite through the helper, the profile scan finds neither the text nor the rewrite, and the helper wrote no text to disk.
 
 Your hands-on check: on Windows and on macOS, in Notepad or TextEdit, Word, and the Slack or Claude desktop app: select → hotkey → Polish → the selection is replaced and your clipboard is what it was (steps in the PR, split into ones that need no API key and ones that do).
 
