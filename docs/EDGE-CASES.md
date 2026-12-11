@@ -346,7 +346,7 @@ The helper (`helper/`, Go) owns the hotkey, the clipboard and the menu; the exte
 | DSK-26 | The browser runs but the tray doesn't (you quit it, or it isn't started at login) | The bridge stays and retries every 2 to 10 s; Options says the helper isn't running; it connects within seconds once started | 6b | G+ED |
 | DSK-27 | The helper isn't set up (no host manifest) | Options says how to set it up, with your ID; retries only when something wakes Nib or you click **Check again**, never in a loop | 6b | U |
 | DSK-28 | The host manifest doesn't allow this Nib (another ID, or Chrome says "forbidden") | Options says to run **Set up** again with the ID it shows | 6b | U |
-| DSK-29 | The connection drops during a rewrite (the browser closes, the bridge stops) | The helper says the connection was lost and pastes nothing; the extension aborts the request when the port closes | 6b | G+ED |
+| DSK-29 | The connection drops during a rewrite (the browser closes, the bridge stops) | The helper says the connection was lost and pastes nothing; the extension aborts the request when the port closes, and doesn't report Chrome's own "The browser is shutting down" as an error | 6b | G+ED |
 | DSK-30 | The background would stop when idle (Chrome's worker, Firefox's event page) | The open native port keeps it; an unexpected disconnect reconnects with backoff (1 s up to 30 s, then waits for the next wake) | 6b | U+ED |
 | DSK-31 | Two browsers or profiles with Nib are connected | The tray uses the one that connected last; when it goes, the other | 6b | G |
 | DSK-32 | The helper and the extension speak different protocol versions | Neither rewrites; the tray and Options say which one to update | 6b | G+U |

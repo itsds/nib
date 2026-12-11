@@ -35,6 +35,8 @@ type App struct {
 	Listen func() (net.Listener, error)
 	// Timing is the flow's timing (flow.DefaultTiming).
 	Timing flow.Timing
+	// Done, if set, hears how each run of the flow ended (the desktop E2E).
+	Done func(flow.Outcome)
 
 	mu       sync.Mutex
 	cfg      config.Config
@@ -95,7 +97,7 @@ func (a *App) Start() error {
 	a.mu.Unlock()
 
 	a.hub = hub.New(hub.Info{OS: a.osName()}, nil)
-	a.runner = &flow.Runner{New: a.newFlow}
+	a.runner = &flow.Runner{New: a.newFlow, Done: a.Done}
 	a.registerSaved()
 	a.hub.SetInfo(a.info())
 	go func() { _ = a.hub.Serve(listener) }()

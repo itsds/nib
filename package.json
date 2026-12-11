@@ -28,6 +28,7 @@
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:unit",
     "test:e2e": "npm run build:e2e && npm run build:fixtures && playwright test",
     "test:e2e:firefox": "npm run build:firefox:e2e && npm run build:fixtures && playwright test -c playwright.firefox.config.ts",
+    "test:e2e:desktop": "node scripts/build-desktop-e2e.mjs && playwright test -c playwright.desktop.config.ts",
     "test:soak": "npm run build:e2e && npm run build:fixtures && playwright test --config playwright.long.config.ts soak",
     "test:stress": "npm run build:e2e && npm run build:fixtures && playwright test --config playwright.long.config.ts stress",
     "eval": "node tests/eval/run-eval.ts",

@@ -61,8 +61,8 @@ export function DesktopSection() {
   const firefox = status?.browser === 'firefox';
 
   return (
-    <section class="card" id="desktop" aria-labelledby="desktop-title" data-testid="desktop">
-      <h2 id="desktop-title">Desktop helper</h2>
+    <section class="card" id="desktop" aria-labelledby="desktop-heading" data-testid="desktop">
+      <h2 id="desktop-heading">Desktop helper</h2>
       <p class="muted">
         Rewrite text in any app on your computer (Word, Notepad, TextEdit, the Slack or Claude app):
         select it, press the helper’s hotkey and pick a mode. Nib does the rewrite here, with your

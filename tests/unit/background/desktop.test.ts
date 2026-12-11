@@ -3,6 +3,7 @@ import {
   CONNECT_WAIT_MS,
   RECONNECT_DELAYS_MS,
   type NativePort,
+  browserClosing,
   createDesktopConnection,
   sectionFor,
   stateForReason,
@@ -628,6 +629,26 @@ describe('desktop helper connection (background, Phase 6b)', () => {
     env.native.last().close('Native host has exited.');
     await settle();
     expect(spy.requests[0]?.signal?.aborted).toBe(true);
+  });
+
+  it('DSK-29: Chrome closing during a rewrite: its "shutting down" error is not reported; the port’s close says it', async () => {
+    const engine: Engine = {
+      kind: 'mock',
+      testKey: () => Promise.reject(new Error('unused')),
+      check: () => Promise.reject(new Error('unused')),
+      // eslint-disable-next-line require-yield
+      async *rewrite() {
+        await Promise.resolve();
+        throw new Error('The browser is shutting down.');
+      },
+    };
+    const env = await connected({ engine });
+    env.native.last().receive(start());
+    await settle();
+    expect(only(env.native.last().sent, 'rewrite.error')).toEqual([]);
+    expect(browserClosing(new Error('The browser is shutting down.'))).toBe(true);
+    expect(browserClosing(new Error('Failed to fetch'))).toBe(false);
+    expect(browserClosing('The browser is shutting down.')).toBe(false);
   });
 
   it('a second rewrite.start with the same ID is ignored; a new ID replaces the running one', async () => {

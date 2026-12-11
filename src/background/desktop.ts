@@ -93,6 +93,14 @@ export function messageFor(code: ErrorCode): string {
   return code === 'REFUSED' ? "Couldn't rewrite this text." : ERROR_INFO[code].message;
 }
 
+/**
+ * Chrome's extension APIs fail with "The browser is shutting down." while it
+ * closes: not an error to report (DSK-29).
+ */
+export function browserClosing(error: unknown): boolean {
+  return error instanceof Error && /browser is shutting down/i.test(error.message);
+}
+
 /** Chrome's and Firefox's reasons, in the states Options shows (DSK-27, DSK-28). */
 export function stateForReason(reason: string | undefined): 'not-installed' | 'forbidden' | null {
   if (!reason) return null;
@@ -232,6 +240,12 @@ export function createDesktopConnection(deps: DesktopDeps): DesktopConnection {
       });
       if (refusal && !controller.signal.aborted) fail(id, refusal);
     } catch (error: unknown) {
+      // Chrome is closing (DSK-29): its APIs fail with this, and the port
+      // closes next, so the helper says the connection was lost. No answer.
+      if (browserClosing(error)) {
+        log.info('diag', { kind: 'desktop.browser-closing' });
+        return;
+      }
       const code = error instanceof NibError ? error.code : 'UNKNOWN';
       log.warn('engine.error', { kind: 'desktop.rewrite', code });
       // A cancel needs no answer: the tray asked for it (DSK-04).

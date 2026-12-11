@@ -91,6 +91,8 @@ export default tseslint.config(
       'test-results/',
       'playwright-report-firefox/',
       'test-results-firefox/',
+      'playwright-report-desktop/',
+      'test-results-desktop/',
       'web-ext-artifacts/',
     ],
   },

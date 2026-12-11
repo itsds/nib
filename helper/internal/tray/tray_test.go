@@ -7,75 +7,19 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/itsds/nib/helper/internal/config"
 	"github.com/itsds/nib/helper/internal/flow"
-	"github.com/itsds/nib/helper/internal/flow/flowtest"
 	"github.com/itsds/nib/helper/internal/hotkey"
 	"github.com/itsds/nib/helper/internal/install"
 	"github.com/itsds/nib/helper/internal/ipc"
-	"github.com/itsds/nib/helper/internal/platform"
+	"github.com/itsds/nib/helper/internal/platform/platformtest"
 )
 
-// fakePlatform is the fake desktop with a hotkey table and a tray loop.
-type fakePlatform struct {
-	*flowtest.Desktop
-	*flowtest.UI
+func newFake() *platformtest.Fake { return platformtest.New() }
 
-	mu         sync.Mutex
-	taken      map[hotkey.Hotkey]bool
-	registered *hotkey.Hotkey
-	quit       chan struct{}
-	quits      int
-}
-
-func newFake() *fakePlatform {
-	return &fakePlatform{Desktop: flowtest.NewDesktop(""), UI: &flowtest.UI{}, taken: map[hotkey.Hotkey]bool{}, quit: make(chan struct{})}
-}
-
-func (f *fakePlatform) RegisterHotkey(h hotkey.Hotkey, onPress func()) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.taken[h] {
-		return platform.ErrHotkeyTaken
-	}
-	f.registered = &h
-	return nil
-}
-
-func (f *fakePlatform) UnregisterHotkey() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.registered = nil
-}
-
-func (f *fakePlatform) Run(menu func() []platform.MenuItem, start func()) error {
-	start()
-	<-f.quit
-	return nil
-}
-
-func (f *fakePlatform) Quit() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.quits++
-	if f.quits == 1 {
-		close(f.quit)
-	}
-}
-
-func (f *fakePlatform) current() string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.registered == nil {
-		return ""
-	}
-	return f.registered.String("windows")
-}
-
-func newApp(t *testing.T, p *fakePlatform) *App {
+func newApp(t *testing.T, p *platformtest.Fake) *App {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv(config.HomeEnv, dir)
@@ -92,13 +36,13 @@ const id = "abcdefghijklmnopabcdefghijklmnop"
 func TestTray(t *testing.T) {
 	t.Run("DSK-02: a taken hotkey: keep running without it and say so in the menu and in hello", func(t *testing.T) {
 		p := newFake()
-		p.taken[hotkey.Default("windows")] = true
+		p.Take(hotkey.Default("windows"))
 		a := newApp(t, p)
 		if err := a.Start(); err != nil {
 			t.Fatal(err)
 		}
 		defer a.Stop()
-		if p.current() != "" {
+		if p.Current("windows") != "" {
 			t.Fatal("registered anyway")
 		}
 		if !strings.Contains(a.HotkeyLine(), "Ctrl+Alt+Space is taken") {
@@ -123,11 +67,11 @@ func TestTray(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer a.Stop()
-		p.taken[hotkey.Hotkey{Mods: hotkey.Ctrl | hotkey.Alt, Key: "R"}] = true
+		p.Take(hotkey.Hotkey{Mods: hotkey.Ctrl | hotkey.Alt, Key: "R"})
 		p.UI.Instruction = "Ctrl+Alt+R"
 		a.ChangeHotkey(context.Background())
-		if p.current() != "Ctrl+Alt+Space" || !strings.Contains(p.UI.Dialogs[0].Text, "Ctrl+Alt+R is taken") {
-			t.Fatalf("%q %v", p.current(), p.UI.Dialogs)
+		if p.Current("windows") != "Ctrl+Alt+Space" || !strings.Contains(p.UI.Dialogs[0].Text, "Ctrl+Alt+R is taken") {
+			t.Fatalf("%q %v", p.Current("windows"), p.UI.Dialogs)
 		}
 	})
 
@@ -140,8 +84,8 @@ func TestTray(t *testing.T) {
 		defer a.Stop()
 		p.UI.Instruction = "Ctrl+Esc"
 		a.ChangeHotkey(context.Background())
-		if p.current() != "Ctrl+Alt+Space" || !strings.Contains(p.UI.Dialogs[0].Text, "Esc cancels") {
-			t.Fatalf("%q %v", p.current(), p.UI.Dialogs)
+		if p.Current("windows") != "Ctrl+Alt+Space" || !strings.Contains(p.UI.Dialogs[0].Text, "Esc cancels") {
+			t.Fatalf("%q %v", p.Current("windows"), p.UI.Dialogs)
 		}
 		cfg, _ := config.Load()
 		if cfg.Hotkey != "" {
@@ -159,8 +103,8 @@ func TestTray(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer a.Stop()
-		if p.current() != "Ctrl+Alt+Space" || a.info().HotkeyState != "invalid" {
-			t.Fatalf("%q %+v", p.current(), a.info())
+		if p.Current("windows") != "Ctrl+Alt+Space" || a.info().HotkeyState != "invalid" {
+			t.Fatalf("%q %+v", p.Current("windows"), a.info())
 		}
 	})
 
@@ -174,8 +118,8 @@ func TestTray(t *testing.T) {
 		p.UI.Instruction = "ctrl+shift+f9"
 		a.ChangeHotkey(context.Background())
 		cfg, _ := config.Load()
-		if p.current() != "Ctrl+Shift+F9" || cfg.Hotkey != "Ctrl+Shift+F9" || a.info().Hotkey != "Ctrl+Shift+F9" {
-			t.Fatalf("%q %q %+v", p.current(), cfg.Hotkey, a.info())
+		if p.Current("windows") != "Ctrl+Shift+F9" || cfg.Hotkey != "Ctrl+Shift+F9" || a.info().Hotkey != "Ctrl+Shift+F9" {
+			t.Fatalf("%q %q %+v", p.Current("windows"), cfg.Hotkey, a.info())
 		}
 	})
 
@@ -208,8 +152,8 @@ func TestTray(t *testing.T) {
 
 		p.UI.Choices = []int{0}
 		a.Remove(context.Background())
-		if len(a.Install.Registry.(*install.FakeRegistry).Values) != 0 || p.quits != 1 {
-			t.Fatalf("registry %v quits %d", a.Install.Registry.(*install.FakeRegistry).Values, p.quits)
+		if len(a.Install.Registry.(*install.FakeRegistry).Values) != 0 || p.Quits() != 1 {
+			t.Fatalf("registry %v quits %d", a.Install.Registry.(*install.FakeRegistry).Values, p.Quits())
 		}
 		if _, err := os.Stat(filepath.Join(a.Install.Dir, config.FileName)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatal("settings left")
@@ -228,7 +172,7 @@ func TestTray(t *testing.T) {
 		if err := b.Run(); !errors.Is(err, ipc.ErrAlreadyRunning) {
 			t.Fatalf("err %v", err)
 		}
-		if second.quits != 1 || !strings.Contains(second.UI.Dialogs[0].Text, "already running") {
+		if second.Quits() != 1 || !strings.Contains(second.UI.Dialogs[0].Text, "already running") {
 			t.Fatalf("%v", second.UI.Dialogs)
 		}
 	})
