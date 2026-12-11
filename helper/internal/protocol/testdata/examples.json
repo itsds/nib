@@ -1,0 +1,143 @@
+{
+  "comment": "Messages of the desktop helper's protocol (docs/PLAN.md, Phase 6b). Both test suites read this file: tests/unit/shared/desktop.test.ts (zod) and helper/internal/protocol (Go). DSK-33.",
+  "fromHelper": {
+    "valid": [
+      { "type": "bridge", "state": "waiting", "version": "1.4.0", "protocol": 1 },
+      { "type": "bridge", "state": "connected", "version": "1.4.0", "protocol": 1 },
+      {
+        "type": "hello",
+        "version": "1.4.0",
+        "protocol": 1,
+        "os": "windows",
+        "hotkey": "Ctrl+Alt+Space",
+        "hotkeyState": "ok",
+        "accessibility": "not-needed"
+      },
+      {
+        "type": "hello",
+        "version": "1.4.0",
+        "protocol": 1,
+        "os": "macos",
+        "hotkey": "Ctrl+Shift+Space",
+        "hotkeyState": "taken",
+        "accessibility": "missing"
+      },
+      {
+        "type": "rewrite.start",
+        "id": "r-1",
+        "mode": "polish",
+        "text": "Their going to the park tomorow."
+      },
+      {
+        "type": "rewrite.start",
+        "id": "r-2",
+        "mode": "custom",
+        "text": "Make it shorter, please.",
+        "instruction": "Make it one sentence",
+        "confirmOverBudget": true
+      },
+      { "type": "rewrite.cancel", "id": "r-1" },
+      { "type": "options.open", "section": "key" }
+    ],
+    "invalid": [
+      { "type": "rewrite.start", "id": "r-1", "mode": "shout", "text": "Hello" },
+      { "type": "rewrite.start", "id": "r-1", "mode": "polish", "text": "" },
+      { "type": "rewrite.start", "id": "has space", "mode": "polish", "text": "Hello" },
+      { "type": "rewrite.start", "id": "r-1", "mode": "polish", "text": "Hello", "extra": 1 },
+      { "type": "rewrite.cancel" },
+      { "type": "options.open", "section": "nowhere" },
+      { "type": "bridge", "state": "asleep", "version": "1.4.0", "protocol": 1 },
+      {
+        "type": "hello",
+        "version": "1.4",
+        "protocol": 1,
+        "os": "windows",
+        "hotkey": "Ctrl+Alt+Space",
+        "hotkeyState": "ok",
+        "accessibility": "not-needed"
+      },
+      {
+        "type": "hello",
+        "version": "1.4.0",
+        "protocol": 1,
+        "os": "windows",
+        "hotkey": "<b>Ctrl</b>",
+        "hotkeyState": "ok",
+        "accessibility": "not-needed"
+      },
+      { "type": "unknown" },
+      "rewrite.start",
+      null
+    ]
+  },
+  "toHelper": {
+    "valid": [
+      {
+        "type": "welcome",
+        "version": "1.4.0",
+        "protocol": 1,
+        "browser": "chrome",
+        "maxChars": 20000,
+        "modes": [
+          { "id": "fix", "label": "Fix only" },
+          { "id": "polish", "label": "Polish" },
+          { "id": "custom", "label": "Custom…" }
+        ]
+      },
+      { "type": "rewrite.thinking", "id": "r-1" },
+      { "type": "rewrite.progress", "id": "r-1", "chars": 120 },
+      {
+        "type": "rewrite.done",
+        "id": "r-1",
+        "text": "They're going to the park tomorrow.",
+        "changed": true,
+        "incomplete": false,
+        "warnings": []
+      },
+      {
+        "type": "rewrite.done",
+        "id": "r-1",
+        "text": "The meeting is at 4 pm.",
+        "changed": true,
+        "incomplete": false,
+        "warnings": ["Check the facts: missing 3 pm; new 4 pm"]
+      },
+      {
+        "type": "rewrite.error",
+        "id": "r-1",
+        "code": "BUDGET_EXCEEDED",
+        "message": "You've reached your spending cap. Raise it in Options → Budget, or wait until it resets.",
+        "canOverride": true,
+        "section": "budget"
+      },
+      {
+        "type": "rewrite.error",
+        "id": "r-1",
+        "code": "OFFLINE",
+        "message": "You're offline. Nib will resume when your connection is back."
+      }
+    ],
+    "invalid": [
+      { "type": "rewrite.progress", "id": "r-1", "chars": -1 },
+      { "type": "rewrite.progress", "id": "r-1", "chars": 3, "text": "partial text" },
+      { "type": "rewrite.error", "id": "r-1", "code": "NOT_A_CODE", "message": "x" },
+      { "type": "rewrite.done", "id": "r-1", "text": "x", "changed": true, "warnings": [] },
+      {
+        "type": "welcome",
+        "version": "1.4.0",
+        "protocol": 1,
+        "browser": "safari",
+        "maxChars": 20000,
+        "modes": [{ "id": "polish", "label": "Polish" }]
+      },
+      {
+        "type": "welcome",
+        "version": "1.4.0",
+        "protocol": 1,
+        "browser": "chrome",
+        "maxChars": 20000,
+        "modes": []
+      }
+    ]
+  }
+}

@@ -2,7 +2,7 @@
 
 Every row has an ID. Tests that prove a row include the ID in their name, for example `it('TXT-07: ambiguous repeat is dropped')`. When a new edge case is found (usually from a bug), add a row before fixing it.
 
-**Test column:** U = unit test · E = Playwright E2E on fixtures · EF = the Firefox E2E (`tests/e2e-firefox`, Phase 6a; for `CLP-*`, on the canvas-editor fixture) · M = manual check on the real site · V = prompt eval (for `LTE-*`, the LanguageTool eval run).
+**Test column:** U = unit test · E = Playwright E2E on fixtures · EF = the Firefox E2E (`tests/e2e-firefox`, Phase 6a; for `CLP-*`, on the canvas-editor fixture) · M = manual check on the real site · V = prompt eval (for `LTE-*`, the LanguageTool eval run) · G = Go test of the desktop helper (Phase 6b) · ED = the desktop E2E (`tests/e2e-desktop`, Phase 6b).
 **Phase column:** the phase that must handle it (see `docs/PLAN.md`, section 5).
 
 ## FLD — Finding fields and deciding if they are eligible
@@ -311,6 +311,59 @@ A canvas page is one Nib can't read: Google Docs, Sheets, Slides and Drawings, a
 | CLP-18 | Another canvas editor, one Nib doesn't know | The hotkey finds no field and opens the in-page Scratchpad, with the same steps and **Copy**: it closes the panel, puts focus back and says to press Ctrl+V | 6d | U+E |
 | CLP-19 | No API key | Before you paste, the panel says rewrites use Claude and need your key, with **Add your key** (LTE-01); a mode sends nothing and shows the key error | 6d | E |
 | CLP-20 | Google Docs (or Figma) embedded in another site's page, in a frame | Nib runs nothing in that frame; the hotkey opens the in-page Scratchpad in the page around it (CLP-18) | 6d | U |
+
+## DSK — The desktop helper: any desktop app, through the extension (Phase 6b)
+
+The helper (`helper/`, Go) owns the hotkey, the clipboard and the menu; the extension does the rewrite. **G** = a Go test in `helper/` (it runs on the Linux, Windows and macOS runners; tests of a system's own layer run only on that system's runner). **ED** = the desktop E2E (`tests/e2e-desktop`: the extension's E2E build, the real bridge, a scripted tray, MockEngine).
+
+| ID | Situation | Nib must… | Phase | Test |
+|---|---|---|---|---|
+| DSK-01 | You select text in a desktop app (Notepad, TextEdit, Word, Slack, the Claude app) and press the helper's hotkey | Copy the selection, show the mode menu at the pointer, rewrite it through the extension (same prompts and settings), paste the rewrite over the selection, put your clipboard back | 6b | G+ED+M |
+| DSK-02 | The hotkey is taken: another app registered it (Windows), holds it exclusively, or it is a macOS system shortcut | Keep running without it; say which hotkey is taken in the tray menu and in Options, with **Change hotkey…**; never take it from the other app | 6b | G+M |
+| DSK-03 | A hotkey you type is not valid: no modifier, an unknown key, Esc, F12 on Windows, a Win-key shortcut | Refuse it and say why; keep the hotkey you had | 6b | G |
+| DSK-04 | You cancel while the rewrite runs: Cancel in the progress window, Esc, or the hotkey again | Stop the request in the extension (nothing more is billed, RWR-03), paste nothing; your clipboard is as it was | 6b | G+ED |
+| DSK-05 | You press the hotkey while the helper's own menu or a dialog is open | Close the menu (that is a cancel); never start a second flow | 6b | G |
+| DSK-06 | Nothing is selected: Ctrl+C changes nothing within 1.5 s, or copies only spaces | Say "Select some text first"; nothing sent; your clipboard unchanged | 6b | G |
+| DSK-07 | The selection is longer than 20,000 characters | Say how long it is and to select a part; send nothing (the extension refuses it too, RWR-10) | 6b | G+ED |
+| DSK-08 | The clipboard held something before: text, rich text, an image, files | Put it back in every format the system gives, right after the copy and again after the paste | 6b | G+M |
+| DSK-09 | The selection has formatting (bold in Word, a list in Slack) | Rewrite the plain text and paste plain text; USAGE says the rewritten part loses its formatting | 6b | M |
+| DSK-10 | Another program has the clipboard open | Try again for up to 1 s; then say the clipboard is busy; never leave it empty | 6b | G |
+| DSK-11 | Clipboard history (Windows Win+V, the cloud clipboard, macOS clipboard managers) | Mark the helper's own writes (the rewrite and the clipboard it puts back) so history and sync leave them out; the app's own copy of your selection is outside the helper's control, and USAGE says so | 6b | G+M |
+| DSK-12 | You still hold the hotkey's modifier keys when the helper sends Ctrl+C | Wait until they are released (up to 1 s), so the app gets a plain Ctrl+C, not Ctrl+Alt+C | 6b | G |
+| DSK-13 | The app reads the rewrite from the clipboard (the paste happened) | The helper sees the read (delayed rendering, a data provider), then puts your clipboard back | 6b | G+M |
+| DSK-14 | The app doesn't read the clipboard within 2 s of Ctrl+V (read-only field, an app that ignores injected keys) | Leave the rewrite on the clipboard and say "Press Ctrl+V to paste it"; nothing is lost | 6b | G |
+| DSK-15 | You switch to another window or app while the rewrite runs, or close it | Paste nowhere: put the rewrite on the clipboard and say so | 6b | G |
+| DSK-16 | The rewrite is the same as your text | Say "No changes needed"; paste nothing | 6b | G+ED |
+| DSK-17 | The rewrite was cut off (`max_tokens`, RWR-13) | Ask before pasting ("Paste anyway" or "Copy instead"); paste nothing if you cancel | 6b | G+ED |
+| DSK-18 | The review found a warning (facts, length, code) | Paste, then show the warning in the panel's words | 6b | G+ED |
+| DSK-19 | No API key in the extension | Say "Add your API key to start using Nib." with **Open settings**, which opens Options at the key in the browser | 6b | G+ED |
+| DSK-20 | The budget cap is reached: hard stop on, or off | Hard stop: say so with **Open settings** (Budget). Off: ask "Rewrite anyway?" and send the confirmation (NET-07) | 6b | G+ED |
+| DSK-21 | The computer is offline | Say "You're offline…"; send nothing; paste nothing | 6b | ED |
+| DSK-22 | The API fails (bad key, rate limit, refusal, time-out) | Show the extension's message for the code; paste nothing; your clipboard is as it was | 6b | U+ED |
+| DSK-23 | Any rewrite through the helper | The same prompts, mode, model, effort, dialect and style profile as the panel; usage recorded as a rewrite; one runner for both | 6b | U+ED |
+| DSK-24 | Custom… | Ask for an instruction; empty or cancelled sends nothing | 6b | G+ED |
+| DSK-25 | No browser with Nib is connected (the browser is closed, or the helper is off in Options) | Say "Open Chrome (or Firefox) with Nib, then press the hotkey again"; touch neither keys nor the clipboard | 6b | G |
+| DSK-26 | The browser runs but the tray doesn't (you quit it, or it isn't started at login) | The bridge stays and retries every 2 to 10 s; Options says the helper isn't running; it connects within seconds once started. A tray that went without the system reporting the close (seen on Windows) is noticed after 15 s without its keepalive | 6b | G+ED |
+| DSK-27 | The helper isn't set up (no host manifest) | Options says how to set it up, with your ID; retries only when something wakes Nib or you click **Check again**, never in a loop | 6b | U |
+| DSK-28 | The host manifest doesn't allow this Nib (another ID, or Chrome says "forbidden") | Options says to run **Set up** again with the ID it shows | 6b | U |
+| DSK-29 | The connection drops during a rewrite (the browser closes, the bridge stops) | The helper says the connection was lost and pastes nothing; the extension aborts the request when the port closes, and doesn't report Chrome's own "The browser is shutting down" as an error. A bridge that goes silent (no keepalive for 15 s) counts as gone | 6b | G+ED |
+| DSK-30 | The background would stop when idle (Chrome's worker, Firefox's event page) | The open native port keeps it; an unexpected disconnect reconnects with backoff (1 s up to 30 s, then waits for the next wake) | 6b | U+ED |
+| DSK-31 | Two browsers or profiles with Nib are connected | The tray uses the one that connected last; when it goes, the other | 6b | G |
+| DSK-32 | The helper and the extension speak different protocol versions | Neither rewrites; the tray and Options say which one to update | 6b | G+U |
+| DSK-33 | A malformed, unknown or oversized message, on either side | Dropped (or the connection closed), never a crash; nothing over 1 MB goes to the browser | 6b | G+U |
+| DSK-34 | Turning the helper on and off in Options | On: the click asks for `nativeMessaging` first, then connects. Off: disconnects and gives the permission back. Off by default; never asked at install | 6b | U+M |
+| DSK-35 | You start the tray a second time | The second one says the helper is already running and quits | 6b | G |
+| DSK-36 | A password field has focus, or macOS secure input is on | Read nothing, send no keys; say why | 6b | G+M |
+| DSK-37 | Windows: the app runs as administrator and the helper doesn't | Send no keys (Windows would drop them silently); say why | 6b | G+M |
+| DSK-38 | macOS: the helper hasn't got the Accessibility permission | Send no keys; say so and offer to open System Settings | 6b | G+M |
+| DSK-39 | After any rewrite through the helper | No text on disk: not in the helper's config (hotkey and IDs only), not in a log (it keeps none), not in the browser profile (profile scan); the extension's diagnostics hold lengths and codes only | 6b | G+ED |
+| DSK-40 | Another user on the computer, or a program running as another user | Can't reach the tray: its socket's folder is your user's only (0700, `%LOCALAPPDATA%`), and on macOS and Linux the tray checks the peer's user ID | 6b | G |
+| DSK-41 | Where the native port lives | Only the background calls `connectNative` (`verify:build`); content scripts can't use native messaging; the manifest adds only the optional `nativeMessaging` | 6b | U |
+| DSK-42 | The selected text holds instructions for the model, or markup | Treated as data like page text (rule 8); the rewrite is pasted as plain text, never run | 6b | U |
+| DSK-43 | Set up and Remove (tray menu or command line) | Write the host manifests for the browsers found (Windows: files and `HKCU` keys; macOS: JSON files) and the login item, for your user only; Remove takes all of it away | 6b | G |
+| DSK-44 | You move or update the helper | `status` and Options say to run Set up again; on macOS, Accessibility must be given again after an update (USAGE) | 6b | M |
+| DSK-45 | Nib's unpacked ID changes (you loaded it from another folder) | Options shows the new ID; Set up again with it | 6b | G+U+M |
+| DSK-46 | The helper runs from a place that goes away: on macOS opened from Downloads before it was moved (App Translocation runs a temporary copy), on Windows opened inside the zip (the temporary folder) | Set up refuses and says where to put it (Applications; a folder that stays, such as `%LOCALAPPDATA%\Programs\Nib`); nothing is written | 6b | G |
 
 ## USR — How you use it
 

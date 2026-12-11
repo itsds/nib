@@ -206,6 +206,33 @@ describe("verify:build's clipboard check (PLAN 3.10 rule 13, CLP-16)", () => {
   });
 });
 
+describe('only the background holds the desktop helper’s port (PLAN 3.10 rule 14, Phase 6b)', () => {
+  const connect = [
+    'declare const chrome: { runtime: { connectNative(name: string): unknown } };',
+    'export const port = chrome.runtime.connectNative("com.itsds.nib");',
+  ].join('\n');
+
+  it.each([
+    'src/content/snippet.ts',
+    'src/entrypoints/content/snippet.ts',
+    'src/entrypoints/options/snippet.tsx',
+    'src/entrypoints/popup/snippet.tsx',
+    'src/shared/snippet.ts',
+    'src/engine/snippet.ts',
+  ])('DSK-41: %s cannot call connectNative', async (path) => {
+    expect(await rulesFor(path, connect)).toContain('no-restricted-syntax');
+  });
+
+  it('DSK-41: the background may, and its other bans still hold there', async () => {
+    for (const path of ['src/background/desktop.ts', 'src/entrypoints/background.ts']) {
+      expect(await rulesFor(path, connect)).toEqual([]);
+      expect(
+        await rulesFor(path, 'export function f(el: HTMLElement) { el.innerHTML = "x"; }'),
+      ).toContain('no-restricted-syntax');
+    }
+  });
+});
+
 describe('on canvas editors Nib reads nothing (CLP-02, Phase 6d)', () => {
   it.each([
     ['the field watcher', 'import { createFieldWatcher } from "./fields/watcher";'],

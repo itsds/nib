@@ -1,10 +1,10 @@
 import type { CSSProperties } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { wordDiff } from '../../core/diff';
-import { type RewriteWarning, reviewRewrite } from '../../core/review';
+import { type RewriteWarning, reviewRewrite, warningWords } from '../../core/review';
 import { MAX_REWRITE_CHARS, type OptionsSection } from '../../shared/constants';
 import { ERROR_INFO } from '../../shared/errors';
-import type { RewriteMode } from '../../shared/messages';
+import { MODE_LABELS, type RewriteMode } from '../../shared/messages';
 import { clipboardKeys } from '../../shared/platform';
 import type { ConnectRewrite } from '../../shared/rewrite-client';
 import type { ScopeKind } from '../scope';
@@ -71,15 +71,6 @@ export interface RewritePanelProps {
   keyMissing?: boolean;
 }
 
-export const MODE_LABELS: Record<RewriteMode, string> = {
-  fix: 'Fix only',
-  polish: 'Polish',
-  professional: 'Professional',
-  friendly: 'Friendly',
-  concise: 'Concise',
-  simplify: 'Simplify',
-  custom: 'Custom…',
-};
 const MODES = Object.keys(MODE_LABELS) as RewriteMode[];
 
 const SCOPE_LABELS: Record<PanelKind, string> = {
@@ -96,31 +87,8 @@ function errorText(code: RunErrorCode): string {
   return ERROR_INFO[code].message;
 }
 
-/** At most four values, then a count, so the chip stays short. */
-function listOf(values: string[]): string {
-  const shown = values.slice(0, 4).join(', ');
-  return values.length > 4 ? `${shown} and ${values.length - 4} more` : shown;
-}
-
 function warningText(warning: RewriteWarning | { kind: 'formatting' }): string {
-  switch (warning.kind) {
-    case 'facts': {
-      const parts: string[] = [];
-      if (warning.missing.length) parts.push(`missing ${listOf(warning.missing)}`);
-      if (warning.added.length) parts.push(`new ${listOf(warning.added)}`);
-      return `Check the facts: ${parts.join('; ')}`;
-    }
-    case 'length':
-      return warning.direction === 'short'
-        ? 'Much shorter than your text'
-        : 'Much longer than your text';
-    case 'code':
-      return 'A code block changed';
-    case 'incomplete':
-      return 'Incomplete: the answer was cut off';
-    case 'formatting':
-      return 'Formatting will be simplified';
-  }
+  return warning.kind === 'formatting' ? 'Formatting will be simplified' : warningWords(warning);
 }
 
 export function RewritePanel({

@@ -6,8 +6,11 @@ playwright-report/
 test-results/
 playwright-report-firefox/
 test-results-firefox/
+playwright-report-desktop/
+test-results-desktop/
 package-lock.json
 public/
 *.md
 tests/languagetool/replies/
 web-ext-artifacts/
+helper/dist/

@@ -7,6 +7,7 @@ import { createEngine } from '../background/engine-factory';
 import { createBudget } from '../background/budget';
 import { createCheckCache } from '../background/cache';
 import { createCheckHandlers, ownerOf } from '../background/check';
+import { createDesktopConnection, type NativePort } from '../background/desktop';
 import { createDiagnostics } from '../background/diagnostics';
 import { createDismissStore } from '../background/dismissed';
 import { createHandlers, currentKeyState } from '../background/handlers';
@@ -110,6 +111,37 @@ export default defineBackground(() => {
 
   const engine = createEngine();
   const budget = createBudget({ settings, onStatus: (status) => void toolbar.setBudget(status) });
+  // FFX-02: an extension API call resets Firefox's idle timer; Port messages don't.
+  const onActivity =
+    BROWSER === 'firefox'
+      ? () => void browser.runtime.getPlatformInfo().catch(() => undefined)
+      : undefined;
+
+  // The desktop helper (Phase 6b): one native port while you have it on. It
+  // keeps the background alive, so the helper's hotkey works at any time.
+  const runtimeWithNative = browser.runtime as unknown as {
+    connectNative?: (application: string) => NativePort;
+    lastError?: { message?: string } | null;
+  };
+  const desktop = createDesktopConnection({
+    engine,
+    secrets,
+    settings,
+    budget,
+    isOnline: () => navigator.onLine,
+    log,
+    browser: BROWSER,
+    extensionId: browser.runtime.id,
+    version: browser.runtime.getManifest().version,
+    hasPermission: () =>
+      browser.permissions.contains({ permissions: ['nativeMessaging'] }).catch(() => false),
+    connectNative: () => runtimeWithNative.connectNative?.bind(browser.runtime),
+    disconnectReason: (port) =>
+      (port as { error?: { message?: string } | null } | undefined)?.error?.message ??
+      runtimeWithNative.lastError?.message,
+    openOptions: (section) => openOptions(section),
+    onActivity,
+  });
   // Live checks (Phase 3): one queue for every tab, and the answers cache in storage.session.
   const checkQueue = createCheckQueue();
   // LanguageTool (Phase 6c): the real client in every build; E2E serves it a fake server.
@@ -152,6 +184,8 @@ export default defineBackground(() => {
         log,
         isOnline: () => navigator.onLine,
       }),
+      'desktop.status': () => desktop.status(),
+      'desktop.connect': () => desktop.connectNow(),
     },
   });
 
@@ -188,10 +222,7 @@ export default defineBackground(() => {
       budget,
       isOnline: () => navigator.onLine,
       log,
-      // FFX-02: an extension API call resets Firefox's idle timer; Port messages don't.
-      ...(BROWSER === 'firefox'
-        ? { onActivity: () => void browser.runtime.getPlatformInfo().catch(() => undefined) }
-        : {}),
+      ...(onActivity ? { onActivity } : {}),
     }),
   );
 
@@ -219,6 +250,12 @@ export default defineBackground(() => {
     void startup();
   });
 
+  // Every wake-up opens the helper's port if it is on and closed (DSK-30).
+  void desktop.start();
+  browser.permissions.onRemoved.addListener(({ permissions }) => {
+    if (permissions?.includes('nativeMessaging')) desktop.stop();
+  });
+
   // A closed tab's checks stop: waiting ones never start, running ones are aborted.
   browser.tabs.onRemoved.addListener((tabId) => {
     checkQueue.cancelOwner(ownerOf({ tab: { id: tabId } }));
@@ -232,7 +269,8 @@ export default defineBackground(() => {
   // FFX-03: Firefox may close the popup when its prompt opens; the site you
   // chose there is turned on here once access to it is given. Access given
   // in about:addons, with nothing chosen in Nib, turns nothing on (FFX-04).
-  browser.permissions.onAdded.addListener(({ origins }) => {
+  browser.permissions.onAdded.addListener(({ origins, permissions }) => {
+    if (permissions?.includes('nativeMessaging')) void desktop.start();
     void pendingSites
       .take(origins ?? [])
       .then((origins) => Promise.all(origins.map((origin) => sites.enable(origin))))

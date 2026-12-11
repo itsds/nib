@@ -16,6 +16,9 @@
 | `npm run test` | Vitest in watch mode | While developing |
 | `npm run test:e2e` | Build with `MockEngine`, then Playwright against the fixtures | Before every PR (CI runs it too) |
 | `npm run test:e2e:firefox` | Build the Firefox version with `MockEngine` (`.output/firefox-mv3-e2e`), then the Firefox E2E (section 4) against the same fixtures | CI runs it; locally when Playwright's Firefox is installed (`npx playwright install firefox`) |
+| `npm run test:e2e:desktop` | Builds the desktop E2E copy (`.output/chrome-mv3-e2e-desktop`: `MockEngine`, `nativeMessaging` required), the helper and the scripted tray (`.output/helper-e2e/`; needs Go), then the desktop E2E (section 4) | Before a PR that touches the helper, the protocol or the background's rewrite (CI runs it) |
+| `cd helper && go test ./...` | The desktop helper's Go tests (section 3); on Windows and macOS also its system layer's clipboard and hotkey tests | Before a PR that touches `helper/` (CI runs them on Linux, Windows and macOS) |
+| `bash helper/packaging/package-windows.sh` / `package-macos.sh` | The helper's zips into `helper/dist/`: Windows on any computer with Go and Python, macOS on a Mac with Xcode's command line tools | CI builds both; a release takes them from CI (section 9) |
 | `npm run build:firefox` / `npm run lint:firefox` | The Firefox build, and Mozilla's add-on linter on it (`web-ext lint`; fails on any error and on any warning not explained in `scripts/lint-firefox.mjs`) | CI runs both |
 | `npm run sign:firefox` | Signs the Firefox build as an unlisted add-on on AMO (USAGE.md section 14); `-- --dry-run` checks everything and contacts nobody | When you release a version (section 9) |
 | `npm run test:soak` | The soak test (PLAN 5.2): 4 hours of simulated writing on the fixtures with `MockEngine` (`SOAK_MINUTES` to change it); writes a report to `tests/long/reports/` | Before a release, and after changes to fields, observers, the overlay or caches |
@@ -40,6 +43,19 @@
 | `engine/prompts` | Snapshot tests of the built prompts (so prompt changes are visible in PRs) |
 | `shared/settings.ts` | Defaults, migrations (each version step), import validation |
 | `background/queue.ts` | Single flight per field, newest replaces queued, global limit, token bucket, fairness |
+
+**The desktop helper** (`helper/`, Go, Phase 6b): `go test ./...`, tests named by `DSK-*` ID. Everything but the system layer is plain Go on fakes (`internal/flow/flowtest`, `internal/platform/platformtest`) and runs on Linux, Windows and macOS.
+
+| Package | Key tests |
+|---|---|
+| `internal/nm`, `internal/protocol` | Native messaging's framing (the length in the machine's byte order, at most 1 MB from the host), the protocol both ways, and the examples file the TypeScript tests read too (DSK-33) |
+| `internal/ipc` | The socket's folder for your user only, the peer's user ID, one tray at a time (DSK-35, DSK-40) |
+| `internal/bridge`, `internal/hub` | The bridge waiting for the tray and retrying, keepalives (sent, never passed to Nib, and a silent tray or bridge taken as gone), the bridge used last, requests, cancel, time-outs, a different protocol, the browser side closing (DSK-01, DSK-02, DSK-04, DSK-19, DSK-20, DSK-25, DSK-26, DSK-29, DSK-31–DSK-33) |
+| `internal/flow` | The hotkey flow step by step: password fields, secure input, administrator windows and Accessibility first; the keys released; the copy; your clipboard put back; the menu, Custom and Esc; progress and cancel; Nib's errors and "Rewrite anyway?"; no change; cut off; the window switched; the paste and whether the app took it; warnings (DSK-01, DSK-04–DSK-08, DSK-10–DSK-20, DSK-22, DSK-24, DSK-25, DSK-29, DSK-32, DSK-36–DSK-38) |
+| `internal/config`, `internal/hotkey` | The config holds the hotkey and Nib IDs, never text; IDs checked; hotkey names parsed and refused (DSK-03, DSK-39, DSK-45) |
+| `internal/install`, `cmd/nib-helper` | Set up and Remove for each browser on Windows (registry keys, on a fake registry) and macOS (files), the login item, `status` after a move, a helper run from a temporary place (DSK-43, DSK-44, DSK-46) |
+| `internal/tray` | The tray's menu, **Change hotkey…**, **Set up for browsers…** and **Remove**, a taken hotkey (DSK-02, DSK-03, DSK-25, DSK-35, DSK-43, DSK-46) |
+| `internal/platform` (on Windows and macOS only) | The real clipboard: what you had comes back; the helper's writes are marked for clipboard history; another program reading the rewrite after the paste keys is the paste, one reading before them isn't; a hotkey another program or the system holds is reported as taken, not taken over (DSK-02, DSK-08, DSK-11, DSK-13) |
 
 ## 4. E2E tests (Playwright with the real extension)
 
@@ -105,6 +121,19 @@ What it can't cover, and where it is covered instead:
 - **Firefox's permission prompts, signing and private windows:** section 6.3.
 
 Playwright's Firefox can't be downloaded in a cloud session, so the Firefox E2E runs in CI (the `firefox` job); on your computer, `npx playwright install firefox` once, then `npm run test:e2e:firefox`.
+
+### Desktop E2E (`tests/e2e-desktop`, Phase 6b)
+
+`npm run test:e2e:desktop` (needs Go) runs the extension with the helper's real bridge and a scripted tray, in Chromium on Linux, with `MockEngine`:
+
+- **Builds.** `scripts/build-desktop-e2e.mjs` builds the extension's desktop E2E copy (`NIB_DESKTOP_E2E=1 wxt build --mode e2e` → `.output/chrome-mv3-e2e-desktop`), where `nativeMessaging` is required because Chrome's permission prompt can't be answered from Playwright, and builds `nib-helper` and `nib-fake-tray` into `.output/helper-e2e/`. Every other build keeps the permission optional, and `verify:build` checks the production ones (DSK-41).
+- **The real bridge.** Each test has a fresh Chromium profile and a fresh helper folder (`NIB_HELPER_HOME`). `nib-helper install --manifest-dir <profile>/NativeMessagingHosts --extension-id <id>` registers the real bridge in that profile, as Set up does (Chromium on Linux reads host manifests there). Chrome starts it when Options → Desktop helper → **Check again** connects, and passes it the helper folder.
+- **A scripted tray.** `helper/cmd/nib-fake-tray` (a test tool, never shipped) is the real tray (`internal/tray`: the hub, the flow, the menu) with the system faked (`internal/platform/platformtest`). Over stdin the test sets the selection, the clipboard you had and the window, picks a menu item, answers the prompts and presses the hotkey; it reads back what was pasted, what the clipboard holds afterwards, the keys sent, the notices and the dialogs.
+- **Errors.** A test fails if Nib's pages or service worker log an error.
+
+`desktop.spec.ts`: select → hotkey → Polish → pasted, your clipboard back, one rewrite in Usage (DSK-01, DSK-08, DSK-11, DSK-23); Cancel, and the hotkey again (DSK-04); too long (DSK-07); no change (DSK-16); cut off, with **Copy instead** or **Cancel** (DSK-17); a warning (DSK-18); no key, with **Open settings** at the key (DSK-19); the hard stop, and "Rewrite anyway?" over a soft cap (DSK-20); offline (DSK-21); an API error (DSK-22); Custom, and an empty instruction (DSK-24); no browser connected, and **Open Nib settings** (DSK-25); the tray quitting and starting again (DSK-26); the browser closing mid-rewrite (DSK-29); Nib's worker stopped, then connecting again at its next wake-up (DSK-30); and the scan: after a rewrite through the helper, neither the text nor the rewrite is in Nib's stores in the Chrome profile or in the helper's folder, while a canary is found (DSK-39, PRV-04).
+
+What it can't cover (the real clipboard, keys, menus and other apps): the system layer's tests on the Windows and macOS runners (section 3) and the manual checks in section 6.5.
 
 ## 5. Prompt-quality eval (`npm run eval`)
 
@@ -363,6 +392,39 @@ No key needed: use the mock build (`npm run build:e2e`, loaded unpacked from `.o
 | G8 | G1 to G3 in a Google Sheet (a cell's text: double-click it, select, copy) and a Google Slides text box | The same; the rewrite pastes into the cell or the box |
 | G9 | Firefox only: G1 to G3 | Firefox shows no "Paste" prompt at any step (Nib never reads the clipboard) |
 
+### 6.5 Desktop helper checks (once on Windows, once on macOS, Phase 6b)
+
+Windows 10 (1803 or newer) or 11, and macOS 12 or newer, with Chrome (D15 with Firefox). Take the helper from the PR's CI run (the artifacts `nib-helper-windows` and `nib-helper-macos`, each holding the zip USAGE.md section 15 installs) or build it (USAGE.md section 15, "Build it yourself").
+
+D1 to D15 need no API key. Load the mock build (`npm run build:e2e`, unpacked from `.output/chrome-mv3-e2e`), save any key that looks like one (`sk-ant-api03-test`), and give the mock a rewrite in Nib's service worker console (`chrome://extensions` → Nib → **service worker**): `chrome.storage.local.set({ 'nib.mock.scenario': { rewrite: { chunks: ['The mock ', 'rewrote this.'] } } })`. Where a check says "slow", use `{ delayMs: 3000, rewrite: { chunks: ['The ', 'mock ', 'rewrote ', 'this.'] } }`. The mock build has its own Nib ID: set the helper up with the one Options shows. On macOS read `Cmd` for `Ctrl` in the apps, TextEdit for Notepad, and **Ctrl+Shift+Space** for the helper's hotkey.
+
+| # | Check | Pass when |
+|---|---|---|
+| D1 | DSK-34, DSK-43, DSK-45: install as USAGE.md section 15 says: Options → **Desktop helper** → **Use Nib Helper**; the helper in a folder that stays (macOS: Applications); its menu → **Set up for browsers…** with the ID Options shows; **Check again** | The browser asks for the permission once, when you turn it on (never at install); Options says "Connected to Nib Helper 1.4.0" and the hotkey; `nib-helper status` lists the browsers set up and the login item |
+| D2 | DSK-46: Windows: open `nib-helper.exe` inside the zip (File Explorer's view of it) → **Set up for browsers…**; macOS: open Nib Helper from Downloads before moving it → **Set up for browsers…** | Set up refuses and says where to put it; nothing is set up (`status`) |
+| D3 | DSK-01, DSK-08, DSK-13: copy a picture (Windows: `Win+Shift+S`; macOS: `Cmd+Ctrl+Shift+4`); in Notepad type a sentence, select it, press the hotkey → **Polish**; then paste where pictures go (Paint; Preview → File → New from Clipboard) | The menu opens at the pointer; a small window shows progress; "The mock rewrote this." replaces the selection; the picture is what pastes afterwards |
+| D4 | DSK-01, DSK-09: D3 in Word (a paragraph with some bold), the Slack app (the message box) and the Claude app (the prompt box); and the menu by keyboard: `2`, then the arrows and `Enter` | Each selection is replaced; in Word the rewritten part is plain text, as USAGE.md says |
+| D5 | DSK-11: Windows: clipboard history on (Settings → System → Clipboard); macOS: a clipboard manager, if you use one; D3 again, then `Win+V` (or the manager's list) | Neither the rewrite nor your clipboard put back is a new entry (the app's own copy of your selection may be) |
+| D6 | DSK-04, DSK-24 (slow): hotkey → **Polish** → **Cancel**; again with `Esc`; again with the hotkey; then `Esc` on the menu; then **Custom…** with an empty box → **OK** | Each time nothing is pasted, and the selection and your clipboard are as they were |
+| D7 | DSK-06, DSK-14, DSK-15: the hotkey with nothing selected; text selected on a web page (not in a field) → **Polish**; (slow) **Polish** in Notepad, then click another window before it ends | "Select some text first."; "The app didn't take the paste… press Ctrl+V", and `Ctrl+V` in Notepad pastes the rewrite; "You switched windows…", and the rewrite is on the clipboard |
+| D8 | DSK-21, DSK-22: turn Wi-Fi off → hotkey → **Polish**; Wi-Fi on, the mock set to `{ rewrite: { chunks: [], error: 'RATE_LIMITED' } }` → **Polish** | Nib's offline message; Nib's rate-limit message; nothing pasted either time |
+| D9 | DSK-36: a password field (a site's password box in your browser; Windows: also a password box in a desktop app; macOS: Terminal → **Secure Keyboard Entry** on, then any text) → the hotkey | "Nib doesn't read password fields." (macOS: "Secure input is on…"); nothing copied, your clipboard unchanged |
+| D10 | DSK-37, Windows only: Notepad → right-click → **Run as administrator**, select text → the hotkey | "This app runs as administrator…"; nothing copied or pasted |
+| D11 | DSK-38, macOS only: Privacy & Security → **Accessibility** → Nib Helper off → the hotkey in TextEdit; then the helper's **Allow Accessibility…** | "…Nib Helper needs Accessibility…" with **Open System Settings**, which opens the Accessibility list; no keys sent. Turn it back on |
+| D12 | DSK-02: macOS: **Change hotkey…** → `Cmd+Space` (Spotlight); Windows: **Change hotkey…** → a hotkey another app of yours holds, if you have one (a screenshot or launcher tool) | "… is taken by another app or by the system. You still have …"; the other app's shortcut still works; the old hotkey still works |
+| D13 | DSK-25, DSK-26: quit the browser → the hotkey; open it again; then the helper's **Quit Nib Helper** → Options → **Check again**; open the helper again | "Open Chrome (or Firefox) with Nib…", nothing copied; Options says it's set up but not running, then "Connected" within seconds without a click |
+| D14 | DSK-44: quit the helper, move it to another folder (macOS: a fresh build replacing the app), open it; `nib-helper status` | It says to run Set up again (macOS: the hotkey asks for Accessibility again, as USAGE.md says); after Set up and Accessibility, D3 works |
+| D15 | DSK-31: Firefox: `npm run build:firefox:e2e`, load `.output/firefox-mv3-e2e/manifest.json` as a temporary add-on, set its mock to `{ rewrite: { chunks: ['Firefox ', 'rewrote this.'] } }` in its console (about:debugging → Nib → **Inspect**); its Options → **Use Nib Helper** (Set up already allowed Firefox); then D3 with Chrome still open | Firefox asks for the permission and connects; "Firefox rewrote this." replaces the selection: the helper uses the browser that connected last |
+| D16 | DSK-43: the helper's **Remove from this computer…** → **Remove**; Options → turn off **Use Nib Helper** | `nib-helper status` shows nothing set up (Windows: `reg query HKCU\Software\Google\Chrome\NativeMessagingHosts\com.itsds.nib` finds nothing; macOS: no `com.itsds.nib.json` in the browsers' `NativeMessagingHosts` folders), no login item; Chrome's Nib → **Details** no longer lists native messaging |
+
+With your API key, in your own Nib (`.output/chrome-mv3`), set up with its ID:
+
+| # | Check | Pass when |
+|---|---|---|
+| D17 | DSK-01, DSK-23: D3 and D4 with **Polish**, **Professional** and **Custom…** ("Make it a short haiku"), with your style profile and English variety set | Real rewrites replace each selection; Options → **Usage** counts each as a rewrite; the same text in Nib's panel gets the same kind of rewrite |
+| D18 | DSK-20: Options → **Budget**: a daily cap below today's spend with **Hard stop** on → the hotkey → **Polish**; then **Hard stop** off | The budget message with **Open settings**, which opens Options at Budget; then "Rewrite anyway?" → **Rewrite anyway** pastes it |
+| D19 | DSK-04, DSK-30: select a long paragraph → **Custom…** "Rewrite this as a long, detailed formal letter" so it streams for over 30 seconds; once to the end, once with **Cancel** halfway | It finishes and pastes (the open connection kept Nib's worker running); after Cancel the stream stops at once and nothing is pasted |
+
 ## 7. Bug report template (paste into a session)
 
 ```text
@@ -379,12 +441,16 @@ Nib version: <from popup>   Browser + version: <chrome://version>
 
 ## 8. CI pipeline (`.github/workflows/ci.yml`)
 
-On every push and PR, two jobs:
+On every push and PR, six jobs:
 
 - **check:** `npm ci` → `npm run check` → `npm run build` → `npm run build:firefox` → `npm run verify:build` (both builds: the manifest matches 3.9, no mock code or test hook, the key's storage name only in the background) → `npx playwright install chromium` → `npm run test:e2e` → `npm audit --audit-level=high`. Uploads the Playwright report on failure.
 - **firefox:** `npm ci` → `npm run build:firefox` → `verify:build` on it → `npm run lint:firefox` (Mozilla's add-on linter) → `npx playwright install --with-deps firefox` → `npm run test:e2e:firefox`. Uploads the Firefox report on failure.
+- **helper-linux** (Phase 6b): Go from `helper/go.mod` → `gofmt` → `go vet` for Linux, Windows (amd64, arm64) and macOS without cgo → `go test -race ./...`.
+- **helper-windows** (Windows runner): `go vet` → `go test ./...` (the core, and the Windows layer's clipboard and hotkey tests on the runner's desktop) → `packaging/package-windows.sh` → the built `nib-helper.exe` runs `version` and `status` → uploads `nib-helper-windows` (the zip).
+- **helper-macos** (macOS runner): `go vet` → `go test ./...` (the core, and the macOS layer's pasteboard and hotkey tests) → `packaging/package-macos.sh` (arm64 and x86-64 in one `Nib Helper.app`, signed ad hoc) → the built program runs `version` and `status` → uploads `nib-helper-macos` (the zip).
+- **desktop-e2e** (Ubuntu): `npm ci` → Go → `npx playwright install chromium` → `npm run test:e2e:desktop`. Uploads the desktop report on failure.
 
-Merging requires both green.
+Merging requires all six green.
 
 ## 9. Release checklist (v1.0 and every later release)
 
@@ -395,7 +461,8 @@ Merging requires both green.
 - [x] Security review (PLAN 3.10) done: `grep -R "innerHTML\|outerHTML\|insertAdjacentHTML\|document.write" src` is empty; the key never leaves the background; no text in storage or logs
 - [ ] No open P0/P1/P2 bugs
 - [x] `CHANGELOG.md` updated; USAGE.md matches the build
-- [ ] Tag pushed; GitHub release with a zipped `.output/chrome-mv3`
+- [ ] Tag pushed; GitHub release with a zipped `.output/chrome-mv3` (from 1.4.0 also the helper's two zips, from the CI run of the tagged commit)
+- [ ] From 1.4.0: section 6.5 passed on Windows and on macOS; results in the PR
 
 ### How to release
 
@@ -406,7 +473,8 @@ Every version is built and tagged from **its own merge commit** on `main`, the c
 | 1.0.0 | `9fdee99` | PR #9 (Phase 5) | `nib-1.0.0-chrome.zip` |
 | 1.1.0 | `8eb09fb` | PR #10 (Phase 6c) | `nib-1.1.0-chrome.zip` |
 | 1.2.0 | `db1c64d` | PR #11 (Phase 6a) | `nib-1.2.0-chrome.zip`, the signed Firefox `.xpi` |
-| 1.3.0 | the merge commit of the Phase 6d PR (`git log --first-parent main`) | Phase 6d | `nib-1.3.0-chrome.zip`, the signed Firefox `.xpi` |
+| 1.3.0 | `dbeaa31` | PR #12 (Phase 6d) | `nib-1.3.0-chrome.zip`, the signed Firefox `.xpi` |
+| 1.4.0 | the merge commit of the Phase 6b PR (`git log --first-parent main`) | Phase 6b | `nib-1.4.0-chrome.zip`, the signed Firefox `.xpi`, `nib-helper-1.4.0-windows.zip`, `nib-helper-1.4.0-macos.zip` (from the CI run of that commit) |
 | later | the merge commit of that version's PR | | as 1.2.0 |
 
 Run these on your own computer, after the PR is merged, one version at a time and oldest first (so GitHub shows the newest as Latest). Sessions in the cloud can't push tags, and the tag is yours to make. Below, `V` is the version and `C` its commit from the table: for 1.0.0, `V=1.0.0` and `C=9fdee99`.

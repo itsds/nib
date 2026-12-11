@@ -1,34 +1,25 @@
 import type { Engine } from '../engine/engine';
-import { MAX_REWRITE_CHARS } from '../shared/constants';
 import { NibError, type ErrorCode } from '../shared/errors';
 import type { Logger } from '../shared/log';
 import {
   REWRITE_PORT,
   type RewriteClientMessage,
   type RewriteServerMessage,
-  type Usage,
   rewriteClientMessageSchema,
 } from '../shared/messages';
 import type { SettingsStore } from '../shared/settings';
+import { type RewriteBudget, runRewrite } from './rewrite-run';
 import type { SecretStore } from './secrets';
+
+export type { RewriteBudget } from './rewrite-run';
 
 /**
  * The background end of the `rewrite` Port (docs/PLAN.md section 3.4, step 4).
  * One Port carries one rewrite at a time. Cancel, or the Port closing (panel
  * closed, tab gone), aborts the request so it costs nothing more (RWR-03).
- * Nothing here logs or stores text: only lengths, codes and token counts.
+ * The rewrite itself runs in `rewrite-run.ts`, shared with the desktop
+ * helper (Phase 6b). Nothing here logs or stores text.
  */
-
-export interface RewriteBudget {
-  /** Before the request: may it run? `confirmed`: you chose "Rewrite anyway" (NET-07). */
-  allow(request: {
-    model: string;
-    text: string;
-    confirmed: boolean;
-  }): Promise<{ ok: true } | { ok: false; canOverride: boolean }>;
-  /** After it: what each billed attempt used. */
-  record(usage: readonly Usage[], kind: 'check' | 'rewrite'): Promise<void>;
-}
 
 export interface PortLike {
   readonly name: string;
@@ -84,62 +75,13 @@ export function createRewritePortHandler(deps: RewritePortDeps): (port: PortLike
       post({ type: 'error', code, ...extra });
 
     async function run(start: StartMessage, controller: AbortController): Promise<void> {
-      const { signal } = controller;
-      // RWR-10: never truncate silently; the panel asks you to select a part.
-      if (start.text.length > MAX_REWRITE_CHARS) return fail('TOO_LARGE');
-      const apiKey = await secrets.get();
-      // NET-01: say "Add your API key" instead of failing silently.
-      if (!apiKey) return fail('NO_KEY');
-      if (!isOnline()) return fail('OFFLINE');
-      const current = await settings.get();
-      const model = current.models.rewrite;
-      if (budget) {
-        const verdict = await budget.allow({
-          model,
-          text: start.text,
-          confirmed: start.confirmOverBudget === true,
-        });
-        if (!verdict.ok) return fail('BUDGET_EXCEEDED', { canOverride: verdict.canOverride });
-      }
-      if (signal.aborted) return undefined;
-
-      const started = Date.now();
-      log.info('engine.request', { kind: 'rewrite', model, chars: start.text.length });
-      for await (const event of engine.rewrite({
-        apiKey,
-        model,
-        effort: current.effort.rewrite,
-        mode: start.mode,
-        text: start.text,
-        instruction: start.instruction,
-        dialect: current.dialect,
-        styleProfile: current.styleProfile,
-        signal,
-      })) {
-        if (event.type !== 'done') {
-          post(event);
-          continue;
-        }
-        await budget?.record(event.billed, 'rewrite');
-        const outTokens = event.billed.reduce((sum, u) => sum + u.outTokens, 0);
-        const inTokens = event.billed.reduce((sum, u) => sum + u.inTokens, 0);
-        log.info('engine.request', {
-          kind: 'rewrite.done',
-          model: event.usage.model,
-          ok: true,
-          ms: Date.now() - started,
-          inTokens,
-          outTokens,
-          chars: event.fullText.length,
-        });
-        post({
-          type: 'done',
-          fullText: event.fullText,
-          usage: event.usage,
-          stopReason: event.stopReason,
-        });
-      }
-      return undefined;
+      const refusal = await runRewrite(
+        { engine, secrets, settings, budget, isOnline, log },
+        start,
+        controller.signal,
+        post,
+      );
+      if (refusal) post(refusal);
     }
 
     port.onDisconnect.addListener(() => {

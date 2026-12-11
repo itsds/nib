@@ -55,6 +55,12 @@ async function verify(dir) {
     same(manifest.optional_host_permissions, ['https://*/*', 'http://*/*']),
     'optional_host_permissions must be https://*/* and http://*/*',
   );
+  // Phase 6b (DSK-34, DSK-41): the desktop helper's permission is optional, asked
+  // for when you turn it on; never required (only the desktop E2E's own build).
+  check(
+    same(manifest.optional_permissions, ['nativeMessaging']),
+    `optional_permissions must be exactly nativeMessaging (got ${manifest.optional_permissions})`,
+  );
   // PLAN 3.10 rule 13 (Phase 6d, CLP-16): Nib never reads the clipboard. No
   // clipboard permission, required or optional; Copy is a click.
   check(
@@ -127,6 +133,7 @@ async function verify(dir) {
   /** LanguageTool's check API (src/engine/languagetool.ts, CHECK_PATH). */
   const LANGUAGETOOL_PATH = '/v2/check';
   let backgroundCallsLanguageTool = false;
+  let backgroundConnectsNative = false;
 
   async function* files(root) {
     for (const entry of await readdir(root, { withFileTypes: true })) {
@@ -169,11 +176,21 @@ async function verify(dir) {
         !code.includes(LANGUAGETOOL_PATH),
         `${name}: only the background may call the LanguageTool server`,
       );
+      // PLAN 3.10 rule 14 (Phase 6b, DSK-41): only the background holds the helper's port.
+      check(
+        !code.includes('connectNative'),
+        `${name}: only the background may connect to the desktop helper`,
+      );
     } else {
       backgroundCallsLanguageTool = code.includes(LANGUAGETOOL_PATH);
+      backgroundConnectsNative = code.includes('connectNative');
     }
   }
   // The check above means something only if the background does hold the path.
+  check(
+    backgroundConnectsNative,
+    'background.js must hold connectNative (the desktop helper, Phase 6b)',
+  );
   check(
     backgroundCallsLanguageTool,
     `background.js must hold ${LANGUAGETOOL_PATH} (the LanguageTool engine)`,
