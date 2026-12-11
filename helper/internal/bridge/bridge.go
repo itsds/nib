@@ -2,8 +2,10 @@
 // relays native-messaging frames between Nib's background (stdin and stdout)
 // and the tray's socket. It reads no message but its own status: it tells Nib
 // whether the tray is there, and keeps trying to reach it every few seconds,
-// so the tray can start after the browser (DSK-26). It ends when the browser
-// closes stdin, and starts no other process.
+// so the tray can start after the browser (DSK-26). Both ends of the tray's
+// socket send an empty frame every few seconds (protocol.Keepalive), so the
+// bridge notices a tray that went without a clean close. It ends when the
+// browser closes stdin, and starts no other process.
 package bridge
 
 import (
@@ -31,6 +33,10 @@ type Options struct {
 	Dial func() (net.Conn, error)
 	// Retry is the wait between attempts to reach the tray; the last repeats.
 	Retry []time.Duration
+	// Keepalive is how often the bridge sends the tray an empty frame;
+	// three times it with nothing from the tray means the tray is gone.
+	// Zero means protocol.Keepalive.
+	Keepalive time.Duration
 	// Log gets short status lines, never a message's content.
 	Log func(string)
 }
@@ -38,9 +44,11 @@ type Options struct {
 type bridge struct {
 	opts  Options
 	outMu sync.Mutex
-	mu    sync.Mutex
-	conn  net.Conn
-	stop  chan struct{}
+	// trayMu keeps the keepalive and Nib's frames from writing at once.
+	trayMu sync.Mutex
+	mu     sync.Mutex
+	conn   net.Conn
+	stop   chan struct{}
 }
 
 // Run relays until the browser closes stdin or stdout fails.
@@ -50,6 +58,9 @@ func Run(opts Options) error {
 	}
 	if opts.Log == nil {
 		opts.Log = func(string) {}
+	}
+	if opts.Keepalive <= 0 {
+		opts.Keepalive = protocol.Keepalive
 	}
 	b := &bridge{opts: opts, stop: make(chan struct{})}
 	trayDone := make(chan error, 1)
@@ -91,6 +102,33 @@ func (b *bridge) toBrowser(payload []byte) error {
 	return nm.Write(b.opts.Out, payload, protocol.MaxMessageBytes)
 }
 
+// toTray writes one frame to the tray; a tray that doesn't take it within
+// the silence limit is gone.
+func (b *bridge) toTray(conn net.Conn, payload []byte) error {
+	b.trayMu.Lock()
+	defer b.trayMu.Unlock()
+	_ = conn.SetWriteDeadline(time.Now().Add(3 * b.opts.Keepalive))
+	return nm.Write(conn, payload, protocol.MaxMessageBytes)
+}
+
+// keepalive sends the tray an empty frame every Keepalive until stop closes
+// or a write fails (then the tray is gone, and trayLoop's read ends).
+func (b *bridge) keepalive(conn net.Conn, stop <-chan struct{}) {
+	ticker := time.NewTicker(b.opts.Keepalive)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			if err := b.toTray(conn, nil); err != nil {
+				conn.Close()
+				return
+			}
+		}
+	}
+}
+
 func (b *bridge) status(state string) error {
 	payload, err := protocol.Encode(&protocol.Bridge{
 		Type: "bridge", State: state, Version: version.Version, Protocol: protocol.Version,
@@ -121,7 +159,7 @@ func (b *bridge) browserLoop() error {
 			b.opts.Log("bridge: dropped a message: the tray isn't there")
 			continue
 		}
-		if err := nm.Write(conn, payload, protocol.MaxMessageBytes); err != nil {
+		if err := b.toTray(conn, payload); err != nil {
 			// The tray went away; trayLoop notices and says so.
 			conn.Close()
 		}
@@ -171,7 +209,12 @@ func (b *bridge) trayLoop() error {
 			b.closeConn()
 			return err
 		}
+		stopKeepalive := make(chan struct{})
+		go b.keepalive(conn, stopKeepalive)
 		for {
+			// Silence for three keepalives: the tray is gone, even if the
+			// system never reported the close.
+			_ = conn.SetReadDeadline(time.Now().Add(3 * b.opts.Keepalive))
 			payload, err := nm.Read(conn, protocol.MaxMessageBytes)
 			if errors.Is(err, nm.ErrTooLarge) {
 				b.opts.Log("bridge: dropped an oversized message from the tray")
@@ -180,11 +223,16 @@ func (b *bridge) trayLoop() error {
 			if err != nil {
 				break
 			}
+			if len(payload) == 0 {
+				continue // the tray's keepalive, never passed to Nib
+			}
 			if err := b.toBrowser(payload); err != nil {
+				close(stopKeepalive)
 				b.closeConn()
 				return err
 			}
 		}
+		close(stopKeepalive)
 		b.closeConn()
 		select {
 		case <-b.stop:

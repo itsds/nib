@@ -41,6 +41,8 @@ func newHarness(t *testing.T) *harness {
 			Out:   outW,
 			Dial:  func() (net.Conn, error) { return net.DialTimeout("unix", h.path, time.Second) },
 			Retry: []time.Duration{10 * time.Millisecond},
+			// Silence for 1.5 s means the tray is gone: well within next()'s wait.
+			Keepalive: 500 * time.Millisecond,
 		})
 		outW.Close()
 	}()
@@ -73,6 +75,18 @@ func (h *harness) next() map[string]any {
 		h.t.Fatal("no message from the bridge")
 	}
 	return nil
+}
+
+// fromBridge reads the next frame the tray gets, skipping the bridge's keepalives.
+func fromBridge(t *testing.T, conn net.Conn) ([]byte, error) {
+	t.Helper()
+	conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	for {
+		frame, err := nm.Read(conn, 1<<20)
+		if err != nil || len(frame) > 0 {
+			return frame, err
+		}
+	}
 }
 
 // tray listens once and returns the bridge's connection.
@@ -111,7 +125,7 @@ func TestBridge(t *testing.T) {
 		if err := nm.Write(h.toBridge, []byte(`{"type":"welcome"}`), 1<<20); err != nil {
 			t.Fatal(err)
 		}
-		got, err := nm.Read(conn, 1<<20)
+		got, err := fromBridge(t, conn)
 		if err != nil || string(got) != `{"type":"welcome"}` {
 			t.Fatalf("tray got %q, %v", got, err)
 		}
@@ -145,8 +159,7 @@ func TestBridge(t *testing.T) {
 		if err := <-h.done; err != nil {
 			t.Fatal(err)
 		}
-		conn.SetReadDeadline(time.Now().Add(2 * time.Second))
-		if _, err := nm.Read(conn, 1<<20); !errors.Is(err, io.EOF) {
+		if _, err := fromBridge(t, conn); !errors.Is(err, io.EOF) {
 			t.Fatalf("want EOF on the tray's side, got %v", err)
 		}
 	})
@@ -165,7 +178,7 @@ func TestBridge(t *testing.T) {
 			nm.Write(h.toBridge, big, len(big))
 			nm.Write(h.toBridge, []byte(`{"type":"ok"}`), 1<<20)
 		}()
-		got, err := nm.Read(conn, 1<<20)
+		got, err := fromBridge(t, conn)
 		if err != nil || string(got) != `{"type":"ok"}` {
 			t.Fatalf("got %q, %v", got, err)
 		}
@@ -183,9 +196,52 @@ func TestBridge(t *testing.T) {
 		h.next() // connected
 		conn := <-conns
 		nm.Write(h.toBridge, []byte(`{"type":"second"}`), 1<<20)
-		got, _ := nm.Read(conn, 1<<20)
+		got, _ := fromBridge(t, conn)
 		if string(got) != `{"type":"second"}` {
 			t.Fatalf("got %q", got)
+		}
+		h.toBridge.Close()
+		<-h.done
+	})
+	t.Run("DSK-26: a tray that goes silent, its close never reported, is taken as gone: waiting, then connected again", func(t *testing.T) {
+		h := newHarness(t)
+		h.next() // waiting
+		l, conns := h.tray()
+		defer l.Close()
+		if m := h.next(); m["state"] != "connected" {
+			t.Fatalf("want connected, got %v", m)
+		}
+		conn := <-conns // kept open, and never a keepalive from it
+		defer conn.Close()
+		start := time.Now()
+		if m := h.next(); m["state"] != "waiting" {
+			t.Fatalf("want waiting, got %v", m)
+		}
+		if waited := time.Since(start); waited < time.Second {
+			t.Fatalf("gave up after %v, before three keepalives", waited)
+		}
+		if m := h.next(); m["state"] != "connected" {
+			t.Fatalf("want connected again, got %v", m)
+		}
+		h.toBridge.Close()
+		<-h.done
+	})
+
+	t.Run("keepalives: the bridge sends its own to the tray and never passes the tray's to Nib", func(t *testing.T) {
+		h := newHarness(t)
+		h.next() // waiting
+		l, conns := h.tray()
+		defer l.Close()
+		h.next() // connected
+		conn := <-conns
+		conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		if frame, err := nm.Read(conn, 1<<20); err != nil || len(frame) != 0 {
+			t.Fatalf("want an empty keepalive, got %q, %v", frame, err)
+		}
+		nm.Write(conn, nil, 1<<20)
+		nm.Write(conn, []byte(`{"type":"hello"}`), 1<<20)
+		if m := h.next(); m["type"] != "hello" {
+			t.Fatalf("Nib got %v", m)
 		}
 		h.toBridge.Close()
 		<-h.done

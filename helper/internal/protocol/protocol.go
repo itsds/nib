@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"time"
 	"unicode/utf16"
 )
 
@@ -26,6 +27,13 @@ const HostName = "com.itsds.nib"
 // MaxMessageBytes is the largest message either side sends: Chrome and
 // Firefox refuse bigger ones from a host.
 const MaxMessageBytes = 1024 * 1024
+
+// Keepalive is how often the tray and the bridge each send an empty frame on
+// the tray's socket. Neither passes one on: the browser never sees them.
+// Each side takes three missed ones (Keepalive x 3 of silence) as the other
+// side gone, so a tray or bridge that ends without a clean close is noticed
+// on every system, not only where the OS reports the close (DSK-26, DSK-29).
+const Keepalive = 5 * time.Second
 
 // FirefoxID is Nib's add-on ID in Firefox, fixed once signed.
 const FirefoxID = "nib@itsds"

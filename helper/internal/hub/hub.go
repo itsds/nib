@@ -103,6 +103,8 @@ type bridgeConn struct {
 	writeMu sync.Mutex
 	welcome *protocol.Welcome
 	order   uint64
+	// silence is how long the bridge may say nothing: three keepalives.
+	silence time.Duration
 }
 
 func (b *bridgeConn) send(message any) error {
@@ -110,8 +112,14 @@ func (b *bridgeConn) send(message any) error {
 	if err != nil {
 		return err
 	}
+	return b.write(payload)
+}
+
+// write sends one frame; a bridge that doesn't take it in time is gone.
+func (b *bridgeConn) write(payload []byte) error {
 	b.writeMu.Lock()
 	defer b.writeMu.Unlock()
+	_ = b.conn.SetWriteDeadline(time.Now().Add(b.silence))
 	return nm.Write(b.conn, payload, protocol.MaxMessageBytes)
 }
 
@@ -123,20 +131,29 @@ type call struct {
 
 // Hub holds the connected bridges and the running rewrite.
 type Hub struct {
-	mu       sync.Mutex
-	info     Info
-	bridges  []*bridgeConn
-	order    uint64
-	nextID   uint64
-	calls    map[string]*call
-	timeout  time.Duration
-	onChange func(Status)
+	mu      sync.Mutex
+	info    Info
+	bridges []*bridgeConn
+	order   uint64
+	nextID  uint64
+	calls   map[string]*call
+	timeout time.Duration
+	// keepalive: how often each bridge gets an empty frame (protocol.Keepalive).
+	keepalive time.Duration
+	onChange  func(Status)
 }
 
 // New makes a hub. onChange, if set, is called (in its own goroutine) when
 // the connection's state changes: the tray menu shows it.
 func New(info Info, onChange func(Status)) *Hub {
-	return &Hub{info: info, calls: map[string]*call{}, timeout: DefaultTimeout, onChange: onChange}
+	return &Hub{info: info, calls: map[string]*call{}, timeout: DefaultTimeout, keepalive: protocol.Keepalive, onChange: onChange}
+}
+
+// SetKeepalive changes how often bridges get a keepalive (tests).
+func (h *Hub) SetKeepalive(d time.Duration) {
+	h.mu.Lock()
+	h.keepalive = d
+	h.mu.Unlock()
 }
 
 // SetTimeout changes the safety time-out (tests).
@@ -182,20 +199,43 @@ func (h *Hub) SetInfo(info Info) {
 	}
 }
 
-// ServeConn talks to one bridge until it goes.
+// ServeConn talks to one bridge until it goes: it closes, a write fails, or
+// it says nothing (not even a keepalive) for three keepalives (DSK-29).
 func (h *Hub) ServeConn(conn net.Conn) {
-	b := &bridgeConn{conn: conn}
 	h.mu.Lock()
+	keepalive := h.keepalive
+	b := &bridgeConn{conn: conn, silence: 3 * keepalive}
 	h.bridges = append(h.bridges, b)
 	h.mu.Unlock()
 	defer h.drop(b)
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		ticker := time.NewTicker(keepalive)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				if err := b.write(nil); err != nil {
+					conn.Close()
+					return
+				}
+			}
+		}
+	}()
 	for {
+		_ = conn.SetReadDeadline(time.Now().Add(b.silence))
 		payload, err := nm.Read(conn, protocol.MaxMessageBytes)
 		if errors.Is(err, nm.ErrTooLarge) {
 			continue // DSK-33
 		}
 		if err != nil {
 			return
+		}
+		if len(payload) == 0 {
+			continue // the bridge's keepalive
 		}
 		message, err := protocol.DecodeToHelper(payload)
 		if err != nil {

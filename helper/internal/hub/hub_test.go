@@ -43,6 +43,9 @@ func (e *ext) read() map[string]any {
 	e.t.Helper()
 	e.conn.SetReadDeadline(time.Now().Add(3 * time.Second))
 	data, err := nm.Read(e.conn, protocol.MaxMessageBytes)
+	for err == nil && len(data) == 0 { // the hub's keepalive
+		data, err = nm.Read(e.conn, protocol.MaxMessageBytes)
+	}
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -178,6 +181,70 @@ func TestHub(t *testing.T) {
 			t.Fatalf("got %v", got.err)
 		}
 		waitFor(t, func() bool { return h.Status().State == NoBrowser })
+	})
+
+	t.Run("DSK-29: a bridge that goes silent, its close never reported, is dropped and its rewrite ends as lost", func(t *testing.T) {
+		h := New(info, nil)
+		h.SetKeepalive(100 * time.Millisecond)
+		e := connect(t, h)
+		e.welcome("chrome")
+		done := rewrite(context.Background(), h, Request{Mode: "polish", Text: "x"})
+		e.read()
+		// The bridge neither reads nor writes from here on.
+		select {
+		case got := <-done:
+			if !errors.Is(got.err, ErrConnectionLost) {
+				t.Fatalf("got %v", got.err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("the silent bridge was kept")
+		}
+		waitFor(t, func() bool { return h.Status().State == NoBrowser })
+	})
+
+	t.Run("keepalives: the hub sends them and skips the bridge's", func(t *testing.T) {
+		h := New(info, nil)
+		h.SetKeepalive(50 * time.Millisecond)
+		e := connect(t, h)
+		e.conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		if frame, err := nm.Read(e.conn, protocol.MaxMessageBytes); err != nil || len(frame) != 0 {
+			t.Fatalf("want an empty keepalive, got %q, %v", frame, err)
+		}
+		if err := nm.Write(e.conn, nil, protocol.MaxMessageBytes); err != nil {
+			t.Fatal(err)
+		}
+		e.welcome("chrome") // read skips the hub's keepalives
+		// Answering keepalives keeps the bridge: it is still there after many.
+		stop := make(chan struct{})
+		defer close(stop)
+		go func() {
+			for {
+				select {
+				case <-stop:
+					return
+				case <-time.After(20 * time.Millisecond):
+					if nm.Write(e.conn, nil, protocol.MaxMessageBytes) != nil {
+						return
+					}
+				}
+			}
+		}()
+		go func() {
+			for {
+				e.conn.SetReadDeadline(time.Now().Add(time.Second))
+				if _, err := nm.Read(e.conn, protocol.MaxMessageBytes); err != nil {
+					select {
+					case <-stop:
+						return
+					default:
+					}
+				}
+			}
+		}()
+		time.Sleep(500 * time.Millisecond)
+		if s := h.Status(); s.State != Ready {
+			t.Fatalf("a bridge that answers was dropped: %v", s.State)
+		}
 	})
 
 	t.Run("no answer in time: ErrTimeout, and a cancel goes out", func(t *testing.T) {
