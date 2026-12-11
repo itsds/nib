@@ -2,6 +2,26 @@
 
 All notable changes to Nib. Versions follow [semantic versioning](https://semver.org); each phase of `docs/PLAN.md` is one release. Dates are when the phase was merged; 1.0.0 is dated by its tag.
 
+## [1.3.0] — Google Docs (Phase 6d)
+
+Google Docs, Sheets and Slides, and other editors Nib can't read, are now one hotkey and one paste, in Chrome and in Firefox: select your text and press `Ctrl+C`, press `Ctrl+Shift+Space`, press `Ctrl+V` in Nib's panel, choose a mode, press **Copy** and press `Ctrl+V` in your document. It works without turning the site on, and asks for no new permission.
+
+### Added
+
+- On Google Docs, Sheets, Slides and Drawings and on Figma, the hotkey and right-click → **Rewrite with Nib** open Nib's clipboard panel on the page ("From your clipboard"), with the cursor in its box. The panel says each step, with `Ctrl` or `Cmd` as your computer uses. Nothing is sent until you choose a mode. **Copy** closes the panel, puts the cursor back where it was in your document, and says "Copied. Press Ctrl+V in your document." `Esc` or the hotkey again closes it at any step.
+- The panel says when your clipboard had no text, when the text is over 20,000 characters, and when the browser refused to copy. A cut-off (**Incomplete**) rewrite isn't copied until you tick **Allow Copy anyway**.
+- In an editor Nib doesn't know, the hotkey's in-page **Scratchpad** works the same way: the same steps, and **Copy** takes you back to paste.
+- The popup on these pages says how it goes, with your hotkey as you have it set (or **Set one**). The Scratchpad is still there.
+- PLAN 3.10 rule 13: Nib never reads the clipboard. Text comes in only through a paste you make. ESLint bans clipboard reads in the source, and `npm run verify:build` fails either build that has one or asks for a clipboard permission.
+- A canvas-editor fixture that works like Google Docs (text drawn on a `<canvas>`, keys in a hidden frame), served at a Google Docs address in the E2E with every request answered locally (no Google page loads), and the clipboard flow's E2E in Chrome and in Firefox, with a scan of the profile for the pasted text and the rewrite.
+- 20 new edge cases (`CLP-01` to `CLP-20`) and manual checks for Google Docs in Chrome and Firefox (`docs/TESTING.md`, section 6.4).
+
+### Changed
+
+- On Google Docs, Sheets and Slides, Nib reads nothing from the page and never edits it, even if you turned the site on: no field watcher, no Badge, no live checks; frames inside the page (Docs' hidden input frame) run nothing. The hotkey there used to open the popup.
+- The Docs, Sheets and Slides file lists are ordinary pages, not editors.
+- A rewrite panel opened by the hotkey on a site you haven't turned on says "Add your key" as soon as Nib knows no key is saved; before, it could miss it.
+
 ## [1.2.0] — Firefox (Phase 6a)
 
 Nib now runs in Firefox 142 or newer, on the desktop, with the same features as in Chrome: rewrites, live checks with Claude, LanguageTool or hybrid, cards, the Badge, **Fix all**, Options, the popup, the dictionary, budgets and usage, the hotkeys and the context menu. Chrome's version is unchanged.

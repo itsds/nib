@@ -59,6 +59,25 @@ describe('sites', () => {
     expect(pageSupport('https://mail.google.com/mail/u/0/')).toBe('ok');
   });
 
+  it('CLP-02: Google Drawings and Figma are canvas editors too; their other pages are not', () => {
+    expect(pageSupport('https://docs.google.com/drawings/d/abc/edit')).toBe('canvas');
+    expect(pageSupport('https://docs.google.com/document/u/1/d/abc/edit')).toBe('canvas');
+    expect(pageSupport('https://www.figma.com/design/abc/Name?node-id=0-1')).toBe('canvas');
+    expect(pageSupport('https://www.figma.com/file/abc/Name')).toBe('canvas');
+    expect(pageSupport('https://www.figma.com/board/abc/Name')).toBe('canvas');
+    expect(pageSupport('https://www.figma.com/slides/abc/Name')).toBe('canvas');
+    expect(pageSupport('https://figma.com/design/abc/Name')).toBe('canvas');
+    expect(pageSupport('https://www.figma.com/files/recents-and-sharing')).toBe('ok');
+    expect(pageSupport('https://www.figma.com/')).toBe('ok');
+    expect(pageSupport('https://docs.google.com/')).toBe('ok');
+    // The file lists of Docs, Sheets and Slides aren't editors (CLP-12).
+    expect(pageSupport('https://docs.google.com/document/u/0/')).toBe('ok');
+    expect(pageSupport('https://docs.google.com/spreadsheets/u/1/?tgif=d')).toBe('ok');
+    expect(pageSupport('https://example.com/document/d/abc')).toBe('ok');
+    // A canvas editor's site can still be added: its other pages are ordinary (CLP-12).
+    expect(parseSiteInput('docs.google.com')).toBe('https://docs.google.com');
+  });
+
   it('isOriginEnabled matches settings keys exactly', () => {
     const settings = {
       sites: { 'https://claude.ai': { live: true, formality: 'casual' as const } },

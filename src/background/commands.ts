@@ -13,8 +13,13 @@ import { CONTENT_SCRIPT_FILE } from './sites';
  * there is no content script yet, so Nib injects it one time through
  * `activeTab`, which Chrome grants for this tab because you pressed the hotkey
  * or clicked the menu (PRV-01: nothing is read before you act). Pages where
- * scripts can't run get the popup instead (EXT-07, FLD-18). Nib's own pages
- * (the practice page) run the content code themselves, so they are only asked.
+ * scripts can't run get the popup instead (EXT-07). Nib's own pages (the
+ * practice page) run the content code themselves, so they are only asked.
+ *
+ * Canvas editors (Google Docs, Figma; Phase 6d) get the clipboard panel: the
+ * content script goes into the top frame only, where it reads nothing and
+ * opens a box you paste into (CLP-01, CLP-02). If the browser refuses, the
+ * popup opens, as before (CLP-13).
  */
 
 export const MENU_ID = 'nib-rewrite';
@@ -143,9 +148,9 @@ export function createCommands(deps: CommandsDeps) {
     }
     // Nothing is awaited before this, so Firefox before 149 still counts the
     // popup as opened from your hotkey (FFX-06).
-    if (tab.url !== undefined && pageSupport(tab.url, deps.browser) !== 'ok') {
-      return popup(tab.windowId);
-    }
+    const support = tab.url === undefined ? 'ok' : pageSupport(tab.url, deps.browser);
+    if (support === 'restricted') return popup(tab.windowId);
+    if (support === 'canvas') return clipboard(tabId, source, tab.windowId);
 
     // The hotkey goes to the focused frame; the menu names its frame.
     if (frameId === undefined && (await ask(tabId, source, undefined))) return 'opened';
@@ -155,6 +160,21 @@ export function createCommands(deps: CommandsDeps) {
       if ((await inject(tabId, frame)) && (await ask(tabId, source, frame))) return 'injected';
     }
     return popup(tab.windowId);
+  }
+
+  /**
+   * A canvas editor (CLP-01): the clipboard panel lives in the top frame, the
+   * only frame where Nib runs on such a page. Its frames, like Google Docs'
+   * hidden text box, run nothing, so the menu's frame doesn't matter.
+   */
+  async function clipboard(
+    tabId: number,
+    source: PanelSource,
+    windowId: number | undefined,
+  ): Promise<OpenResult> {
+    if (await ask(tabId, source, 0)) return 'opened';
+    if ((await inject(tabId, 0)) && (await ask(tabId, source, 0))) return 'injected';
+    return popup(windowId);
   }
 
   /** Open or close the panel in `tab`. `frameId` comes from the context menu. */

@@ -4,6 +4,7 @@
 // Usage: node scripts/verify-build.mjs [dir ...]   (default: both builds)
 import { access, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { CLIPBOARD_READS } from './clipboard-reads.mjs';
 import { DEBUG_MARKERS } from './debug-markers.mjs';
 
 /** The add-on ID AMO signs Nib under (wxt.config.ts). Permanent: a change makes another add-on. */
@@ -53,6 +54,14 @@ async function verify(dir) {
   check(
     same(manifest.optional_host_permissions, ['https://*/*', 'http://*/*']),
     'optional_host_permissions must be https://*/* and http://*/*',
+  );
+  // PLAN 3.10 rule 13 (Phase 6d, CLP-16): Nib never reads the clipboard. No
+  // clipboard permission, required or optional; Copy is a click.
+  check(
+    ![...(manifest.permissions ?? []), ...(manifest.optional_permissions ?? [])].some((p) =>
+      /^clipboard/i.test(p),
+    ),
+    'CLP-16: no clipboardRead or clipboardWrite permission, required or optional (rule 13)',
   );
   check(!manifest.content_scripts, 'no static content scripts (they are registered at runtime)');
   check(!manifest.web_accessible_resources, 'no web_accessible_resources');
@@ -138,6 +147,10 @@ async function verify(dir) {
       !code.includes('nibTest'),
       `${name}: the E2E test hook must not ship in production builds`,
     );
+    // PLAN 3.10 rule 13 (CLP-16): text comes in only through a paste you make.
+    for (const [read, pattern] of CLIPBOARD_READS) {
+      check(!pattern.test(code), `${name}: Nib never reads the clipboard (rule 13; found ${read})`);
+    }
     // The developer debug overlay (task 2.12): its storage key, its test IDs and its popup switch.
     for (const marker of DEBUG_MARKERS) {
       check(

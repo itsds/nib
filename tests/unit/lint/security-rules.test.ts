@@ -1,6 +1,7 @@
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
+import { CLIPBOARD_READS } from '../../../scripts/clipboard-reads.mjs';
 
 /**
  * The security rules in docs/PLAN.md section 3.10 are enforced by ESLint.
@@ -150,5 +151,86 @@ describe('logging (PLAN 3.10 rule 6)', () => {
       'no-console',
     );
     expect(await rulesFor('src/shared/log.ts', 'console.log("x");')).not.toContain('no-console');
+  });
+});
+
+describe('Nib never reads the clipboard (PLAN 3.10 rule 13, Phase 6d)', () => {
+  it.each([
+    ['navigator.clipboard.readText', 'void navigator.clipboard.readText();'],
+    ['navigator.clipboard.read', 'void navigator.clipboard.read();'],
+    ['execCommand("paste")', 'document.execCommand("paste");'],
+  ])('CLP-16: bans %s everywhere in src', async (_name, code) => {
+    for (const path of [
+      'src/content/snippet.ts',
+      'src/entrypoints/popup/snippet.ts',
+      'src/background/snippet.ts',
+      'src/shared/snippet.ts',
+    ]) {
+      expect(await rulesFor(path, code), path).toContain('no-restricted-syntax');
+    }
+  });
+
+  it('CLP-16: still allows writing the clipboard (Copy) and the tests that read it back', async () => {
+    expect(
+      await rulesFor('src/content/snippet.ts', 'void navigator.clipboard.writeText("x");'),
+    ).toEqual([]);
+    expect(
+      await rulesFor('src/content/snippet.ts', 'export const ok = document.execCommand("copy");'),
+    ).toEqual([]);
+    expect(await rulesFor('tests/e2e/snippet.ts', 'void navigator.clipboard.readText();')).toEqual(
+      [],
+    );
+  });
+});
+
+describe("verify:build's clipboard check (PLAN 3.10 rule 13, CLP-16)", () => {
+  const found = (code: string) =>
+    CLIPBOARD_READS.filter(([, pattern]) => pattern.test(code)).map(([name]) => name);
+
+  it('CLP-16: finds every clipboard read, as minified bundles write them', () => {
+    expect(found('navigator.clipboard.readText().then(a)')).toEqual(['readText']);
+    expect(found('e.readText()')).toEqual(['readText']);
+    expect(found('await navigator.clipboard.read()')).toEqual(['clipboard.read']);
+    expect(found('n.clipboard . read()')).toEqual(['clipboard.read']);
+    expect(found('document.execCommand("paste")')).toEqual(["execCommand('paste')"]);
+    expect(found("document.execCommand( 'paste' )")).toEqual(["execCommand('paste')"]);
+    expect(found('document.execCommand(`paste`)')).toEqual(["execCommand('paste')"]);
+  });
+
+  it('CLP-16: leaves Copy alone: writing the clipboard is allowed', () => {
+    expect(found('navigator.clipboard.writeText(t)')).toEqual([]);
+    expect(found('navigator.clipboard.write([item])')).toEqual([]);
+    expect(found('document.execCommand("copy")')).toEqual([]);
+    expect(found('e.clipboardData.setData("text/plain", t)')).toEqual([]);
+    expect(found('reader.readTextFile(f); clipboardReady.reading')).toEqual([]);
+  });
+});
+
+describe('on canvas editors Nib reads nothing (CLP-02, Phase 6d)', () => {
+  it.each([
+    ['the field watcher', 'import { createFieldWatcher } from "./fields/watcher";'],
+    ['eligibility', 'import { fieldFor } from "./fields/eligibility";'],
+    ['the scope', 'import { extractScope } from "./scope";'],
+    ['the text reader', 'import { nodeText } from "./text";'],
+    ['the text model', 'import { extract } from "./textmodel/extract";'],
+    ['the adapters', 'import { createAdapterRegistry } from "./adapters/registry";'],
+    ['the Applier', 'import { hideSpellcheck } from "./apply";'],
+    ['the apply session', 'import { createApplySession } from "./apply-session";'],
+    ['live checks', 'import { createLiveField } from "./live/field";'],
+    ['the cards', 'import { createCards } from "./cards";'],
+    ['the content script for other pages', 'import { startContent } from "./main";'],
+  ])('CLP-02: the clipboard panel cannot import %s', async (_name, code) => {
+    const rules = await rulesFor('src/content/clipboard-panel.ts', `${code} export {};`);
+    expect(rules).toContain('no-restricted-imports');
+  });
+
+  it('CLP-02: the clipboard panel may use the panel, the layer and Copy', async () => {
+    const code = [
+      'import { createLayer } from "./layer";',
+      'import { copyText } from "./clipboard";',
+      'import { App } from "./ui/App";',
+      'export { createLayer, copyText, App };',
+    ].join('\n');
+    expect(await rulesFor('src/content/clipboard-panel.ts', code)).toEqual([]);
   });
 });

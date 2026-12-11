@@ -23,6 +23,7 @@ const pages = [
   'lab',
   'layout-torture',
   'chat',
+  'canvas-editor',
 ];
 
 export default defineConfig({

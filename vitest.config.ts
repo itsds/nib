@@ -18,6 +18,7 @@ export default defineConfig({
         'src/entrypoints/**',
         'src/**/*.tsx',
         'src/content/main.ts',
+        'src/content/clipboard-panel.ts',
         'src/content/layer.ts',
         'src/content/textmodel/mirror.ts',
         'src/content/test-hook.ts',

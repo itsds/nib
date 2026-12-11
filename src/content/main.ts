@@ -4,6 +4,7 @@ import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { CLEAR_SWEEP_MS, HOVER_OPEN_MS, type OptionsSection } from '../shared/constants';
 import { type ContentDiagKind, log } from '../shared/log';
 import { type LiveIssue, type ResponseOf, pushSchema, sendRequest } from '../shared/messages';
+import { clipboardKeys } from '../shared/platform';
 import { connectRewrite } from '../shared/rewrite-client';
 import type { Adapter } from './adapters/adapter';
 import { createAdapterRegistry } from './adapters/registry';
@@ -198,6 +199,12 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       return;
     }
     layer?.setTheme(config.theme);
+    // A hotkey that injected this script opens the panel before the answer
+    // comes: say "Add your key" as soon as it does (LTE-01, CLP-19).
+    const keyMissing = config.keyState === 'missing';
+    if (state.panel && state.panel.keyMissing !== keyMissing) {
+      set({ panel: { ...state.panel, keyMissing } });
+    }
     // USR-06: new settings (dictionary, categories, formality) apply to every
     // answer. The background now filters what the cards hid; check again at
     // once, from the background's cache (USR-03).
@@ -745,6 +752,19 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     };
   }
 
+  /**
+   * No field (the Scratchpad): focus goes back to the element that had it,
+   * which on a canvas editor Nib doesn't know is its own text box or frame
+   * (CLP-18). An element reference only: nothing in it is read.
+   */
+  function focusBack(previous: Element | null): () => void {
+    return () => {
+      if (previous instanceof HTMLElement && previous !== document.body && previous.isConnected) {
+        previous.focus({ preventScroll: true });
+      }
+    };
+  }
+
   /** A diagnostics event for the background's log: kinds and counts, never text (APL-10). */
   function diag(
     kind: ContentDiagKind,
@@ -756,12 +776,22 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     );
   }
 
-  function actionsFor(applier: ApplySession | null): PanelActions {
+  function actionsFor(applier: ApplySession | null, scratchpad: boolean): PanelActions {
     const base: PanelActions = {
       copy: (text) => copyText(text, layer),
       openOptions,
       close: () => closePanel(true),
     };
+    if (scratchpad) {
+      // CLP-18: as in the clipboard panel, Copy takes you back to paste it.
+      return {
+        ...base,
+        afterCopy: () => {
+          closePanel(true);
+          toast(`Copied. Press ${clipboardKeys().paste} where you want it.`, true);
+        },
+      };
+    }
     if (!applier) return base;
     return {
       ...base,
@@ -806,7 +836,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
     const live = field ? liveOf(field.el) : null;
     session = {
       scope,
-      restore: restorerFor(field?.el ?? null),
+      restore: field ? restorerFor(field.el) : focusBack(deepActiveElement()),
       observer: watchField(field),
       applier,
       live,
@@ -817,7 +847,7 @@ export function startContent(ctx: ContentScriptContext, options: ContentOptions 
       panel: {
         key: panelKey,
         source: sourceOf(scope),
-        actions: actionsFor(applier),
+        actions: actionsFor(applier, scope.kind === 'scratchpad'),
         connect: connectRewrite,
         variant: 'page',
         keyMissing: config.keyState === 'missing',
