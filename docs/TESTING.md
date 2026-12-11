@@ -406,7 +406,8 @@ Every version is built and tagged from **its own merge commit** on `main`, the c
 | 1.0.0 | `9fdee99` | PR #9 (Phase 5) | `nib-1.0.0-chrome.zip` |
 | 1.1.0 | `8eb09fb` | PR #10 (Phase 6c) | `nib-1.1.0-chrome.zip` |
 | 1.2.0 | `db1c64d` | PR #11 (Phase 6a) | `nib-1.2.0-chrome.zip`, the signed Firefox `.xpi` |
-| 1.3.0 | the merge commit of the Phase 6d PR (`git log --first-parent main`) | Phase 6d | `nib-1.3.0-chrome.zip`, the signed Firefox `.xpi` |
+| 1.3.0 | `dbeaa31` | PR #12 (Phase 6d) | `nib-1.3.0-chrome.zip`, the signed Firefox `.xpi` |
+| 1.4.0 | the merge commit of the Phase 6b PR (`git log --first-parent main`) | Phase 6b | `nib-1.4.0-chrome.zip`, the signed Firefox `.xpi`, `nib-helper-1.4.0-windows.zip`, `nib-helper-1.4.0-macos.zip` (from the CI run of that commit) |
 | later | the merge commit of that version's PR | | as 1.2.0 |
 
 Run these on your own computer, after the PR is merged, one version at a time and oldest first (so GitHub shows the newest as Latest). Sessions in the cloud can't push tags, and the tag is yours to make. Below, `V` is the version and `C` its commit from the table: for 1.0.0, `V=1.0.0` and `C=9fdee99`.
