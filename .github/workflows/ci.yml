@@ -96,3 +96,144 @@ jobs:
             playwright-report-firefox/
             test-results-firefox/
           retention-days: 7
+
+  # Phase 6b: the desktop helper (Go). Its core, the bridge and the command
+  # line on Linux, with the race detector.
+  helper-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: helper
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: helper/go.mod
+          cache-dependency-path: helper/go.sum
+
+      - name: Format (gofmt)
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+
+      - name: Vet (Linux, Windows and macOS without cgo)
+        run: |
+          go vet ./...
+          GOOS=windows GOARCH=amd64 go vet ./...
+          GOOS=windows GOARCH=arm64 go vet ./...
+          GOOS=darwin CGO_ENABLED=0 go vet ./...
+
+      - name: Tests (race detector)
+        run: go test -race -count=1 ./...
+
+  # The Windows layer (clipboard, hotkey, the registry) and nib-helper.exe.
+  helper-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: helper
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: helper/go.mod
+          cache-dependency-path: helper/go.sum
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Tests (the core, and the Windows layer on a real desktop)
+        run: go test -count=1 ./...
+
+      - name: Build and zip nib-helper.exe
+        run: bash packaging/package-windows.sh
+
+      - name: The program runs (version, and status with nothing set up)
+        run: |
+          ./dist/nib-helper.exe version | tee version.txt
+          grep -q "$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/version/version.go)" version.txt
+          NIB_HELPER_HOME="$RUNNER_TEMP/nib-home" ./dist/nib-helper.exe status
+
+      - name: Upload nib-helper for Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: nib-helper-windows
+          path: helper/dist/nib-helper-*-windows.zip
+          retention-days: 30
+
+  # The macOS layer (cgo and Objective-C: pasteboard, hotkey) and Nib Helper.app.
+  helper-macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: helper
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: helper/go.mod
+          cache-dependency-path: helper/go.sum
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Tests (the core, and the macOS layer in the runner's session)
+        run: go test -count=1 ./...
+
+      - name: Build, sign (ad hoc) and zip Nib Helper.app
+        run: bash packaging/package-macos.sh
+
+      - name: The program runs (version, and status with nothing set up)
+        run: |
+          "dist/Nib Helper.app/Contents/MacOS/nib-helper" version | tee version.txt
+          grep -q "$(sed -n 's/^const Version = "\(.*\)"$/\1/p' internal/version/version.go)" version.txt
+          NIB_HELPER_HOME="$RUNNER_TEMP/nib-home" "dist/Nib Helper.app/Contents/MacOS/nib-helper" status
+
+      - name: Upload Nib Helper for macOS
+        uses: actions/upload-artifact@v4
+        with:
+          name: nib-helper-macos
+          path: helper/dist/nib-helper-*-macos.zip
+          retention-days: 30
+
+  # The desktop E2E: the extension's desktop E2E build, the real bridge
+  # started by Chromium, and the scripted tray, against MockEngine.
+  desktop-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: helper/go.mod
+          cache-dependency-path: helper/go.sum
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Desktop E2E (mock engine, scripted tray, no API calls)
+        run: npm run test:e2e:desktop
+
+      - name: Upload the desktop Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-desktop
+          path: |
+            playwright-report-desktop/
+            test-results-desktop/
+          retention-days: 7

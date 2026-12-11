@@ -13,3 +13,4 @@ public/
 *.md
 tests/languagetool/replies/
 web-ext-artifacts/
+helper/dist/
