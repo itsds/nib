@@ -9,19 +9,37 @@ import { defineConfig } from 'wxt';
 const GECKO_ID = 'nib@itsds';
 
 /**
+ * The desktop E2E's own build (Phase 6b, `npm run test:e2e:desktop`): there
+ * `nativeMessaging` is required, because Playwright can't accept the
+ * browser's permission prompt. It goes to its own folder, so the E2E build
+ * and every other build keep the optional permission. `verify:build` fails
+ * any production build where it is required.
+ */
+const DESKTOP_E2E = process.env.NIB_DESKTOP_E2E === '1';
+
+/**
  * Manifest and permissions follow docs/PLAN.md section 3.9, in Chrome and in
  * Firefox. Content scripts are never declared here: they are registered at
  * runtime, only for the sites you enable (Phase 1).
  */
 export default defineConfig({
   srcDir: 'src',
+  ...(DESKTOP_E2E ? { outDirTemplate: '{{browser}}-mv{{manifestVersion}}-e2e-desktop' } : {}),
   // Explicit imports only: every file says where its APIs come from.
   imports: false,
   manifest: ({ browser }) => ({
     name: 'Nib',
     description:
       'A personal, Grammarly-style writing assistant. Underlines mistakes and rewrites text with Claude.',
-    permissions: ['storage', 'scripting', 'activeTab', 'contextMenus'],
+    permissions: [
+      'storage',
+      'scripting',
+      'activeTab',
+      'contextMenus',
+      ...(DESKTOP_E2E ? ['nativeMessaging'] : []),
+    ],
+    // The desktop helper (Phase 6b): asked for in Options when you turn it on.
+    ...(DESKTOP_E2E ? {} : { optional_permissions: ['nativeMessaging'] }),
     host_permissions: ['https://api.anthropic.com/*'],
     optional_host_permissions: ['https://*/*', 'http://*/*'],
     action: { default_title: 'Nib' },
