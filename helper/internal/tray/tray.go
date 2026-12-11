@@ -307,7 +307,11 @@ func (a *App) SetUp(ctx context.Context) {
 	}
 	browsers, err := install.Install(a.Install, ids)
 	if err != nil {
-		a.P.Choose(ctx, "Set up for browsers", "Set up didn't finish: "+err.Error(), ok)
+		reason := strings.TrimPrefix(err.Error(), "install: ")
+		if why := install.Temporary(a.Install); errors.Is(err, install.ErrTemporary) && why != "" {
+			reason = why
+		}
+		a.P.Choose(ctx, "Set up for browsers", "Set up didn't finish: "+reason, ok)
 		return
 	}
 	a.mu.Lock()

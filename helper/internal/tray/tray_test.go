@@ -123,6 +123,28 @@ func TestTray(t *testing.T) {
 		}
 	})
 
+	t.Run("DSK-46: Set up from a temporary place says where to put the helper; nothing is written or saved", func(t *testing.T) {
+		p := newFake()
+		a := newApp(t, p)
+		a.Install.TempDir = filepath.Dir(a.Install.Exe)
+		if err := a.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer a.Stop()
+		p.UI.Instruction = id
+		a.SetUp(context.Background())
+		if len(p.UI.Dialogs) != 1 || !strings.Contains(p.UI.Dialogs[0].Text, `Set up didn't finish: Nib Helper runs from a temporary folder`) ||
+			!strings.Contains(p.UI.Dialogs[0].Text, `%LOCALAPPDATA%\Programs\Nib`) {
+			t.Fatalf("%v", p.UI.Dialogs)
+		}
+		if len(a.Install.Registry.(*install.FakeRegistry).Values) != 0 {
+			t.Fatal("registered anyway")
+		}
+		if cfg, _ := config.Load(); len(cfg.ExtensionIDs) != 0 {
+			t.Fatalf("%+v", cfg)
+		}
+	})
+
 	t.Run("DSK-43: Set up from the menu writes the registrations and keeps the ID; Remove takes them away and quits", func(t *testing.T) {
 		p := newFake()
 		a := newApp(t, p)

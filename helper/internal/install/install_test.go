@@ -81,6 +81,44 @@ func TestInstall(t *testing.T) {
 		}
 	})
 
+	t.Run("DSK-46: a helper that runs from a temporary place is refused, with where to put it; nothing is written", func(t *testing.T) {
+		for _, c := range []struct {
+			goos, exe, tmp, says string
+		}{
+			{"darwin", "/private/var/folders/x/T/AppTranslocation/ABC-123/d/Nib Helper.app/Contents/MacOS/nib-helper", "", "Applications folder"},
+			{"windows", `C:\Users\me\AppData\Local\Temp\Temp1_nib-helper-1.4.0-windows.zip\nib-helper.exe`, `C:\Users\me\AppData\Local\temp`, `%LOCALAPPDATA%\Programs\Nib`},
+			{"linux", "/tmp/nib/nib-helper", "/tmp", "a folder that stays"},
+		} {
+			o := tempOptions(t, c.goos)
+			o.Exe, o.TempDir = c.exe, c.tmp
+			if !strings.Contains(Temporary(o), c.says) {
+				t.Fatalf("%s: %q", c.goos, Temporary(o))
+			}
+			if _, err := Install(o, []string{id}); !errors.Is(err, ErrTemporary) {
+				t.Fatalf("%s: %v", c.goos, err)
+			}
+			if entries, _ := os.ReadDir(o.Dir); len(entries) != 0 {
+				t.Fatalf("%s: wrote %v", c.goos, entries)
+			}
+		}
+		// Anywhere else is fine, and the E2E's --manifest-dir isn't checked.
+		for _, o := range []Options{
+			{GOOS: "darwin", Exe: "/Applications/Nib Helper.app/Contents/MacOS/nib-helper", TempDir: "/private/var/folders/x/T"},
+			{GOOS: "windows", Exe: `C:\Users\me\AppData\Local\Programs\Nib\nib-helper.exe`, TempDir: `C:\Users\me\AppData\Local\Temp`},
+			{GOOS: "linux", Exe: "/tmpfiles/nib-helper", TempDir: "/tmp"},
+		} {
+			if why := Temporary(o); why != "" {
+				t.Fatalf("%s: %q", o.Exe, why)
+			}
+		}
+		o := tempOptions(t, "linux")
+		o.TempDir = filepath.Dir(o.Exe)
+		o.ManifestDir = filepath.Join(o.Home, "profile", "NativeMessagingHosts")
+		if _, err := Install(o, []string{id}); err != nil {
+			t.Fatal(err)
+		}
+	})
+
 	t.Run("DSK-43: macOS: JSON files for the browsers found, and a LaunchAgent", func(t *testing.T) {
 		o := tempOptions(t, "darwin")
 		support := filepath.Join(o.Home, "Library", "Application Support")

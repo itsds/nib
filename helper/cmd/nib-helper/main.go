@@ -76,7 +76,7 @@ func options() (install.Options, error) {
 	if err != nil {
 		return install.Options{}, err
 	}
-	return install.Options{GOOS: runtime.GOOS, Exe: exe, Home: home, Dir: dir, Registry: install.DefaultRegistry()}, nil
+	return install.Options{GOOS: runtime.GOOS, Exe: exe, Home: home, Dir: dir, Registry: install.DefaultRegistry(), TempDir: os.TempDir()}, nil
 }
 
 type list []string

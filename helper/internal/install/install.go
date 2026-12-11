@@ -59,6 +59,9 @@ type Options struct {
 	ManifestDir string
 	// NoLogin skips the login item.
 	NoLogin bool
+	// TempDir is the system's temporary folder (os.TempDir): Set up refuses
+	// a helper that runs from there (DSK-46).
+	TempDir string
 }
 
 // Browser is one place a browser looks for host manifests.
@@ -232,11 +235,46 @@ func quote(exe string) string { return `"` + exe + `"` }
 // Install writes the manifests for the browsers found and the login item.
 // ids are the Chrome IDs to allow (Firefox needs none). It returns the
 // browsers set up.
+// ErrTemporary: the helper runs from a place that goes away, so the browsers
+// would be set up with a path that won't be there (DSK-46).
+var ErrTemporary = errors.New("install: Nib Helper runs from a temporary place")
+
+// Temporary says why the helper's path won't stay, in your words, or "".
+// macOS runs an app opened from Downloads before it was moved from a
+// temporary copy (App Translocation); Windows runs a program opened inside
+// a zip from the temporary folder.
+func Temporary(o Options) string {
+	// Compared with forward slashes, so either system's paths read the same.
+	slashed := func(path string) string { return strings.ReplaceAll(filepath.Clean(path), `\`, "/") }
+	exe := slashed(o.Exe)
+	if o.GOOS == "darwin" && strings.Contains(exe, "/AppTranslocation/") {
+		return "macOS runs this copy of Nib Helper from a temporary place. Move Nib Helper to your Applications folder, open it from there, then Set up again."
+	}
+	if o.TempDir == "" {
+		return ""
+	}
+	tmp := strings.TrimSuffix(slashed(o.TempDir), "/") + "/"
+	if o.GOOS == "windows" {
+		// Windows paths ignore case.
+		exe, tmp = strings.ToLower(exe), strings.ToLower(tmp)
+	}
+	if !strings.HasPrefix(exe, tmp) {
+		return ""
+	}
+	if o.GOOS == "windows" {
+		return `Nib Helper runs from a temporary folder (was it opened inside the zip?). Extract nib-helper.exe to a folder that stays, such as %LOCALAPPDATA%\Programs\Nib, open it from there, then Set up again.`
+	}
+	return "Nib Helper runs from a temporary folder. Move it to a folder that stays, open it from there, then Set up again."
+}
+
 func Install(o Options, ids []string) ([]string, error) {
 	for _, id := range ids {
 		if !config.ValidExtensionID(id) {
 			return nil, fmt.Errorf("install: %q isn't a Nib ID: copy it from Nib's Options → Desktop helper", id)
 		}
+	}
+	if why := Temporary(o); why != "" && o.ManifestDir == "" {
+		return nil, fmt.Errorf("%w: %s", ErrTemporary, why)
 	}
 	if !filepath.IsAbs(o.Exe) {
 		return nil, fmt.Errorf("install: the helper's path %q isn't absolute", o.Exe)
