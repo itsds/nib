@@ -21,7 +21,13 @@ func newFake() *platformtest.Fake { return platformtest.New() }
 
 func newApp(t *testing.T, p *platformtest.Fake) *App {
 	t.Helper()
-	dir := t.TempDir()
+	// Short: macOS allows socket paths of at most 104 bytes, and t.TempDir's
+	// names there are longer.
+	dir, err := os.MkdirTemp("", "nib")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
 	t.Setenv(config.HomeEnv, dir)
 	sock := filepath.Join(dir, "helper.sock")
 	return &App{
