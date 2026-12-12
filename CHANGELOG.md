@@ -1,8 +1,8 @@
 # Changelog
 
-All notable changes to Nib. Versions follow [semantic versioning](https://semver.org); each phase of `docs/PLAN.md` is one release. Dates are when the phase was merged; 1.0.0 is dated by its tag.
+All notable changes to Nib. Versions follow [semantic versioning](https://semver.org); each phase of `docs/PLAN.md` is one release. Dates are when the phase was merged. There are no tags and no GitHub releases: a version is its merge commit on `main` (`docs/TESTING.md` section 9 lists them, and its Build workflow makes a version's zips).
 
-## [1.4.0] — Desktop helper (Phase 6b)
+## [1.4.0] — Desktop helper (Phase 6b, merged 2026-12-12)
 
 Nib's rewrite now works in any app on your computer, with **Nib Helper**, an optional program for Windows 10 (1803 or newer) and 11 and macOS 12 or newer: select text in Word, Outlook, Notepad, TextEdit or the Slack or Claude app, press **Ctrl+Alt+Space** (macOS: **Ctrl+Shift+Space**), pick a mode, and the rewrite replaces your selection. Nib does the rewrite in the browser, with your key, models, style profile and budget; the helper has no key and no prompts. Chrome, Edge, Chromium, Brave (macOS) and Firefox.
 
@@ -22,7 +22,7 @@ Nib's rewrite now works in any app on your computer, with **Nib Helper**, an opt
 - The panel's rewrite and the helper's run through one runner in the background, with the same checks, settings and usage records.
 - `npm run verify:build` checks that `nativeMessaging` is only optional, and that only the background calls `connectNative`; ESLint refuses `connectNative` anywhere else in `src`.
 
-## [1.3.0] — Google Docs (Phase 6d)
+## [1.3.0] — Google Docs (Phase 6d, merged 2026-12-11)
 
 Google Docs, Sheets and Slides, and other editors Nib can't read, are now one hotkey and one paste, in Chrome and in Firefox: select your text and press `Ctrl+C`, press `Ctrl+Shift+Space`, press `Ctrl+V` in Nib's panel, choose a mode, press **Copy** and press `Ctrl+V` in your document. It works without turning the site on, and asks for no new permission.
 
@@ -42,7 +42,7 @@ Google Docs, Sheets and Slides, and other editors Nib can't read, are now one ho
 - The Docs, Sheets and Slides file lists are ordinary pages, not editors.
 - A rewrite panel opened by the hotkey on a site you haven't turned on says "Add your key" as soon as Nib knows no key is saved; before, it could miss it.
 
-## [1.2.0] — Firefox (Phase 6a)
+## [1.2.0] — Firefox (Phase 6a, merged 2026-12-10)
 
 Nib now runs in Firefox 142 or newer, on the desktop, with the same features as in Chrome: rewrites, live checks with Claude, LanguageTool or hybrid, cards, the Badge, **Fix all**, Options, the popup, the dictionary, budgets and usage, the hotkeys and the context menu. Chrome's version is unchanged.
 
@@ -64,7 +64,7 @@ Nib now runs in Firefox 142 or newer, on the desktop, with the same features as 
 - In Firefox, a running rewrite keeps the event page awake; a site you ask for in the popup is turned on once Firefox gives access, even if the popup closed; access you give in `about:addons` turns no site on by itself.
 - `docs/TESTING.md`, section 9: each version is built and tagged from its own merge commit (1.0.0 from `9fdee99`, 1.1.0 from `8eb09fb`), never from `main`'s HEAD.
 
-## [1.1.0] — LanguageTool engine (Phase 6c)
+## [1.1.0] — LanguageTool engine (Phase 6c, merged 2026-12-09)
 
 Live checks can now run on a free LanguageTool server on your own computer, with no API key. Claude stays the default, and rewrites always use Claude.
 
@@ -86,7 +86,7 @@ Live checks can now run on a free LanguageTool server on your own computer, with
 - Turning off a site no longer takes away access that another site on the same host, or your LanguageTool server, still needs.
 - The diagnostics report says which engine checks and whether its server is on this computer, never its address.
 
-## [1.0.0] — Hardening and release (Phase 5)
+## [1.0.0] — Hardening and release (Phase 5, merged 2026-12-09)
 
 The first version ready for daily use. Nothing new to learn: Phase 5 hardens what Phases 0–4 built and adds the evidence that it holds.
 

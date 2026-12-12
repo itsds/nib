@@ -6,7 +6,7 @@ Nib is a personal writing assistant for Chromium browsers. It underlines mistake
 
 You need a Chromium browser (Chrome, Edge, Brave or Arc) and an Anthropic API key.
 
-1. Download `nib-1.0.0-chrome.zip` from this release and unzip it into a folder that won't move, for example `~/Apps/nib-1.0.0`.
+1. Get `nib-1.0.0-chrome.zip`, built from 1.0.0's merge commit `9fdee99`: on GitHub, Nib's repository → **Actions** → **Build** → **Run workflow** with ref `9fdee99`, then download the artifact `nib-1.0.0-chrome` from the run (Nib has no tags or GitHub releases; `docs/TESTING.md` section 9 also shows how to build it on your computer). Unzip it into a folder that won't move, for example `~/Apps/nib-1.0.0`.
 2. Open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and pick that folder.
 3. Setup opens: paste your key, click **Test**, choose your sites and a budget. Every step can be skipped.
 4. Set a monthly spend limit in the Anthropic Console as well, as a safety net.
