@@ -1,6 +1,6 @@
 # Using Nib
 
-> This guide describes Nib v1.3. Nib runs in Chrome and other Chromium browsers, and in Firefox (section 14). It rewrites text on any site (hotkey, the Badge, or right-click → **Rewrite with Nib**), in Google Docs, Sheets and Slides too with one hotkey and one paste (section 4), and, on sites you turned on, checks as you write, with cards, **Fix all**, a dictionary and a style profile. A first run walks you through the key, your sites and your budget. Live checks can also run on a free LanguageTool server on your own computer, with no API key (section 8). Options also holds your sites, the writing and checking settings, the checking engine, a daily and a monthly budget, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts and settings export and import. What changed in each version is in [`CHANGELOG.md`](../CHANGELOG.md).
+> This guide describes Nib v1.4. Nib runs in Chrome and other Chromium browsers, and in Firefox (section 14). The optional Nib Helper brings its rewrite to any app on your Windows or macOS computer (section 15). It rewrites text on any site (hotkey, the Badge, or right-click → **Rewrite with Nib**), in Google Docs, Sheets and Slides too with one hotkey and one paste (section 4), and, on sites you turned on, checks as you write, with cards, **Fix all**, a dictionary and a style profile. A first run walks you through the key, your sites and your budget. Live checks can also run on a free LanguageTool server on your own computer, with no API key (section 8). Options also holds your sites, the writing and checking settings, the checking engine, a daily and a monthly budget, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts and settings export and import. What changed in each version is in [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## 1. What you need (one time)
 
@@ -11,6 +11,7 @@
 | Node.js LTS (24.x) | To build Nib | nodejs.org |
 | An Anthropic Console account with an API key | Nib calls Claude with **your** key. API billing is separate from a claude.ai subscription. Live checks can run without one on LanguageTool (section 8); rewrites always need it | platform.claude.com → API keys |
 | Optional: Docker | To run a free LanguageTool server for live checks (section 8) | docker.com → Docker Desktop |
+| Optional: Nib Helper (Windows 10 1803+ or 11, macOS 12+) | To rewrite text in any app on your computer, not only in the browser (section 15) | Nib's release page |
 | A monthly spend limit in the Console | A safety net beyond Nib's own budget cap | Console → Billing / Limits |
 
 ## 2. Install
@@ -55,7 +56,7 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 | On any other website | No live checking (privacy) | Select text or click into the box → `Ctrl+Shift+Space`. Or popup → **Enable on this site** |
 | In Google Docs, Sheets or Slides | Nib can't read them (they draw their text), and reads nothing there, even if you turned the site on | Select your text and press `Ctrl+C` → `Ctrl+Shift+Space` → `Ctrl+V` in Nib's panel → **Polish** → **Copy** → `Ctrl+V` in your document (below) |
 | In Figma, or another editor that draws its own text | The same: Nib can't read it | The same steps. In an editor Nib doesn't know, the hotkey opens the **Scratchpad** on the page, which works the same way |
-| In a desktop app | Nib runs in the browser only | Copy the text → Nib popup → **Scratchpad** → rewrite → **Copy** → paste back |
+| In a desktop app (Word, Slack, the Claude app) | Nib itself runs in the browser; Nib Helper reaches the rest (section 15) | Select the text → `Ctrl+Alt+Space` (macOS: `Ctrl+Shift+Space`) → **Polish**: the rewrite replaces it. Without the helper: copy the text → Nib popup → **Scratchpad** → rewrite → **Copy** → paste back |
 
 **Google Docs, Sheets and Slides: one hotkey, one paste.** No setup: the site doesn't need to be one of yours, and Nib asks for no new permission.
 
@@ -100,6 +101,7 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 | Usage | Cost, checks, rewrites, tokens and accepted and dismissed suggestions, by month, model and day |
 | Models | The models and effort for checks and rewrites |
 | Keyboard shortcuts | Nib's hotkeys as Chrome has them, and a link to change them |
+| Desktop helper | **Use Nib Helper** on or off, whether it's connected and its hotkey, your Nib ID with **Copy**, and the set-up steps (section 15) |
 | Back up and move settings | Export and import a settings file (section 9) |
 | Diagnostics | Nib's last events for a bug report: **Copy diagnostics**, **Refresh**, **Clear** |
 
@@ -218,11 +220,12 @@ On another computer or Chrome profile: install Nib, then **Import settings…**.
 | Google Docs: bold, links or lists are gone after the paste | The rewrite is plain text. Format it again in Docs |
 | A note says Grammarly (or LanguageTool) is also checking the page | Two checkers mark the same mistakes twice. Turn one of them off for that site: Nib's popup → **Disable on this site**, or the other checker's own site setting. The note appears only once; Nib keeps working either way |
 | The Badge's tooltip says live checking is off in this field | The field holds more than 50,000 characters. Select the part you want and press `Ctrl+Shift+Space` to rewrite it |
+| Nib Helper (the desktop helper) | See section 15, **Troubleshooting the helper** |
 | Found a bug | Options → **Diagnostics** → **Copy diagnostics**, then paste it into the bug template in `docs/TESTING.md`. It holds versions, switches, counts and timings, never your text, sites or key |
 
 ## 12. Privacy
 
-- Nib reads text only on sites you enabled, or when you call it yourself (hotkey, context menu, Scratchpad).
+- Nib reads text only on sites you enabled, or when you call it yourself (hotkey, context menu, Scratchpad, or Nib Helper's hotkey in a desktop app: section 15).
 - **Google Docs, Sheets, Slides and Figma:** Nib reads nothing from these pages and never changes them, even if you turned the site on. Its panel holds only what you paste into it. Nib never reads your clipboard (it has no permission to); the pasted text goes to Anthropic only when you choose a mode, and neither it nor the rewrite is saved or logged.
 - It never reads password, payment or one-time-code fields.
 - To tell whether Grammarly or LanguageTool also runs on a page, Nib only looks for the markers they add to the page. It reads none of their data.
@@ -241,7 +244,7 @@ On another computer or Chrome profile: install Nib, then **Import settings…**.
 
 ## 13. Uninstall
 
-`chrome://extensions` → Nib → **Remove**. In Firefox: `about:addons` → Nib → **…** → **Remove**. Optionally revoke the API key in the Console and delete the `~/Apps/nib` folder.
+`chrome://extensions` → Nib → **Remove**. In Firefox: `about:addons` → Nib → **…** → **Remove**. Optionally revoke the API key in the Console and delete the `~/Apps/nib` folder. If you use Nib Helper, remove it first from its own menu (section 15).
 
 ## 14. Firefox
 
@@ -322,3 +325,104 @@ Everything in this guide works in Firefox: rewrites, live checks with Claude, La
 | The hotkey does nothing on `about:` pages or addons.mozilla.org | Nib can't run there, and before Firefox 149 the hotkey can't open the popup either. Click Nib's toolbar icon: its Scratchpad works everywhere |
 | "Couldn't reach your LanguageTool server" | As in section 11; also check that Firefox gave Nib access: Options → **Checking engine** → **Allow access** |
 | Something else | about:debugging → **This Firefox** → Nib → **Inspect** shows the background's errors; Options → **Diagnostics** → **Copy diagnostics** for a bug report |
+
+## 15. Desktop helper (Windows and macOS)
+
+**Nib Helper** brings Nib's rewrite to any app on your computer: Word, Outlook, Notepad, TextEdit, the Slack or Claude app. Select text, press the helper's hotkey and pick a mode: Nib rewrites it in the browser, with your key, models, style profile, English variety and budget, and the helper pastes the rewrite over your selection. Usage counts it as a rewrite. The helper has no key and no prompts of its own, so the browser with Nib must be open.
+
+It runs on Windows 10 (version 1803 or newer) and 11, and macOS 12 or newer, with Chrome, Edge, Chromium, Brave (macOS) or Firefox. It's optional: until you turn it on, Nib asks for nothing new.
+
+### Install on Windows
+
+1. In Nib: Options → **Desktop helper** → turn on **Use Nib Helper**. The browser asks once whether Nib may communicate with cooperating native applications: allow it. Then click **Copy** next to **Your Nib ID** (Firefox needs none).
+2. Download `nib-helper-1.4.0-windows.zip` from Nib's release page.
+3. Extract `nib-helper.exe` to a folder that stays, for example `%LOCALAPPDATA%\Programs\Nib` (type it in File Explorer's address bar, and create the `Nib` folder). Don't open it inside the zip: Set up then refuses, because Windows runs it from a temporary folder.
+4. Open `nib-helper.exe`. The program isn't signed, so Windows may say "Windows protected your PC": click **More info** → **Run anyway**. Its icon, a pen nib, appears in the notification area (perhaps behind the **^** arrow).
+5. Click the icon → **Set up for browsers…** → paste your Nib ID → **OK**. It sets up Chrome, Edge, Chromium and Firefox for your user (no administrator needed) and starts the helper when you log in.
+6. In Options → **Desktop helper**, click **Check again**. It says "Connected to Nib Helper" and your hotkey.
+
+### Install on macOS
+
+1. Step 1 above.
+2. Download `nib-helper-1.4.0-macos.zip` and double-click it. Drag **Nib Helper** to **Applications**, and open it only from there (macOS runs an app opened from Downloads from a temporary copy, and Set up then refuses).
+3. Open Nib Helper. Apple hasn't notarized it, so macOS says it can't check it: click **Done**, then System Settings → **Privacy & Security** → "Nib Helper was blocked…" → **Open Anyway**, and confirm. On macOS 12 to 14, Control-click the app → **Open** → **Open** works too.
+4. Its pen nib appears in the menu bar. Click it → **Set up for browsers…** → paste your Nib ID → **OK**.
+5. Give it **Accessibility**, so it can press `Cmd+C` and `Cmd+V` for you: in its menu, **Allow Accessibility…** opens System Settings → Privacy & Security → **Accessibility**; turn on **Nib Helper**. (The hotkey offers the same until you do.)
+6. In Options → **Desktop helper**, click **Check again**.
+
+### Use it
+
+1. Select text in any app.
+2. Press the helper's hotkey: **Ctrl+Alt+Space** on Windows, **Ctrl+Shift+Space** on macOS (the Control key; Nib's own browser hotkey there is `Cmd+Shift+Space`).
+3. A menu opens at the pointer: **Fix only**, **Polish**, **Professional**, **Friendly**, **Concise**, **Simplify**, **Custom…**. Click one, press its number (1 to 7), or use the arrow keys and `Enter`. `Esc` closes it and nothing happens. **Custom…** asks how to rewrite it (up to 1,000 characters).
+4. A small window shows "Rewriting (Polish)…", then "Thinking…" and how much has arrived. **Cancel**, `Esc` or the hotkey again stops it: nothing is pasted, and the request stops, so nothing more is billed.
+5. The rewrite replaces your selection, and your clipboard is put back as it was.
+
+What the helper may say:
+
+| It says | What it means |
+|---|---|
+| "Select some text first." | Nothing was selected, or the app didn't copy within 1.5 seconds. Select the text and press the hotkey again |
+| "… characters are selected. Nib rewrites up to 20,000 at a time: select a part." | As in the panel: select a smaller part |
+| "No changes needed." | Nothing to change; nothing was pasted |
+| "The rewrite was cut off": **Paste anyway**, **Copy instead**, **Cancel** | The answer ended early. **Copy instead** puts it on the clipboard so you can look at it first |
+| "Check the facts: …", "Much shorter than your text", "A code block changed" | The panel's warnings, shown after the paste: check the pasted text |
+| "Add your API key to start using Nib." with **Open settings** | Nib's messages come with the panel's ways out: **Open settings** opens Options at the key, the budget or the models. At a cap with **Hard stop** off, it asks "Rewrite anyway?" |
+| "You switched windows, so the rewrite is on the clipboard. Paste it with Ctrl+V." | You moved to another window while it rewrote, so it pasted nowhere |
+| "The app didn't take the paste. The rewrite is on the clipboard: press Ctrl+V to paste it." | A read-only field, or an app that ignores keys from other programs |
+| "Nib doesn't read password fields." / "Secure input is on…" | On purpose. On macOS, secure input stays on while any password field has focus, in any app |
+| "This app runs as administrator, so Windows won't let Nib Helper copy or paste in it." | Windows blocks it. Copy the text into Nib's Scratchpad instead (popup → **Scratchpad**) |
+| "Open Chrome (or Firefox) with Nib, then press the hotkey again." | No browser with Nib is connected: open it, or turn on **Use Nib Helper** in Options |
+| "The connection to the browser was lost, so nothing was pasted." | The browser closed, or the helper was turned off, during the rewrite |
+
+Good to know:
+
+- **Formatting.** The rewrite is plain text: in Word or Slack, bold, links and lists in the rewritten part are lost. Format it again.
+- **Your clipboard.** The helper copies your selection with `Ctrl+C` (`Cmd+C`), then puts back what you had (text, pictures, files), right after the copy and again after the paste. Its own writes are marked so Windows clipboard history (`Win+V`), the cloud clipboard and macOS clipboard managers that follow the nspasteboard.org convention leave them out. The copy the app itself makes of your selection may still show in clipboard history: that one is the app's.
+- **The hotkey.** If another app has it, the helper keeps running without it: its menu says "… is taken by another app: change it", and so does Options. **Change hotkey…** takes a name like `Ctrl+Alt+R` (macOS: `Ctrl+Option+R` or `Cmd+Shift+R`). A hotkey needs `Ctrl`, `Alt`/`Option` or `Win`/`Cmd`, unless it's F13 or higher; `Esc` and `Ctrl+C`/`Ctrl+V` can't be one.
+- **Two browsers with Nib** (Chrome and Firefox, or two profiles): the helper uses the one that connected last.
+- **Its menu**: what it's connected to, the hotkey, **Change hotkey…**, **Set up for browsers…**, **Open Nib settings**, **Remove from this computer…**, **Quit Nib Helper** (and on macOS **Allow Accessibility…** until you do).
+- **The command line**: `nib-helper status` says what is set up and whether it runs; `nib-helper install --extension-id <your Nib ID>`, `nib-helper uninstall` and `nib-helper version` do the rest. On macOS the program is `/Applications/Nib Helper.app/Contents/MacOS/nib-helper`.
+
+### Update
+
+Use Nib and Nib Helper from the same release: if they differ, both say which one to update.
+
+1. Quit Nib Helper from its menu.
+2. Replace the program with the new one, in the same place (Windows: `nib-helper.exe` in its folder; macOS: Nib Helper in Applications), and open it.
+3. macOS: give Accessibility again. macOS treats each version as a new program: in Privacy & Security → **Accessibility**, select Nib Helper, remove it with **–**, then turn on the new one (or add it with **+**).
+
+If you put it somewhere else, run **Set up for browsers…** again: `nib-helper status` and Options say so.
+
+### Remove
+
+In its menu, **Remove from this computer…** → **Remove** takes away its browser registrations, its login item and its settings, then quits. Then delete the program, and on macOS remove it from **Accessibility**. In Nib, turn off **Use Nib Helper**: Nib gives the permission back.
+
+### Build it yourself
+
+With Go 1.26 (go.dev): `bash helper/packaging/package-windows.sh` builds `helper/dist/nib-helper-1.4.0-windows.zip` on any computer; `bash helper/packaging/package-macos.sh` builds `helper/dist/nib-helper-1.4.0-macos.zip` on a Mac with Xcode's command line tools (`xcode-select --install`).
+
+### Privacy
+
+- The helper has no key, no network access and no prompts. It talks only to the browser, through a socket only your user can open.
+- It reads your clipboard only after you press its hotkey, and only what its own `Ctrl+C` copied, then puts your clipboard back.
+- It writes no text to disk and keeps no log. Its settings file holds the hotkey and your Nib IDs; the text stays in memory for one rewrite.
+- What goes to Anthropic is what a rewrite in the panel sends (section 12): the selected text, your instruction in **Custom**, your style profile and English variety.
+- It never reads password fields, and does nothing while macOS secure input is on.
+
+### Troubleshooting the helper
+
+| Symptom | Fix |
+|---|---|
+| Options: "Nib Helper isn't set up for … yet" | In the helper's menu, **Set up for browsers…** with the Nib ID Options shows, then **Check again** |
+| Options: "set up for another Nib ID" | You loaded Nib from another folder, so its ID changed. **Set up for browsers…** again with the ID Options shows now |
+| Options: "set up but isn't running" | Open Nib Helper. It connects within a few seconds |
+| Options or the helper: "older than Nib" or "newer than Nib" | Use both from the same release |
+| The hotkey does nothing | Look at the helper's menu: if the hotkey is taken, **Change hotkey…**. No icon? Open Nib Helper again |
+| "Select some text first" though text is selected | Some apps copy slowly or only when their window is active. Click into the text, select it again and press the hotkey. Or copy it into Nib's Scratchpad |
+| "Set up didn't finish: … temporary …" | Move the helper where the message says, open it from there, and Set up again |
+| macOS: "Nib Helper needs Accessibility" after an update | Privacy & Security → **Accessibility**: remove Nib Helper with **–**, then turn on the new one |
+| macOS: "Apple could not verify Nib Helper" | Privacy & Security → **Open Anyway** (step 3 of the install) |
+| Windows: "Windows protected your PC" | **More info** → **Run anyway** |
+| Windows: your antivirus removes `nib-helper.exe` | It presses keys and uses the clipboard for you, which some antivirus programs flag in unsigned programs. Allow it, or build it yourself |
+| The rewritten part lost its formatting | The rewrite is plain text. Format it again |

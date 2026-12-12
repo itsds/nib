@@ -2,6 +2,26 @@
 
 All notable changes to Nib. Versions follow [semantic versioning](https://semver.org); each phase of `docs/PLAN.md` is one release. Dates are when the phase was merged; 1.0.0 is dated by its tag.
 
+## [1.4.0] — Desktop helper (Phase 6b)
+
+Nib's rewrite now works in any app on your computer, with **Nib Helper**, an optional program for Windows 10 (1803 or newer) and 11 and macOS 12 or newer: select text in Word, Outlook, Notepad, TextEdit or the Slack or Claude app, press **Ctrl+Alt+Space** (macOS: **Ctrl+Shift+Space**), pick a mode, and the rewrite replaces your selection. Nib does the rewrite in the browser, with your key, models, style profile and budget; the helper has no key and no prompts. Chrome, Edge, Chromium, Brave (macOS) and Firefox.
+
+### Added
+
+- Options → **Desktop helper**: **Use Nib Helper** (off by default; turning it on asks for the optional `nativeMessaging` permission, turning it off gives it back), whether the helper is connected and its hotkey, your Nib ID with **Copy**, and the set-up steps. **Check again** connects at once.
+- Nib Helper (`helper/`, Go): a tray program with a pen nib in the notification area or the menu bar. Its menu shows the connection and the hotkey, with **Change hotkey…**, **Set up for browsers…**, **Open Nib settings**, **Remove from this computer…** and **Quit**. Set up registers it with the browsers for your user only (no administrator) and starts it at login; **Remove** takes all of it away. The same on the command line: `nib-helper install`, `uninstall`, `status`, `version`.
+- The hotkey flow: copy the selection, put your clipboard back at once, a menu of Nib's modes at the pointer (**Custom…** asks for an instruction), a progress window with **Cancel** (or `Esc`, or the hotkey again), paste the rewrite, and put your clipboard back again once the app took it. The helper's own clipboard writes are left out of clipboard history and sync. Nib's messages and ways out come with it: no key, the budget (**Rewrite anyway?** when Hard stop is off), offline, a cut-off rewrite (**Paste anyway**, **Copy instead**), the review's warnings after the paste, and **Open settings** at the right section.
+- It reads nothing from password fields, does nothing while macOS secure input is on or in Windows apps running as administrator, asks for Accessibility on macOS, and says so each time. A hotkey another app has is never taken: the menu and Options say so.
+- `nib-helper-1.4.0-windows.zip` (`nib-helper.exe`) and `nib-helper-1.4.0-macos.zip` (`Nib Helper.app`, for Apple silicon and Intel, ad-hoc signed) are built in CI; `helper/packaging` builds them on your own computer.
+- Tests: Go tests for the helper on Linux, Windows and macOS runners (the flow on fakes, and each system's clipboard and hotkey on its own runner), and a desktop E2E (`npm run test:e2e:desktop`): the real bridge started by Chromium, a scripted tray and the mock engine, with a scan of the profile for the text. CI has four new jobs: `helper-linux`, `helper-windows`, `helper-macos` and `desktop-e2e`.
+- 46 new edge cases (`DSK-01` to `DSK-46`) and manual checks for Windows and macOS (`docs/TESTING.md`, section 6.5).
+
+### Changed
+
+- PLAN section 2: D-01 (plus the desktop helper), D-03 (Go for the helper), D-08 (desktop apps through the helper's hotkey), D-10 (installing the helper) and D-11 (Go tests and the desktop E2E). PLAN 3.10 gains rule 14, for the helper.
+- The panel's rewrite and the helper's run through one runner in the background, with the same checks, settings and usage records.
+- `npm run verify:build` checks that `nativeMessaging` is only optional, and that only the background calls `connectNative`; ESLint refuses `connectNative` anywhere else in `src`.
+
 ## [1.3.0] — Google Docs (Phase 6d)
 
 Google Docs, Sheets and Slides, and other editors Nib can't read, are now one hotkey and one paste, in Chrome and in Firefox: select your text and press `Ctrl+C`, press `Ctrl+Shift+Space`, press `Ctrl+V` in Nib's panel, choose a mode, press **Copy** and press `Ctrl+V` in your document. It works without turning the site on, and asks for no new permission.

@@ -3,6 +3,7 @@ import { browser } from 'wxt/browser';
 import { OPTIONS_SECTIONS, type OptionsSection } from '../../shared/constants';
 import { BudgetSection } from './BudgetSection';
 import { CheckingSection } from './CheckingSection';
+import { DesktopSection } from './DesktopSection';
 import { DiagnosticsSection } from './DiagnosticsSection';
 import { EngineSection } from './EngineSection';
 import { DictionarySection } from './DictionarySection';
@@ -96,6 +97,7 @@ export function App() {
           <UsageSection />
           <ModelsSection />
           <ShortcutSection />
+          <DesktopSection />
           <TransferSection />
           <DiagnosticsSection handle={handle} />
         </>

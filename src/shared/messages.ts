@@ -7,6 +7,8 @@ import { isOrigin } from './guards';
 import { COMMAND_NAMES, CONTENT_DIAG_KINDS, LOG_EVENTS, LOG_LEVELS } from './log';
 import { CATEGORIES, FORMALITIES } from './settings';
 import { usageStoreSchema } from './usage';
+import { REWRITE_MODES } from './modes';
+import { helperInfoSchema } from './desktop';
 
 /**
  * The message protocol (docs/PLAN.md section 3.5). Every message is a
@@ -174,6 +176,10 @@ export const requestSchema = z.discriminatedUnion('type', [
    * sentence to the LanguageTool server at this address, never your text.
    */
   z.object({ type: z.literal('server.test'), url: languageToolUrlSchema }),
+  /** Options → Desktop helper (Phase 6b): the connection's state, never text. */
+  z.object({ type: z.literal('desktop.status') }),
+  /** Options → Desktop helper: connect now (after you turned it on, or "Check again"). */
+  z.object({ type: z.literal('desktop.connect') }),
 ]);
 
 export type Request = z.infer<typeof requestSchema>;
@@ -207,6 +213,8 @@ export const REQUEST_ACCESS: Readonly<Record<RequestType, 'extension-page' | 'an
   'diag.list': 'extension-page',
   'diag.clear': 'extension-page',
   'server.test': 'extension-page',
+  'desktop.status': 'extension-page',
+  'desktop.connect': 'extension-page',
 };
 
 /** `missing`: no key saved. `unknown`: saved but not tested yet. */
@@ -249,6 +257,40 @@ export const keyTestResultSchema = z.discriminatedUnion('ok', [
   }),
 ]);
 export type KeyTestResult = z.infer<typeof keyTestResultSchema>;
+
+/**
+ * The desktop helper's connection, as Options shows it (Phase 6b).
+ * `off`: you haven't turned it on. `not-installed`: the helper isn't set up
+ * for this browser (DSK-27). `forbidden`: it is, for another Nib ID (DSK-28).
+ * `not-running`: the browser started the bridge, but the tray isn't running
+ * (DSK-26). `update-helper` / `update-nib`: their protocols differ (DSK-32).
+ */
+export const DESKTOP_STATES = [
+  'off',
+  'connecting',
+  'not-installed',
+  'forbidden',
+  'not-running',
+  'connected',
+  'update-helper',
+  'update-nib',
+  'failed',
+] as const;
+export type DesktopState = (typeof DESKTOP_STATES)[number];
+
+export const desktopStatusSchema = z
+  .object({
+    /** Nib has the optional `nativeMessaging` permission: you turned the helper on. */
+    on: z.boolean(),
+    state: z.enum(DESKTOP_STATES),
+    /** This Nib's ID: Set up asks for it in Chrome (Firefox's is fixed). */
+    extensionId: z.string().min(1).max(64),
+    browser: z.enum(['chrome', 'firefox']),
+    /** What the tray said about itself, once it answered. */
+    helper: helperInfoSchema.optional(),
+  })
+  .strict();
+export type DesktopStatus = z.infer<typeof desktopStatusSchema>;
 
 export const responseSchemas = {
   // The key itself is never part of any response (PRV-03).
@@ -322,6 +364,8 @@ export const responseSchemas = {
     z.object({ ok: z.literal(true), latencyMs: z.number().nonnegative(), version: z.string() }),
     z.object({ ok: z.literal(false), code: errorCodeSchema }),
   ]),
+  'desktop.status': desktopStatusSchema,
+  'desktop.connect': desktopStatusSchema,
 } satisfies Record<RequestType, z.ZodType>;
 
 export type ResponseOf<T extends RequestType> = z.infer<(typeof responseSchemas)[T]>;
@@ -376,16 +420,7 @@ export type Push = z.infer<typeof pushSchema>;
 // ---------------------------------------------------------------------------
 
 export const REWRITE_PORT = 'rewrite';
-export const REWRITE_MODES = [
-  'fix',
-  'polish',
-  'professional',
-  'friendly',
-  'concise',
-  'simplify',
-  'custom',
-] as const;
-export type RewriteMode = (typeof REWRITE_MODES)[number];
+export { MODE_LABELS, REWRITE_MODES, type RewriteMode } from './modes';
 
 export const rewriteClientMessageSchema = z.discriminatedUnion('type', [
   z.object({

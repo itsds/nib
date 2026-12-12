@@ -6,6 +6,8 @@ playwright-report/
 test-results/
 playwright-report-firefox/
 test-results-firefox/
+playwright-report-desktop/
+test-results-desktop/
 tests/eval/reports/*.tmp
 *.log
 .DS_Store
@@ -13,3 +15,4 @@ tests/eval/reports/*.tmp
 .env.*
 !.env.example
 web-ext-artifacts/
+helper/dist/

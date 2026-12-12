@@ -90,6 +90,7 @@ export const OPTIONS_SECTIONS = [
   'usage',
   'models',
   'shortcuts',
+  'desktop',
   'transfer',
   'diagnostics',
 ] as const;

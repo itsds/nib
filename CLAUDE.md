@@ -19,7 +19,7 @@
 | 3 | Live checking and underlines | Done (real eval run open: needs an API key) | |
 | 4 | Personalisation, privacy and cost controls | Done | |
 | 5 | Hardening and release v1.0 | Done (open, yours: 5.1 checks on real sites, 5.2 the full 4-hour soak, 5.7 eval with a key, 3 days of use, the tag and release) | |
-| 6 | Optional add-ons | 6c (LanguageTool engine, v1.1.0) Done; 6a (Firefox, v1.2.0) Done (open, yours: the Firefox checks in TESTING 6.3 and signing with your AMO credentials); 6d (Google Docs, v1.3.0) Done (open, yours: the Google Docs checks in TESTING 6.4); 6b not started | |
+| 6 | Optional add-ons | 6c (LanguageTool engine, v1.1.0) Done; 6a (Firefox, v1.2.0) Done (open, yours: the Firefox checks in TESTING 6.3 and signing with your AMO credentials); 6d (Google Docs, v1.3.0) Done (open, yours: the Google Docs checks in TESTING 6.4); 6b (desktop helper, v1.4.0) Done (open, yours: the Windows and macOS checks in TESTING 6.5) | |
 
 ## Workflow for every session
 
@@ -58,6 +58,8 @@ npm run eval       # prompt-quality eval against the real API (costs cents)
 npm run build:firefox    # Firefox build -> .output/firefox-mv3 (lint:firefox runs Mozilla's linter on it)
 npm run test:e2e:firefox # Firefox E2E with the mock engine (runs in CI; Playwright's Firefox can't be downloaded in a cloud session)
 npm run sign:firefox     # sign as an unlisted add-on on AMO (the user's own credentials; never in a session)
+npm run test:e2e:desktop # desktop E2E: the real helper bridge, a scripted tray, the mock engine (needs Go)
+cd helper && go test ./... # the desktop helper's Go tests (Phase 6b)
 ```
 
 ## Naming
