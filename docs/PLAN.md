@@ -577,8 +577,9 @@ Tasks
   - **Open: needs your API key.** The harness and dataset pass a dry run on the v1.0 code (`tests/eval/reports/2026-12-09-check-v1-dry-run.md`, nothing sent). The real run sends 300 requests, about $0.06 (at most $0.33): `ANTHROPIC_API_KEY=sk-ant-… npm run eval`, then commit the report it writes to `tests/eval/reports/`. It also closes task 3.12. If a gate fails, the prompt needs tuning before the release.
 - [x] 5.8 Finish USAGE.md and the README; write `CHANGELOG.md`.
   - `docs/USAGE.md` describes v1.0: what each error's button does, the panel by keyboard, screen readers, and the troubleshooting rows that changed. The README has the v1.0 status, the long-run, debug and zip scripts, and the new documents. `CHANGELOG.md` covers 0.0.1 to 1.0.0, one release per phase.
-- [ ] 5.9 A zipped build of 1.0.0 from its merge commit, `9fdee99` (no tag and no GitHub release: D-12).
+- [x] 5.9 A zipped build of 1.0.0 from its merge commit, `9fdee99` (no tag and no GitHub release: D-12).
   - The **Build** workflow (`.github/workflows/build.yml`, run by hand with ref `9fdee99`) builds `nib-1.0.0-chrome.zip` from that commit, checks it with `npm run verify:build` and keeps it as the run's artifact `nib-1.0.0-chrome`; `npm run zip` in a checkout of `9fdee99` builds the same on your computer (checked in Phase 5: it loads as Nib 1.0.0). `docs/TESTING.md` section 9, "How to get a version", has both. The notes for 1.0.0 are in `docs/RELEASE-NOTES-1.0.0.md`.
+  - Done: Build run `49009432462` on `9fdee99` (artifact `nib-1.0.0-chrome`, kept until 12 March 2027; after that, run it again). The same zip built from `9fdee99` in the session passes `verify:build` and loads in Chromium as Nib 1.0.0, its Options page with no errors.
 
 Exit criteria
 - [ ] The release checklist in `docs/TESTING.md` is fully ticked.

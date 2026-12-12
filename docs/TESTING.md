@@ -470,7 +470,7 @@ Its artifacts are kept as long as the repository's retention setting allows: 90 
 - [x] Security review (PLAN 3.10) done: `grep -R "innerHTML\|outerHTML\|insertAdjacentHTML\|document.write" src` is empty; the key never leaves the background; no text in storage or logs
 - [ ] No open P0/P1/P2 bugs
 - [x] `CHANGELOG.md` updated; USAGE.md matches the build
-- [ ] The version's zips built from its merge commit, by the Build workflow or on your computer (below, "How to get a version"); no tag and no GitHub release (PLAN D-12). From 1.2.0 also the Firefox zip, which you sign (`npm run sign:firefox`); from 1.4.0 also the helper's two zips
+- [x] The version's zips built from its merge commit, by the Build workflow or on your computer (below, "How to get a version"); no tag and no GitHub release (PLAN D-12). From 1.2.0 also the Firefox zip, which you sign (`npm run sign:firefox`); from 1.4.0 also the helper's two zips (1.0.0: Build run `49009432462` on `9fdee99`, PLAN 5.9; signing Firefox for 1.2.0 and later is yours, see `CLAUDE.md`)
 - [ ] From 1.4.0: section 6.5 passed on Windows and on macOS; results in the PR
 
 ### How to get a version
@@ -486,13 +486,15 @@ There are no tags and no GitHub releases (PLAN D-12). A version is **its merge c
 | 1.4.0 | `d1dbfa6` | PR #13 (Phase 6b) | `nib-1.4.0-chrome.zip`, `nib-1.4.0-firefox.zip` (unsigned), `nib-helper-1.4.0-windows.zip`, `nib-helper-1.4.0-macos.zip` |
 | later | the merge commit of that version's PR | | as 1.4.0 |
 
+Build runs made on 12 December 2026, with their artifacts kept until 12 March 2027: 1.0.0 `49009432462`, 1.1.0 `49009486872`, 1.2.0 `49009489123`, 1.3.0 `49009491349`, 1.4.0 `49009493441`. Open one at `https://github.com/itsds/nib/actions/runs/<id>`, or `gh run download <id>`. After that date, run the workflow again.
+
 A version's notes are its section of `CHANGELOG.md`; 1.0.0 also has `docs/RELEASE-NOTES-1.0.0.md`. When a later version merges, the next session adds its row here, with its merge commit; nothing else is needed.
 
 **From the Build workflow** (nothing to install):
 
 1. On GitHub: Nib's repository → **Actions** → **Build** → **Run workflow**. In **Ref**, type the commit from the table (for 1.0.0, `9fdee99`) and click **Run workflow**. Or, with GitHub's command line on your computer: `gh workflow run build.yml -f ref=9fdee99`.
 2. When the run is green (a few minutes; the macOS job is the slowest), open it. Its summary says which version and commit it built. Download each zip under **Artifacts**: GitHub zips each artifact, so the download holds the zip from the table. Or `gh run download <run id> -D nib-1.0.0` (`gh run list --workflow build.yml` shows the id), which unpacks that outer layer for you.
-3. A run keeps its artifacts for 90 days, the most GitHub allows for a public repository. After that, run it again: the same commit builds the same zips.
+3. A run keeps its artifacts for 90 days, the most GitHub allows for a public repository. After that, run it again: the same commit builds that version again.
 
 **On your computer**, the same from a checkout of the commit. Below, `V` is the version and `C` its commit from the table: for 1.0.0, `V=1.0.0` and `C=9fdee99`.
 
