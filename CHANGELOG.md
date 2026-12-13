@@ -2,7 +2,7 @@
 
 All notable changes to Nib. Versions follow [semantic versioning](https://semver.org); each phase of `docs/PLAN.md` is one version, and a fix between phases is a patch version (1.4.1). Dates are when the version was merged. There are no tags and no GitHub releases: a version is its merge commit on `main` (`docs/TESTING.md` section 9 lists them, and its Build workflow makes a version's zips).
 
-## [1.4.1] — The helper's wording, and the soak on GitHub Actions (follow-up to Phase 6b, 2026-12-13)
+## [1.4.1] — The helper's wording, and the soak on GitHub Actions (follow-up to Phase 6b, merged 2026-12-13)
 
 A patch: Nib and Nib Helper no longer send you to a release page, which doesn't exist (there are no GitHub releases, PLAN D-12), and the 4-hour soak test runs on GitHub. No new permission, no change to what Nib sends or stores, and the same protocol: a 1.4.0 helper still works with Nib 1.4.1.
 

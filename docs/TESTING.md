@@ -493,9 +493,10 @@ There are no tags and no GitHub releases (PLAN D-12). A version is **its merge c
 | 1.2.0 | `db1c64d` | PR #11 (Phase 6a) | `nib-1.2.0-chrome.zip`, `nib-1.2.0-firefox.zip` (unsigned; you sign it) |
 | 1.3.0 | `dbeaa31` | PR #12 (Phase 6d) | `nib-1.3.0-chrome.zip`, `nib-1.3.0-firefox.zip` (unsigned) |
 | 1.4.0 | `d1dbfa6` | PR #13 (Phase 6b) | `nib-1.4.0-chrome.zip`, `nib-1.4.0-firefox.zip` (unsigned), `nib-helper-1.4.0-windows.zip`, `nib-helper-1.4.0-macos.zip` |
-| later | the merge commit of that version's PR | | as 1.4.0 |
+| 1.4.1 | `e98ce92` | PR #16 (1.4.1 follow-up) | `nib-1.4.1-chrome.zip`, `nib-1.4.1-firefox.zip` (unsigned), `nib-helper-1.4.1-windows.zip`, `nib-helper-1.4.1-macos.zip` |
+| later | the merge commit of that version's PR | | as 1.4.1 |
 
-Build runs made on 12 December 2026, with their artifacts kept until 12 March 2027: 1.0.0 `49009432462`, 1.1.0 `49009486872`, 1.2.0 `49009489123`, 1.3.0 `49009491349`, 1.4.0 `49009493441`. Open one at `https://github.com/itsds/nib/actions/runs/<id>`, or `gh run download <id>`. After that date, run the workflow again.
+Build runs made on 12 December 2026, with their artifacts kept until 12 March 2027: 1.0.0 `49009432462`, 1.1.0 `49009486872`, 1.2.0 `49009489123`, 1.3.0 `49009491349`, 1.4.0 `49009493441`. And on 13 December 2026, kept until 13 March 2027: 1.4.1 `49096663131`. Open one at `https://github.com/itsds/nib/actions/runs/<id>`, or `gh run download <id>`. After that date, run the workflow again.
 
 A version's notes are its section of `CHANGELOG.md`; 1.0.0 also has `docs/RELEASE-NOTES-1.0.0.md`. When a later version merges, the next session adds its row here, with its merge commit; nothing else is needed.
 
