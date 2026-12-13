@@ -1,8 +1,22 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { type EditOptions, applyEdit, minimalEdit } from '../../../src/core/minimal-edit';
-import { OBJECT_CHAR, folded } from '../../../src/core/normalize';
+import { OBJECT_CHAR, foldChar, folded } from '../../../src/core/normalize';
 import { isGraphemeEdge } from '../../../src/core/segment';
+
+/**
+ * TXT-05: a change of quotes and dashes only. The same length, and equal
+ * character by character once each is folded with `foldChar`. Nothing is
+ * squeezed: a change of spacing is not quote-only, as in `minimalEdit` and
+ * `matchQuoteStyle` (issues.ts).
+ */
+function quoteOnly(original: string, replacement: string): boolean {
+  if (original.length !== replacement.length) return false;
+  for (let i = 0; i < original.length; i += 1) {
+    if (foldChar(original.charAt(i)) !== foldChar(replacement.charAt(i))) return false;
+  }
+  return true;
+}
 
 /** Applies the minimal edit for the first `original` on the page → `replacement`, and returns the text. */
 function fix(text: string, original: string, replacement: string, options?: EditOptions): string {
@@ -88,6 +102,20 @@ describe('minimalEdit', () => {
     expect(fix('a\u00a0teh', 'a\u00a0teh', 'a the')).toBe('a\u00a0the');
     // A change that is only about quotes still applies.
     expect(fix('say “hi”', '“hi”', '"hi"')).toBe('say "hi"');
+  });
+
+  it('TXT-05: a fix that changes a quote and the spacing keeps your quote and applies the spacing', () => {
+    // Found by the quotes-and-dashes property (seed -706404207): a straight
+    // quote and one space → a curly quote and two spaces. Not quote-only, so
+    // only the space is added and your straight quote stays.
+    expect(editOf("' ", "' ", '’  ')).toEqual({ ok: true, edit: { start: 2, end: 2, text: ' ' } });
+    expect(fix("' ", "' ", '’  ')).toBe("'  ");
+    // The same the other way round: your curly quotes stay, the space is added.
+    expect(editOf('“’ “', '“’ “', '"\'  “')).toEqual({
+      ok: true,
+      edit: { start: 3, end: 3, text: ' ' },
+    });
+    expect(fix('“’ “', '“’ “', '"\'  “')).toBe('“’  “');
   });
 
   it('TXT-04: an emoji or an accented letter is replaced whole, never cut', () => {
@@ -194,7 +222,7 @@ describe('minimalEdit: properties', () => {
         const next = applyEdit(text, result.edit);
         expect(folded(next)).toBe(folded(full));
         // A quote-only change applies exactly.
-        if (folded(original) === folded(replacement)) expect(next).toBe(full);
+        if (quoteOnly(original, replacement)) expect(next).toBe(full);
       }),
       { numRuns: 1000 },
     );

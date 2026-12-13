@@ -472,7 +472,7 @@ Only the commit job may write (`contents: write`), and only that one file; the s
 
 ## 9. Release checklist (v1.0 and every later release)
 
-- [x] CI green on `main`; the version number bumped in `package.json` (CI run `49071589931` on `6e960cc`, `main`'s latest commit on 2026-12-13: all six jobs green. Each version bumps `package.json`, 1.4.1 included)
+- [x] CI green on `main`; the version number bumped in `package.json` (1.4.1's merge commit `e98ce92`: CI run `49096561210`, all six jobs green. `main`'s next commit, `6e035aa` (docs only), failed CI run `49099028093` in the `check` job alone, on a random property test whose oracle was wrong (`tests/unit/core/minimal-edit.test.ts`), not on Nib's code; PR #18 fixes the test, tests only, with no version change. Each version bumps `package.json`, 1.4.1 included)
 - [ ] `npm run eval` passes every gate; report committed
 - [ ] Manual checklist (section 6) passed on all Tier 1 sites; results in the PR
 - [x] Soak test (4 h) and stress test passed (PLAN 5.2, 5.3) (stress: `tests/long/reports/2026-12-08-stress.md`; soak: `tests/long/reports/2026-12-13-soak-240min.md`, the Soak workflow's run `49073307844` on `6b9468d`, every limit met)
