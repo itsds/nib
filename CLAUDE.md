@@ -18,7 +18,7 @@
 | 2 | Text engine and editor adapters | Done |
 | 3 | Live checking and underlines | Done (real eval run open: needs an API key) |
 | 4 | Personalisation, privacy and cost controls | Done |
-| 5 | Hardening and release v1.0 | Done (open, yours: 5.1 checks on real sites, 5.2 the full 4-hour soak, 5.7 eval with a key, 3 days of use) |
+| 5 | Hardening and release v1.0 | Done (open, yours: 5.1 checks on real sites, 5.7 eval with a key, 3 days of use) |
 | 6 | Optional add-ons | 6c (LanguageTool engine, v1.1.0) Done; 6a (Firefox, v1.2.0) Done (open, yours: the Firefox checks in TESTING 6.3 and signing with your AMO credentials); 6d (Google Docs, v1.3.0) Done (open, yours: the Google Docs checks in TESTING 6.4); 6b (desktop helper, v1.4.0) Done (open, yours: the Windows and macOS checks in TESTING 6.5); 1.4.1 follow-up (the helper's wording, the soak on GitHub Actions) Done |
 
 ## Workflow for every session

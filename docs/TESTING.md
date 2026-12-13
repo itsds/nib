@@ -475,7 +475,7 @@ Only the commit job may write (`contents: write`), and only that one file; the s
 - [x] CI green on `main`; the version number bumped in `package.json` (CI run `49071589931` on `6e960cc`, `main`'s latest commit on 2026-12-13: all six jobs green. Each version bumps `package.json`, 1.4.1 included)
 - [ ] `npm run eval` passes every gate; report committed
 - [ ] Manual checklist (section 6) passed on all Tier 1 sites; results in the PR
-- [ ] Soak test (4 h) and stress test passed (PLAN 5.2, 5.3) (stress passed: `tests/long/reports/2026-12-08-stress.md`; soak: 122 of 240 minutes recorded with every limit met, the full run is open: PLAN 5.2)
+- [x] Soak test (4 h) and stress test passed (PLAN 5.2, 5.3) (stress: `tests/long/reports/2026-12-08-stress.md`; soak: `tests/long/reports/2026-12-13-soak-240min.md`, the Soak workflow's run `49073307844` on `6b9468d`, every limit met)
 - [x] Security review (PLAN 3.10) done: `grep -R "innerHTML\|outerHTML\|insertAdjacentHTML\|document.write" src` is empty; the key never leaves the background; no text in storage or logs
 - [ ] No open P0/P1/P2 bugs
 - [x] `CHANGELOG.md` updated; USAGE.md matches the build

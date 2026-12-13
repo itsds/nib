@@ -17,6 +17,7 @@ A patch: Nib and Nib Helper no longer send you to a release page, which doesn't 
 ### Added
 
 - The **Soak** workflow (`.github/workflows/soak.yml`): `npm run test:soak` for 240 minutes on a GitHub runner, with the mock engine and no secrets. The report is the run's artifact and, for a pull request, is committed to its branch by the only job that may write. A pull request that changes the workflow runs it; on `main`, run it by hand. Code that already passed, with only docs changed since, isn't soaked again.
+- The 4-hour soak passed (PLAN 5.2): run `49073307844` on this version's code met every limit, with worst heap growth 1.67 MB in a tab and 0.84 MB in the service worker (limit 5 MB). Report: `tests/long/reports/2026-12-13-soak-240min.md`.
 - Tests: DSK-32's words, word for word, in the unit and Go tests, with the mismatch found mid-rewrite and a check that no message speaks of a release; the desktop E2E checks the Options text.
 
 ## [1.4.0] — Desktop helper (Phase 6b, merged 2026-12-12)
