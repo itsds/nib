@@ -125,10 +125,18 @@ export const REPORT_DIR = path.resolve(
   process.env.LONG_REPORT_DIR ?? 'reports',
 );
 
-/** Write a markdown report; returns its path. */
-export async function writeReport(name: string, lines: string[]): Promise<string> {
+/**
+ * Write a markdown report, named by `date` (UTC; default now); returns its path.
+ * A run that writes its report again and again passes its start, so it keeps
+ * one file even when it goes past midnight.
+ */
+export async function writeReport(
+  name: string,
+  lines: string[],
+  date: Date = new Date(),
+): Promise<string> {
   await mkdir(REPORT_DIR, { recursive: true });
-  const file = path.join(REPORT_DIR, `${new Date().toISOString().slice(0, 10)}-${name}.md`);
+  const file = path.join(REPORT_DIR, `${date.toISOString().slice(0, 10)}-${name}.md`);
   await writeFile(file, `${lines.join('\n')}\n`, 'utf8');
   return file;
 }

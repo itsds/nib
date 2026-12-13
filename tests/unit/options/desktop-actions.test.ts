@@ -82,9 +82,13 @@ describe('Options → Desktop helper', () => {
     expect(describeDesktop(status({ state: 'not-running' }))).toMatch(/isn’t running\. Open it/);
   });
 
-  it('DSK-32: a protocol mismatch says which one to update', () => {
-    expect(describeDesktop(status({ state: 'update-helper' }))).toMatch(/Download the helper/);
-    expect(describeDesktop(status({ state: 'update-nib' }))).toMatch(/Update Nib/);
+  it('DSK-32: a protocol mismatch says which one to update, and where the helper comes from', () => {
+    expect(describeDesktop(status({ state: 'update-helper' }))).toBe(
+      'Nib Helper is older than Nib. Get the helper of the same version as Nib: from a run of Nib’s Build workflow on GitHub, or build it with helper/packaging.',
+    );
+    expect(describeDesktop(status({ state: 'update-nib' }))).toBe(
+      'Nib Helper is newer than Nib. Update Nib to the same version as the helper.',
+    );
   });
 
   it('DSK-02: connected names the hotkey, and warns when it is taken', () => {
@@ -120,6 +124,8 @@ describe('Options → Desktop helper', () => {
       'failed',
     ] as const) {
       expect(describeDesktop(status({ state })).length).toBeGreaterThan(3);
+      // There are no releases (PLAN D-12): no state sends you to one.
+      expect(describeDesktop(status({ state }))).not.toMatch(/release/i);
     }
   });
 

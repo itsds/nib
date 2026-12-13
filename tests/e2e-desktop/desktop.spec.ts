@@ -341,6 +341,19 @@ test('DSK-25: no browser with Nib: says so; touches neither keys nor the clipboa
   ]);
 });
 
+test('Options → Desktop helper says where the helper comes from: a Build run or helper/packaging, never a release (D-12)', async ({
+  context,
+  extensionId,
+}) => {
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${extensionId}/options.html#desktop`);
+  const section = options.getByTestId('desktop');
+  await expect(section).toContainText(
+    'Nib Helper is a separate program for Windows and macOS: download it from a run of Nib’s Build workflow on GitHub, or build it yourself with helper/packaging.',
+  );
+  await expect(section).not.toContainText(/release/i);
+});
+
 test('the tray menu’s Open Nib settings opens Options at Desktop helper', async ({
   context,
   tray,

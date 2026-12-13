@@ -18,8 +18,8 @@
 | 2 | Text engine and editor adapters | Done |
 | 3 | Live checking and underlines | Done (real eval run open: needs an API key) |
 | 4 | Personalisation, privacy and cost controls | Done |
-| 5 | Hardening and release v1.0 | Done (open, yours: 5.1 checks on real sites, 5.2 the full 4-hour soak, 5.7 eval with a key, 3 days of use) |
-| 6 | Optional add-ons | 6c (LanguageTool engine, v1.1.0) Done; 6a (Firefox, v1.2.0) Done (open, yours: the Firefox checks in TESTING 6.3 and signing with your AMO credentials); 6d (Google Docs, v1.3.0) Done (open, yours: the Google Docs checks in TESTING 6.4); 6b (desktop helper, v1.4.0) Done (open, yours: the Windows and macOS checks in TESTING 6.5) |
+| 5 | Hardening and release v1.0 | Done (open, yours: 5.1 checks on real sites, 5.7 eval with a key, 3 days of use) |
+| 6 | Optional add-ons | 6c (LanguageTool engine, v1.1.0) Done; 6a (Firefox, v1.2.0) Done (open, yours: the Firefox checks in TESTING 6.3 and signing with your AMO credentials); 6d (Google Docs, v1.3.0) Done (open, yours: the Google Docs checks in TESTING 6.4); 6b (desktop helper, v1.4.0) Done (open, yours: the Windows and macOS checks in TESTING 6.5); 1.4.1 follow-up (the helper's wording, the soak on GitHub Actions) Done |
 
 ## Workflow for every session
 
@@ -55,6 +55,7 @@ npm run build:debug # developer build with the debug overlay -> .output/chrome-m
 npm run check      # typecheck + lint + format check + unit tests
 npm run test:e2e   # Playwright against fixtures with the mock engine
 npm run eval       # prompt-quality eval against the real API (costs cents)
+npm run test:soak  # the 4-hour soak (PLAN 5.2); the Soak workflow (.github/workflows/soak.yml) runs it on GitHub Actions
 npm run build:firefox    # Firefox build -> .output/firefox-mv3 (lint:firefox runs Mozilla's linter on it)
 npm run test:e2e:firefox # Firefox E2E with the mock engine (runs in CI; Playwright's Firefox can't be downloaded in a cloud session)
 npm run sign:firefox     # sign as an unlisted add-on on AMO (the user's own credentials; never in a session)
