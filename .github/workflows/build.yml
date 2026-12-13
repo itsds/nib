@@ -1,0 +1,232 @@
+name: Build
+
+# Builds one version's zips from one commit and keeps them as this run's
+# artifacts: Nib for Chrome, Nib for Firefox (unsigned: you sign it with
+# `npm run sign:firefox`) and, from 1.4.0, Nib Helper for Windows and macOS.
+# Run it by hand: Actions → Build → Run workflow, with a version's merge
+# commit from docs/TESTING.md section 9 (or main, or a branch).
+#
+# There are no tags and no GitHub releases (docs/PLAN.md, D-12): this
+# workflow takes their place. It needs no secrets, can only read the
+# repository, and creates no tag and no release.
+run-name: Build ${{ inputs.ref || format('PR {0}', github.event.pull_request.number) }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit or branch to build (a version's merge commit is in docs/TESTING.md section 9)
+        required: true
+        default: main
+        type: string
+  # A pull request that changes this file builds its own commit, so the
+  # change is proven before it merges. Nothing else starts this workflow.
+  pull_request:
+    paths:
+      - .github/workflows/build.yml
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Which commit and version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+      version: ${{ steps.resolve.outputs.version }}
+      firefox: ${{ steps.resolve.outputs.firefox }}
+      helper: ${{ steps.resolve.outputs.helper }}
+      retention: ${{ steps.resolve.outputs.retention }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve the ref to one commit, and what that version has
+        id: resolve
+        env:
+          # The input is passed through the environment, never pasted into
+          # the script.
+          REF: ${{ inputs.ref || github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
+            echo "::error::The ref to build must be a commit or a branch name."
+            exit 1
+          fi
+          # A branch first (main, a phase branch), then a commit, short or full.
+          sha=$(git rev-parse --verify --quiet "refs/remotes/origin/$REF^{commit}" ||
+            git rev-parse --verify --quiet "$REF^{commit}" || true)
+          if [ -z "$sha" ]; then
+            echo "::error::No branch or commit '$REF' in this repository."
+            exit 1
+          fi
+
+          version=$(git show "$sha:package.json" | jq -r .version)
+          firefox=false
+          if git show "$sha:package.json" | jq -e '.scripts["zip:firefox"]' >/dev/null; then firefox=true; fi
+          helper=false
+          if git cat-file -e "$sha:helper/packaging/package-windows.sh" 2>/dev/null; then
+            helper=true
+            # The helper is released with Nib, under the same version.
+            helper_version=$(git show "$sha:helper/internal/version/version.go" |
+              sed -n 's/^const Version = "\(.*\)"$/\1/p')
+            if [ "$helper_version" != "$version" ]; then
+              echo "::error::Nib is $version but Nib Helper is $helper_version at $sha."
+              exit 1
+            fi
+          fi
+          # The longest GitHub allows: the repository's own retention setting
+          # (90 days at most for a public repository, 400 for a private one).
+          retention=${GITHUB_RETENTION_DAYS:-90}
+
+          {
+            echo "sha=$sha"
+            echo "version=$version"
+            echo "firefox=$firefox"
+            echo "helper=$helper"
+            echo "retention=$retention"
+          } >>"$GITHUB_OUTPUT"
+
+          echo "::notice title=Nib $version::Built from $sha ('$REF'): Chrome zip; Firefox (unsigned): $firefox; helper for Windows and macOS: $helper. Artifacts kept for $retention days."
+          {
+            echo "## Nib $version"
+            echo
+            echo "Built from \`$sha\` (\`$REF\`)."
+            echo
+            echo "| Artifact | Built |"
+            echo "|---|---|"
+            echo "| \`nib-$version-chrome\` | yes |"
+            echo "| \`nib-$version-firefox-unsigned\` | $([ "$firefox" = true ] && echo yes || echo 'no: Firefox came in 1.2.0') |"
+            echo "| \`nib-helper-$version-windows\`, \`nib-helper-$version-macos\` | $([ "$helper" = true ] && echo yes || echo 'no: the helper came in 1.4.0') |"
+            echo
+            echo "Kept for $retention days. GitHub zips each artifact: the download holds the zip."
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  extension:
+    name: Nib for Chrome and Firefox
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Chrome build and zip
+        run: npm run zip
+
+      - name: Firefox build and zip (unsigned)
+        if: needs.resolve.outputs.firefox == 'true'
+        run: npm run zip:firefox
+
+      - name: Verify the builds (manifest, no mock code, the key stays in the background)
+        run: npm run verify:build
+
+      - name: Mozilla's add-on linter (web-ext lint)
+        if: needs.resolve.outputs.firefox == 'true'
+        run: npm run lint:firefox
+
+      - name: Upload Nib for Chrome
+        uses: actions/upload-artifact@v4
+        with:
+          name: nib-${{ env.VERSION }}-chrome
+          path: .output/nib-${{ env.VERSION }}-chrome.zip
+          if-no-files-found: error
+          retention-days: ${{ needs.resolve.outputs.retention }}
+
+      - name: Upload Nib for Firefox (unsigned)
+        if: needs.resolve.outputs.firefox == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nib-${{ env.VERSION }}-firefox-unsigned
+          path: .output/nib-${{ env.VERSION }}-firefox.zip
+          if-no-files-found: error
+          retention-days: ${{ needs.resolve.outputs.retention }}
+
+  helper-windows:
+    name: Nib Helper for Windows
+    needs: resolve
+    if: needs.resolve.outputs.helper == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: helper
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: helper/go.mod
+          cache-dependency-path: helper/go.sum
+
+      - name: Build and zip nib-helper.exe
+        run: bash packaging/package-windows.sh
+
+      - name: The program runs and is this version
+        run: |
+          ./dist/nib-helper.exe version | tee version.txt
+          grep -qF "$VERSION" version.txt
+
+      - name: Upload Nib Helper for Windows
+        uses: actions/upload-artifact@v4
+        with:
+          name: nib-helper-${{ env.VERSION }}-windows
+          path: helper/dist/nib-helper-${{ env.VERSION }}-windows.zip
+          if-no-files-found: error
+          retention-days: ${{ needs.resolve.outputs.retention }}
+
+  helper-macos:
+    name: Nib Helper for macOS
+    needs: resolve
+    if: needs.resolve.outputs.helper == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+    defaults:
+      run:
+        working-directory: helper
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: helper/go.mod
+          cache-dependency-path: helper/go.sum
+
+      - name: Build, sign (ad hoc) and zip Nib Helper.app
+        run: bash packaging/package-macos.sh
+
+      - name: The program runs and is this version
+        run: |
+          "dist/Nib Helper.app/Contents/MacOS/nib-helper" version | tee version.txt
+          grep -qF "$VERSION" version.txt
+
+      - name: Upload Nib Helper for macOS
+        uses: actions/upload-artifact@v4
+        with:
+          name: nib-helper-${{ env.VERSION }}-macos
+          path: helper/dist/nib-helper-${{ env.VERSION }}-macos.zip
+          if-no-files-found: error
+          retention-days: ${{ needs.resolve.outputs.retention }}

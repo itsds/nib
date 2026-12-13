@@ -18,9 +18,10 @@
 | `npm run test:e2e:firefox` | Build the Firefox version with `MockEngine` (`.output/firefox-mv3-e2e`), then the Firefox E2E (section 4) against the same fixtures | CI runs it; locally when Playwright's Firefox is installed (`npx playwright install firefox`) |
 | `npm run test:e2e:desktop` | Builds the desktop E2E copy (`.output/chrome-mv3-e2e-desktop`: `MockEngine`, `nativeMessaging` required), the helper and the scripted tray (`.output/helper-e2e/`; needs Go), then the desktop E2E (section 4) | Before a PR that touches the helper, the protocol or the background's rewrite (CI runs it) |
 | `cd helper && go test ./...` | The desktop helper's Go tests (section 3); on Windows and macOS also its system layer's clipboard and hotkey tests | Before a PR that touches `helper/` (CI runs them on Linux, Windows and macOS) |
-| `bash helper/packaging/package-windows.sh` / `package-macos.sh` | The helper's zips into `helper/dist/`: Windows on any computer with Go and Python, macOS on a Mac with Xcode's command line tools | CI builds both; a release takes them from CI (section 9) |
+| `bash helper/packaging/package-windows.sh` / `package-macos.sh` | The helper's zips into `helper/dist/`: Windows on any computer with Go and Python, macOS on a Mac with Xcode's command line tools | CI builds both; for a version, the Build workflow does (section 9) |
 | `npm run build:firefox` / `npm run lint:firefox` | The Firefox build, and Mozilla's add-on linter on it (`web-ext lint`; fails on any error and on any warning not explained in `scripts/lint-firefox.mjs`) | CI runs both |
-| `npm run sign:firefox` | Signs the Firefox build as an unlisted add-on on AMO (USAGE.md section 14); `-- --dry-run` checks everything and contacts nobody | When you release a version (section 9) |
+| `npm run sign:firefox` | Signs the Firefox build as an unlisted add-on on AMO (USAGE.md section 14); `-- --dry-run` checks everything and contacts nobody | You, for each version from 1.2.0, in a checkout of its merge commit (section 9) |
+| GitHub → Actions → **Build** → **Run workflow** (`gh workflow run build.yml -f ref=<commit>`) | `.github/workflows/build.yml`: from one commit, the Chrome zip, the Firefox zip (unsigned) and, from 1.4.0, the helper's Windows and macOS zips, kept as the run's artifacts (section 8) | To get a version's zips (section 9) |
 | `npm run test:soak` | The soak test (PLAN 5.2): 4 hours of simulated writing on the fixtures with `MockEngine` (`SOAK_MINUTES` to change it); writes a report to `tests/long/reports/` | Before a release, and after changes to fields, observers, the overlay or caches |
 | `npm run test:stress` | The stress test (PLAN 5.3): ten compose windows, a 20,000-character field, 50 pasted paragraphs, with `MockEngine`; writes a report to `tests/long/reports/` | Before a release, and after changes to checking, batching or layout |
 | `npm run build:debug` | A developer build with the debug overlay (`wxt build --mode debug`) into `.output/chrome-mv3-debug`; `verify:build` proves the production build has none of it | When checking what Nib reads on a real site |
@@ -394,7 +395,7 @@ No key needed: use the mock build (`npm run build:e2e`, loaded unpacked from `.o
 
 ### 6.5 Desktop helper checks (once on Windows, once on macOS, Phase 6b)
 
-Windows 10 (1803 or newer) or 11, and macOS 12 or newer, with Chrome (D15 with Firefox). Take the helper from the PR's CI run (the artifacts `nib-helper-windows` and `nib-helper-macos`, each holding the zip USAGE.md section 15 installs) or build it (USAGE.md section 15, "Build it yourself").
+Windows 10 (1803 or newer) or 11, and macOS 12 or newer, with Chrome (D15 with Firefox). Take the helper from the PR's CI run (the artifacts `nib-helper-windows` and `nib-helper-macos`, each holding the zip USAGE.md section 15 installs), from a Build run on the commit (section 9), or build it (USAGE.md section 15, "Build it yourself").
 
 D1 to D15 need no API key. Load the mock build (`npm run build:e2e`, unpacked from `.output/chrome-mv3-e2e`), save any key that looks like one (`sk-ant-api03-test`), and give the mock a rewrite in Nib's service worker console (`chrome://extensions` → Nib → **service worker**): `chrome.storage.local.set({ 'nib.mock.scenario': { rewrite: { chunks: ['The mock ', 'rewrote this.'] } } })`. Where a check says "slow", use `{ delayMs: 3000, rewrite: { chunks: ['The ', 'mock ', 'rewrote ', 'this.'] } }`. The mock build has its own Nib ID: set the helper up with the one Options shows. On macOS read `Cmd` for `Ctrl` in the apps, TextEdit for Notepad, and **Ctrl+Shift+Space** for the helper's hotkey.
 
@@ -452,6 +453,14 @@ On every push and PR, six jobs:
 
 Merging requires all six green.
 
+**Build** (`.github/workflows/build.yml`) is not part of CI. You run it by hand (Actions → **Build** → **Run workflow**, or `gh workflow run build.yml -f ref=<commit>`) with a commit or branch (default `main`); a PR that changes the workflow's own file runs it too, on the PR's commit, so a change to it is proven before it merges. From that one commit:
+
+- **Which commit and version:** resolves the ref to a full commit, reads its version, and sees what that version has (Firefox from 1.2.0, the helper from 1.4.0; the helper's version must equal Nib's). A notice and the run's summary say what is built.
+- **Nib for Chrome and Firefox** (Ubuntu): `npm ci` → `npm run zip` → `npm run zip:firefox` → `npm run verify:build` → `npm run lint:firefox` → uploads `nib-<version>-chrome` and `nib-<version>-firefox-unsigned` (before 1.2.0: Chrome's steps only).
+- **Nib Helper for Windows** and **for macOS** (their runners, from 1.4.0): `packaging/package-windows.sh` / `package-macos.sh` → the program prints its version, which must be Nib's → uploads `nib-helper-<version>-windows` and `nib-helper-<version>-macos`.
+
+Its artifacts are kept as long as the repository's retention setting allows: 90 days, the most GitHub allows for a public repository (a private one allows up to 400). It needs no secrets, can only read the repository, and creates no tag and no release (PLAN D-12).
+
 ## 9. Release checklist (v1.0 and every later release)
 
 - [ ] CI green on `main`; the version number bumped in `package.json` (1.0.0 is in the Phase 5 PR; CI on `main` once it is merged)
@@ -461,23 +470,33 @@ Merging requires all six green.
 - [x] Security review (PLAN 3.10) done: `grep -R "innerHTML\|outerHTML\|insertAdjacentHTML\|document.write" src` is empty; the key never leaves the background; no text in storage or logs
 - [ ] No open P0/P1/P2 bugs
 - [x] `CHANGELOG.md` updated; USAGE.md matches the build
-- [ ] Tag pushed; GitHub release with a zipped `.output/chrome-mv3` (from 1.4.0 also the helper's two zips, from the CI run of the tagged commit)
+- [x] The version's zips built from its merge commit, by the Build workflow or on your computer (below, "How to get a version"); no tag and no GitHub release (PLAN D-12). From 1.2.0 also the Firefox zip, which you sign (`npm run sign:firefox`); from 1.4.0 also the helper's two zips (1.0.0: Build run `49009432462` on `9fdee99`, PLAN 5.9; signing Firefox for 1.2.0 and later is yours, see `CLAUDE.md`)
 - [ ] From 1.4.0: section 6.5 passed on Windows and on macOS; results in the PR
 
-### How to release
+### How to get a version
 
-Every version is built and tagged from **its own merge commit** on `main`, the commit that merged its phase. Never from `main`'s HEAD: by the time you release, `main` may already hold the next version's work.
+There are no tags and no GitHub releases (PLAN D-12). A version is **its merge commit** on `main`, the commit that merged its phase, and its zips are built from that commit. Never from `main`'s HEAD for an older version: by then `main` holds later work.
 
-| Version | Build and tag from | Merged | Assets |
+| Version | Merge commit | Merged | What you get |
 |---|---|---|---|
 | 1.0.0 | `9fdee99` | PR #9 (Phase 5) | `nib-1.0.0-chrome.zip` |
 | 1.1.0 | `8eb09fb` | PR #10 (Phase 6c) | `nib-1.1.0-chrome.zip` |
-| 1.2.0 | `db1c64d` | PR #11 (Phase 6a) | `nib-1.2.0-chrome.zip`, the signed Firefox `.xpi` |
-| 1.3.0 | `dbeaa31` | PR #12 (Phase 6d) | `nib-1.3.0-chrome.zip`, the signed Firefox `.xpi` |
-| 1.4.0 | `d1dbfa6` | PR #13 (Phase 6b) | `nib-1.4.0-chrome.zip`, the signed Firefox `.xpi`, `nib-helper-1.4.0-windows.zip`, `nib-helper-1.4.0-macos.zip` (from CI run `48987056590` on `d1dbfa6`; its artifacts expire on 11 January 2027) |
-| later | the merge commit of that version's PR | | as 1.2.0 |
+| 1.2.0 | `db1c64d` | PR #11 (Phase 6a) | `nib-1.2.0-chrome.zip`, `nib-1.2.0-firefox.zip` (unsigned; you sign it) |
+| 1.3.0 | `dbeaa31` | PR #12 (Phase 6d) | `nib-1.3.0-chrome.zip`, `nib-1.3.0-firefox.zip` (unsigned) |
+| 1.4.0 | `d1dbfa6` | PR #13 (Phase 6b) | `nib-1.4.0-chrome.zip`, `nib-1.4.0-firefox.zip` (unsigned), `nib-helper-1.4.0-windows.zip`, `nib-helper-1.4.0-macos.zip` |
+| later | the merge commit of that version's PR | | as 1.4.0 |
 
-Run these on your own computer, after the PR is merged, one version at a time and oldest first (so GitHub shows the newest as Latest). Sessions in the cloud can't push tags, and the tag is yours to make. Below, `V` is the version and `C` its commit from the table: for 1.0.0, `V=1.0.0` and `C=9fdee99`.
+Build runs made on 12 December 2026, with their artifacts kept until 12 March 2027: 1.0.0 `49009432462`, 1.1.0 `49009486872`, 1.2.0 `49009489123`, 1.3.0 `49009491349`, 1.4.0 `49009493441`. Open one at `https://github.com/itsds/nib/actions/runs/<id>`, or `gh run download <id>`. After that date, run the workflow again.
+
+A version's notes are its section of `CHANGELOG.md`; 1.0.0 also has `docs/RELEASE-NOTES-1.0.0.md`. When a later version merges, the next session adds its row here, with its merge commit; nothing else is needed.
+
+**From the Build workflow** (nothing to install):
+
+1. On GitHub: Nib's repository → **Actions** → **Build** → **Run workflow**. In **Ref**, type the commit from the table (for 1.0.0, `9fdee99`) and click **Run workflow**. Or, with GitHub's command line on your computer: `gh workflow run build.yml -f ref=9fdee99`.
+2. When the run is green (a few minutes; the macOS job is the slowest), open it. Its summary says which version and commit it built. Download each zip under **Artifacts**: GitHub zips each artifact, so the download holds the zip from the table. Or `gh run download <run id> -D nib-1.0.0` (`gh run list --workflow build.yml` shows the id), which unpacks that outer layer for you.
+3. A run keeps its artifacts for 90 days, the most GitHub allows for a public repository. After that, run it again: the same commit builds that version again.
+
+**On your computer**, the same from a checkout of the commit. Below, `V` is the version and `C` its commit from the table: for 1.0.0, `V=1.0.0` and `C=9fdee99`.
 
 1. Check out that commit in a separate folder, so your own checkout stays as it is:
 
@@ -489,67 +508,30 @@ Run these on your own computer, after the PR is merged, one version at a time an
 
    The last line must print `V`. If it doesn't, the commit is wrong: stop.
 
-2. Build and zip, and check the build:
+2. Build and zip the Chrome version, and check it:
 
    ```bash
-   npm ci && npm run check && npm run build && npm run zip
+   npm ci && npm run check && npm run zip
    ```
 
-   For 1.2.0 and later, build Firefox too, then check both builds:
+   For 1.2.0 and later, the Firefox zip (unsigned) too, then check both builds (for 1.0.0 and 1.1.0, which have no Firefox build, `npm run verify:build` alone checks Chrome's):
 
    ```bash
-   npm run build:firefox && npm run verify:build && npm run lint:firefox
+   npm run zip:firefox && npm run verify:build && npm run lint:firefox
    ```
 
-   For 1.0.0 and 1.1.0, which have no Firefox build, check Chrome's: `npm run verify:build`.
+   They are in `.output/`: `nib-$V-chrome.zip` and `nib-$V-firefox.zip`.
 
-   `npm run zip` writes `.output/nib-$V-chrome.zip`. Unzip it into a new folder, load it in `chrome://extensions` (Load unpacked) and do the smoke test: the popup opens, Options shows version `V`, a rewrite on the practice page works (1.1.0 and later without a key: LanguageTool on the practice page).
+3. For 1.4.0 and later, the helper's zips, as USAGE.md section 15, "Build it yourself", says: `bash helper/packaging/package-windows.sh` on any computer with Go and Python writes `helper/dist/nib-helper-$V-windows.zip`; `bash helper/packaging/package-macos.sh` on a Mac with Xcode's command line tools writes `helper/dist/nib-helper-$V-macos.zip`. (The packaging scripts clear `helper/dist/` first, so keep the Windows zip somewhere else before you build the macOS one in the same folder.)
 
-3. For 1.2.0 and later, sign the Firefox version from the same folder (USAGE.md section 14, "Signing your own copy"; it refuses uncommitted changes and asks for your AMO credentials in the environment):
+4. Remove the folder when you're done with it (after signing, below): `cd - && git worktree remove ../nib-$V`.
 
-   ```bash
-   npm run sign:firefox
-   ```
+**Smoke test**, whichever way you got the zips: unzip the Chrome zip into a new folder, load it in `chrome://extensions` (Load unpacked) and check that the popup opens, Options shows version `V`, and a rewrite on the practice page works (1.1.0 and later without a key: LanguageTool on the practice page). For 1.2.0 and later, unzip the Firefox zip into a new folder and load its `manifest.json` as a temporary add-on (USAGE.md section 14) for the same test.
 
-   Install the `.xpi` from `web-ext-artifacts/` in Firefox (`about:addons` → the gear → **Install Add-on From File…**) and do the same smoke test there.
+**Firefox, signed (1.2.0 and later; yours).** Firefox keeps only signed add-ons, and signing needs your AMO credentials, so it is never done in a session or by the workflow. Sign from a checkout of the version's commit (step 1 above): the script builds that version itself, refuses uncommitted changes, and reads your credentials from the environment (USAGE.md section 14, "Signing your own copy"):
 
-4. Tag that commit, not HEAD, and push the tag:
+```bash
+npm run sign:firefox
+```
 
-   ```bash
-   git tag -a v$V $C -m "Nib $V"
-   ```
-
-   ```bash
-   git push origin v$V
-   ```
-
-   `git rev-parse v$V^{commit}` must print the full hash of `C`.
-
-5. Publish the release with its assets and notes. 1.0.0 has its own notes file; later versions use their `CHANGELOG.md` section:
-
-   ```bash
-   gh release create v1.0.0 .output/nib-1.0.0-chrome.zip --verify-tag --title "Nib 1.0.0" --notes-file docs/RELEASE-NOTES-1.0.0.md
-   ```
-
-   ```bash
-   awk -v v="$V" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > /tmp/nib-notes-$V.md
-   gh release create v$V .output/nib-$V-chrome.zip web-ext-artifacts/*.xpi --verify-tag --title "Nib $V" --notes-file /tmp/nib-notes-$V.md
-   ```
-
-   (For 1.1.0 leave out `web-ext-artifacts/*.xpi`.) Without `gh`: GitHub → Releases → **Draft a new release**, pick the tag, title "Nib `V`", paste the notes, attach the files and publish.
-
-   For 1.4.0 and later, the release also carries the helper's two zips from the CI run of `C` (1.4.0: run `48987056590`; a later version: `gh run list --commit <C's full hash> --workflow ci.yml` shows it). Download them, write the notes with the `awk` line above, then publish with this `gh release create` in place of the one above:
-
-   ```bash
-   gh run download 48987056590 -n nib-helper-windows -D .output/helper && gh run download 48987056590 -n nib-helper-macos -D .output/helper
-   ```
-
-   ```bash
-   gh release create v$V .output/nib-$V-chrome.zip web-ext-artifacts/*.xpi .output/helper/nib-helper-$V-windows.zip .output/helper/nib-helper-$V-macos.zip --verify-tag --title "Nib $V" --notes-file /tmp/nib-notes-$V.md
-   ```
-
-   CI keeps those zips for 30 days after its run, and GitHub re-runs a run only within those 30 days. After that, build them in the same folder as USAGE.md section 15, "Build it yourself", says (the macOS zip needs a Mac) and attach `helper/dist/nib-helper-$V-windows.zip` and `helper/dist/nib-helper-$V-macos.zip` instead.
-
-6. Remove the folder: `cd - && git worktree remove ../nib-$V`.
-
-7. After 1.0.0: tick the last box above, PLAN 5.9 and the exit criteria, and set Phase 5 to Done with the tag in the status table of `CLAUDE.md`. After each later version: put its tag in the status table.
+Install the `.xpi` from `web-ext-artifacts/` in Firefox (`about:addons` → the gear → **Install Add-on From File…**) and do the smoke test there. A version number can be signed only once: if you signed it before, download that file from the Developer Hub (**My Add-ons** → Nib → **Manage Status & Versions**).

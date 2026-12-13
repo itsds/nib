@@ -11,15 +11,15 @@
 
 ## Status
 
-| Phase | Name | Status | Tag |
-|---|---|---|---|
-| 0 | Foundation | Done | `v0.0.1` |
-| 1 | Rewrite MVP | Done | `v0.1.0` |
-| 2 | Text engine and editor adapters | Done | |
-| 3 | Live checking and underlines | Done (real eval run open: needs an API key) | |
-| 4 | Personalisation, privacy and cost controls | Done | |
-| 5 | Hardening and release v1.0 | Done (open, yours: 5.1 checks on real sites, 5.2 the full 4-hour soak, 5.7 eval with a key, 3 days of use, the tag and release) | |
-| 6 | Optional add-ons | 6c (LanguageTool engine, v1.1.0) Done; 6a (Firefox, v1.2.0) Done (open, yours: the Firefox checks in TESTING 6.3 and signing with your AMO credentials); 6d (Google Docs, v1.3.0) Done (open, yours: the Google Docs checks in TESTING 6.4); 6b (desktop helper, v1.4.0) Done (open, yours: the Windows and macOS checks in TESTING 6.5) | |
+| Phase | Name | Status |
+|---|---|---|
+| 0 | Foundation | Done |
+| 1 | Rewrite MVP | Done |
+| 2 | Text engine and editor adapters | Done |
+| 3 | Live checking and underlines | Done (real eval run open: needs an API key) |
+| 4 | Personalisation, privacy and cost controls | Done |
+| 5 | Hardening and release v1.0 | Done (open, yours: 5.1 checks on real sites, 5.2 the full 4-hour soak, 5.7 eval with a key, 3 days of use) |
+| 6 | Optional add-ons | 6c (LanguageTool engine, v1.1.0) Done; 6a (Firefox, v1.2.0) Done (open, yours: the Firefox checks in TESTING 6.3 and signing with your AMO credentials); 6d (Google Docs, v1.3.0) Done (open, yours: the Google Docs checks in TESTING 6.4); 6b (desktop helper, v1.4.0) Done (open, yours: the Windows and macOS checks in TESTING 6.5) |
 
 ## Workflow for every session
 
@@ -28,7 +28,7 @@
 3. Cover every edge-case ID listed for the phase with tests named by ID. A new edge case found → add a row first, then fix it.
 4. Before every push: `npm run check` and `npm run test:e2e` must be green.
 5. Prompt, model or effort changed → run `npm run eval` and commit the report.
-6. Finish the phase: update the status table above, open a PR with a summary, and give the user the "Your hands-on check" steps.
+6. Finish the phase: bump the version in `package.json`, add its `CHANGELOG.md` entry, update the status table above, open a PR with a summary, and give the user the "Your hands-on check" steps. No git tags and no GitHub releases (PLAN D-12): the merge commit is the version; once it merges, add its row to `docs/TESTING.md` section 9.
 7. Never change a locked decision (PLAN section 2) silently. Propose it in the PR with a reason and update the table.
 
 ## Non-negotiable rules

@@ -11,7 +11,7 @@
 | Node.js LTS (24.x) | To build Nib | nodejs.org |
 | An Anthropic Console account with an API key | Nib calls Claude with **your** key. API billing is separate from a claude.ai subscription. Live checks can run without one on LanguageTool (section 8); rewrites always need it | platform.claude.com → API keys |
 | Optional: Docker | To run a free LanguageTool server for live checks (section 8) | docker.com → Docker Desktop |
-| Optional: Nib Helper (Windows 10 1803+ or 11, macOS 12+) | To rewrite text in any app on your computer, not only in the browser (section 15) | Nib's release page |
+| Optional: Nib Helper (Windows 10 1803+ or 11, macOS 12+) | To rewrite text in any app on your computer, not only in the browser (section 15) | A run of Nib's **Build** workflow on GitHub, or build it (section 15) |
 | A monthly spend limit in the Console | A safety net beyond Nib's own budget cap | Console → Billing / Limits |
 
 ## 2. Install
@@ -332,10 +332,18 @@ Everything in this guide works in Firefox: rewrites, live checks with Claude, La
 
 It runs on Windows 10 (version 1803 or newer) and 11, and macOS 12 or newer, with Chrome, Edge, Chromium, Brave (macOS) or Firefox. It's optional: until you turn it on, Nib asks for nothing new.
 
+### Get the helper
+
+Nib has no release page: there are no GitHub releases. Take the helper from a run of Nib's **Build** workflow on GitHub, or build it yourself (below, **Build it yourself**). Options → **Desktop helper** still says the helper is "on Nib's release page", and the version messages say "the same release": read them as this section and "the same version".
+
+1. Signed in to GitHub, open Nib's repository → **Actions** → **Build** → **Run workflow**. **Ref** `main` builds the newest version, the one you get with `git pull` (section 9); a version's commit from `docs/TESTING.md` section 9 builds that version (1.4.0: `d1dbfa6`). Click **Run workflow**.
+2. When the run is done (a few minutes), open it and download **nib-helper-1.4.0-windows** or **nib-helper-1.4.0-macos** under **Artifacts**. GitHub zips each artifact, so the download holds `nib-helper-1.4.0-windows.zip` (or `nib-helper-1.4.0-macos.zip`): unzip the download once, if your browser didn't, to get the file the steps below use.
+3. A run keeps its files for 90 days. After that, run it again.
+
 ### Install on Windows
 
 1. In Nib: Options → **Desktop helper** → turn on **Use Nib Helper**. The browser asks once whether Nib may communicate with cooperating native applications: allow it. Then click **Copy** next to **Your Nib ID** (Firefox needs none).
-2. Download `nib-helper-1.4.0-windows.zip` from Nib's release page.
+2. Get `nib-helper-1.4.0-windows.zip` (above, **Get the helper**).
 3. Extract `nib-helper.exe` to a folder that stays, for example `%LOCALAPPDATA%\Programs\Nib` (type it in File Explorer's address bar, and create the `Nib` folder). Don't open it inside the zip: Set up then refuses, because Windows runs it from a temporary folder.
 4. Open `nib-helper.exe`. The program isn't signed, so Windows may say "Windows protected your PC": click **More info** → **Run anyway**. Its icon, a pen nib, appears in the notification area (perhaps behind the **^** arrow).
 5. Click the icon → **Set up for browsers…** → paste your Nib ID → **OK**. It sets up Chrome, Edge, Chromium and Firefox for your user (no administrator needed) and starts the helper when you log in.
@@ -344,7 +352,7 @@ It runs on Windows 10 (version 1803 or newer) and 11, and macOS 12 or newer, wit
 ### Install on macOS
 
 1. Step 1 above.
-2. Download `nib-helper-1.4.0-macos.zip` and double-click it. Drag **Nib Helper** to **Applications**, and open it only from there (macOS runs an app opened from Downloads from a temporary copy, and Set up then refuses).
+2. Get `nib-helper-1.4.0-macos.zip` (above, **Get the helper**) and double-click it. Drag **Nib Helper** to **Applications**, and open it only from there (macOS runs an app opened from Downloads from a temporary copy, and Set up then refuses).
 3. Open Nib Helper. Apple hasn't notarized it, so macOS says it can't check it: click **Done**, then System Settings → **Privacy & Security** → "Nib Helper was blocked…" → **Open Anyway**, and confirm. On macOS 12 to 14, Control-click the app → **Open** → **Open** works too.
 4. Its pen nib appears in the menu bar. Click it → **Set up for browsers…** → paste your Nib ID → **OK**.
 5. Give it **Accessibility**, so it can press `Cmd+C` and `Cmd+V` for you: in its menu, **Allow Accessibility…** opens System Settings → Privacy & Security → **Accessibility**; turn on **Nib Helper**. (The hotkey offers the same until you do.)
@@ -386,10 +394,10 @@ Good to know:
 
 ### Update
 
-Use Nib and Nib Helper from the same release: if they differ, both say which one to update.
+Use Nib and Nib Helper of the same version: take the helper from a Build run on the commit your Nib comes from (`main` after `git pull`), or build both from one commit. If they differ, both say which one to update ("the same release" in their words).
 
 1. Quit Nib Helper from its menu.
-2. Replace the program with the new one, in the same place (Windows: `nib-helper.exe` in its folder; macOS: Nib Helper in Applications), and open it.
+2. Replace the program with the new one (**Get the helper**), in the same place (Windows: `nib-helper.exe` in its folder; macOS: Nib Helper in Applications), and open it.
 3. macOS: give Accessibility again. macOS treats each version as a new program: in Privacy & Security → **Accessibility**, select Nib Helper, remove it with **–**, then turn on the new one (or add it with **+**).
 
 If you put it somewhere else, run **Set up for browsers…** again: `nib-helper status` and Options say so.
@@ -400,7 +408,7 @@ In its menu, **Remove from this computer…** → **Remove** takes away its brow
 
 ### Build it yourself
 
-With Go 1.26 (go.dev): `bash helper/packaging/package-windows.sh` builds `helper/dist/nib-helper-1.4.0-windows.zip` on any computer; `bash helper/packaging/package-macos.sh` builds `helper/dist/nib-helper-1.4.0-macos.zip` on a Mac with Xcode's command line tools (`xcode-select --install`).
+In your checkout of Nib (the commit your Nib comes from), with Go 1.26 (go.dev): `bash helper/packaging/package-windows.sh` builds `helper/dist/nib-helper-1.4.0-windows.zip` on any computer; `bash helper/packaging/package-macos.sh` builds `helper/dist/nib-helper-1.4.0-macos.zip` on a Mac with Xcode's command line tools (`xcode-select --install`).
 
 ### Privacy
 
@@ -417,7 +425,7 @@ With Go 1.26 (go.dev): `bash helper/packaging/package-windows.sh` builds `helper
 | Options: "Nib Helper isn't set up for … yet" | In the helper's menu, **Set up for browsers…** with the Nib ID Options shows, then **Check again** |
 | Options: "set up for another Nib ID" | You loaded Nib from another folder, so its ID changed. **Set up for browsers…** again with the ID Options shows now |
 | Options: "set up but isn't running" | Open Nib Helper. It connects within a few seconds |
-| Options or the helper: "older than Nib" or "newer than Nib" | Use both from the same release |
+| Options or the helper: "older than Nib" or "newer than Nib" | Use both of the same version: take the helper from a Build run on the commit your Nib comes from (**Get the helper**), or build both from one commit |
 | The hotkey does nothing | Look at the helper's menu: if the hotkey is taken, **Change hotkey…**. No icon? Open Nib Helper again |
 | "Select some text first" though text is selected | Some apps copy slowly or only when their window is active. Click into the text, select it again and press the hotkey. Or copy it into Nib's Scratchpad |
 | "Set up didn't finish: … temporary …" | Move the helper where the message says, open it from there, and Set up again |
