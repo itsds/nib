@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Compose fixture</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./compose.css" />
+  </head>
+  <body>
+    <!--
+      A plain email compose window for the screenshots in docs/USAGE.md
+      (tests/e2e/usage-shots.spec.ts). Not a copy of any real mail site.
+    -->
+    <section class="compose" aria-label="New message">
+      <header>New message</header>
+      <label class="row">To <input value="priya@example.com" /></label>
+      <label class="row">Subject <input id="subject" value="Proposal follow-up" /></label>
+      <!-- prettier-ignore -->
+      <div id="body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message body" spellcheck="false"><div>Hi Priya,</div><div><br></div><div>Thanks for sending the proposal yesterday. I has read it twice and I think it's a realy strong start.</div><div>Honestly, the budget section is kind of a mess, but in order to move forward we can fix it together.</div><div>Let me know what time works for you next week, and I will send a invite.</div><div><br></div><div>Best,</div><div>Alex</div></div>
+      <footer><button class="send" type="button">Send</button></footer>
+    </section>
+  </body>
+</html>

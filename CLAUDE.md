@@ -7,7 +7,7 @@
 - `docs/PLAN.md`: locked decisions (section 2), architecture (section 3), phases with tasks and exit criteria (section 5). **Follow it.**
 - `docs/EDGE-CASES.md`: edge cases with IDs. Name tests by ID: `it('TXT-07: …')`.
 - `docs/TESTING.md`: test strategy, fixtures, eval gates, manual checklist, release checklist.
-- `docs/USAGE.md`: user-facing behaviour. Keep it true to the build.
+- `docs/USAGE.md`: user-facing behaviour. Keep it true to the build, its pictures too (`NIB_USAGE_SHOTS=1 npx playwright test usage-shots` retakes them).
 
 ## Status
 

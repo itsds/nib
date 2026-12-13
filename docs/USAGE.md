@@ -7,8 +7,8 @@
 | Item | Why | Where |
 |---|---|---|
 | Chrome, Edge, Brave or Arc; or Firefox 142 or newer | Nib is a Chromium extension, and a Firefox add-on (section 14) | Already installed |
-| Git | To download and update Nib | git-scm.com |
-| Node.js LTS (24.x) | To build Nib | nodejs.org |
+| Git | To download and update Nib (not needed with a ready build, section 2) | git-scm.com |
+| Node.js LTS (24.x) | To build Nib (not needed with a ready build, section 2) | nodejs.org |
 | An Anthropic Console account with an API key | Nib calls Claude with **your** key. API billing is separate from a claude.ai subscription. Live checks can run without one on LanguageTool (section 8); rewrites always need it | platform.claude.com → API keys |
 | Optional: Docker | To run a free LanguageTool server for live checks (section 8) | docker.com → Docker Desktop |
 | Optional: Nib Helper (Windows 10 1803+ or 11, macOS 12+) | To rewrite text in any app on your computer, not only in the browser (section 15) | A run of Nib's **Build** workflow on GitHub, or build it (section 15) |
@@ -32,6 +32,14 @@ cd ~/Apps/nib && npm ci && npm run build
 
 > Keep the folder where it is. Chrome loads Nib from that folder, so moving or deleting it breaks Nib. Chrome may sometimes show a notice about developer-mode extensions; that's expected.
 
+**A ready build, without Git or Node.js.** Instead of step 1, take Nib from a run of its **Build** workflow on GitHub (there are no GitHub releases):
+
+1. Signed in to GitHub, open Nib's repository → **Actions** → **Build** → **Run workflow**, keep **Ref** `main` and click **Run workflow**. `docs/TESTING.md` section 9 also lists a finished run for each version.
+2. When the run is done (a few minutes), open it and download **nib-1.4.1-chrome** under **Artifacts**. GitHub zips each artifact: unzip the download, then unzip the `nib-1.4.1-chrome.zip` inside it into a folder that won't move, for example `~/Apps/nib-chrome`.
+3. Go on with step 2 above, and in step 3 select that folder (the one that holds `manifest.json`).
+
+A run keeps its files for 90 days; after that, run the workflow again. Updating is in section 9.
+
 **Firefox:** see section 14. The rest of this guide holds for Firefox too; where Firefox differs, section 14 says so.
 
 ## 3. First run (about 2 minutes)
@@ -43,6 +51,10 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 3. Set your budget (defaults: $1 per day, $10 per month).
 4. Try everything on the **practice page**. It has a one-line box, a text box and a rich text box full of mistakes, and **Start over** puts them back. You can open it again from the popup or Options → **Keyboard shortcuts** → **Try it on the practice page**.
 5. Optional, in Options: add words Nib should never flag (names, company and tech terms) under **Dictionary**, and a short style profile under **Your writing**, e.g. "Friendly but professional. Short sentences. British spelling."
+
+<img src="screenshots/first-run-key.png" width="680" alt="Welcome to Nib, step 1 of 4: the API key field, the Test and Remove saved key buttons, and the green note: Your key works and is saved.">
+
+<img src="screenshots/first-run-sites.png" width="680" alt="Step 2 of 4, where Nib checks as you type: checkboxes for Gmail, Outlook, LinkedIn, claude.ai, ChatGPT, Slack, WhatsApp Web and GitHub, each with its formality">
 
 ## 4. Everyday use
 
@@ -58,6 +70,14 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 | In Figma, or another editor that draws its own text | The same: Nib can't read it | The same steps. In an editor Nib doesn't know, the hotkey opens the **Scratchpad** on the page, which works the same way |
 | In a desktop app (Word, Slack, the Claude app) | Nib itself runs in the browser; Nib Helper reaches the rest (section 15) | Select the text → `Ctrl+Alt+Space` (macOS: `Ctrl+Shift+Space`) → **Polish**: the rewrite replaces it. Without the helper: copy the text → Nib popup → **Scratchpad** → rewrite → **Copy** → paste back |
 
+The pictures in this guide are the real extension, taken by `tests/e2e/usage-shots.spec.ts` with Nib's test engine on a demo email page (`mail.nib.test`), so the suggestions and the rewrite in them are examples.
+
+<img src="screenshots/live-underlines.png" width="720" alt="An email being written. Red underlines under has, realy and a invite, violet under kind of a mess, blue under in order to, and the Badge in the corner of the box showing 5">
+
+**Rewrite:** press `Ctrl+Shift+Space` in the box (or select a part first), or click the Badge. Choose a mode; the rewrite streams in, then **Replace**, **Insert below** or **Copy**. `Ctrl+Z` in the box undoes a Replace.
+
+<img src="screenshots/rewrite.png" width="752" alt="The rewrite panel under the email: the five suggestions with Fix all (3), the modes Fix only, Polish, Professional (chosen), Friendly, Concise, Simplify and Custom, the professional rewrite, and the buttons Replace, Insert below, Copy and Retry">
+
 **Google Docs, Sheets and Slides: one hotkey, one paste.** No setup: the site doesn't need to be one of yours, and Nib asks for no new permission.
 
 1. In your document, select the text and press `Ctrl+C` (on a Mac, `Cmd` for `Ctrl` throughout).
@@ -67,11 +87,15 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 5. Press **Copy**. The panel closes, your document gets the cursor back (your text is normally still selected, so the paste replaces it), and a note says "Copied. Press Ctrl+V in your document."
 6. Press `Ctrl+V`. The rewrite replaces your selection.
 
+<img src="screenshots/google-docs.png" width="900" alt="A Google Docs-style canvas document with the text selected, and Nib's panel From your clipboard: the pasted text, Polish chosen, the rewrite, and Copy with the note Press Copy, then Ctrl+V in your document.">
+
 `Esc` or the hotkey again closes the panel at any step, stops a rewrite and copies nothing; the next press opens an empty panel. If the rewrite was cut off (**Incomplete**), **Copy** stays off until you tick **Allow Copy anyway**, so a half answer doesn't replace your whole selection. Nib never reads your clipboard itself: the text gets to Nib only through the paste you make, and to Anthropic only when you choose a mode. The rewrite is plain text, so Docs pastes it without bold, links or lists.
 
 **The Badge** (the small round button at the box's corner) shows how the box is doing: the number of suggestions, in the colour of the most important one; a pulsing ring while Nib checks; **✓** when it found nothing; **‖** paused; **○** offline; **$** a budget cap is used up; **!** a problem, with the reason in its tooltip.
 
 **The card** opens when you hover an underline (or press `Alt+Shift+J`). It shows the fix and why, with **Dismiss**, **Add to dictionary** (spelling) and **Turn off** that type. **Dismiss** hides that suggestion in that sentence for 30 days, in every tab; the same mistake elsewhere is still marked. Nib remembers a fingerprint of the suggestion, never your text.
+
+<img src="screenshots/card.png" width="885" alt="The card over the underlined word realy: Spelling, the fix really as a button, Looks like a typo, and Dismiss, Add to dictionary and Turn off spelling">
 
 **When something goes wrong**, the message comes with its way out. In the rewrite panel and in the Badge's panel:
 
@@ -87,6 +111,8 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 "Text too long" has no button: select a smaller part and press `Ctrl+Shift+Space` again. Every message, with a picture of each, is in [`docs/ERRORS.md`](ERRORS.md).
 
 **Fix all:** click the Badge → the panel lists the box's suggestions → **Fix all**. This applies only clear spelling, grammar and punctuation fixes, never style, from the last to the first. Any whose text changed meanwhile are skipped, and a note says how many went in, for example "Applied 5 of 6". Click a suggestion in the list to open its card.
+
+<img src="screenshots/badge-panel.png" width="752" alt="The Badge's panel: 5 suggestions, each with the old words struck out, the fix and why, the button Fix all (3), and the rewrite modes below">
 
 **Options** (right-click the toolbar icon → Options), section by section. Every change reaches open tabs at once:
 
@@ -104,6 +130,8 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 | Desktop helper | **Use Nib Helper** on or off, whether it's connected and its hotkey, your Nib ID with **Copy**, and the set-up steps (section 15) |
 | Back up and move settings | Export and import a settings file (section 9) |
 | Diagnostics | Nib's last events for a bug report: **Copy diagnostics**, **Refresh**, **Clear** |
+
+<img src="screenshots/options-sites.png" width="680" alt="Options, Sites: claude.ai, Gmail, LinkedIn and Slack, each with Live checking, its formality and Remove, then Add a site and suggested sites">
 
 ## 5. Keyboard shortcuts
 
@@ -130,6 +158,8 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 - On browser pages, the Web Store and PDFs (in Firefox: its own pages, addons.mozilla.org, reader view and PDFs) it says **Not available on this page**; the Scratchpad still works.
 - Links to the **practice page** and to **Change the hotkey**.
 
+<img src="screenshots/popup.png" width="380" alt="The popup on a site Nib is on for: Check as I type, Formality, Turn off for this site, Pause for 1 hour or until tomorrow, today's and this month's spend, and the Scratchpad">
+
 ## 7. Costs
 
 - Live checks use Claude Haiku 5.5. A typical day of writing costs a few cents.
@@ -138,6 +168,10 @@ Nib opens **Welcome to Nib** in Options. Every step can be skipped; until you fi
 - Options → **Usage** shows, for each month, the estimated cost, checks, rewrites, API calls, tokens and accepted and dismissed suggestions, by model and by day. Months before the last keep their totals only. Numbers and model names only, never text.
 - Checks by your LanguageTool server (section 8) cost $0 and never count toward the caps. **Usage** lists them as "LanguageTool (your server, free)".
 - The Console spend limit is the final safety net.
+
+<img src="screenshots/options-budget.png" width="680" alt="Options, Budget: today and this month against the caps, the daily and monthly cap fields, and Hard stop">
+
+<img src="screenshots/options-usage.png" width="680" alt="Options, Usage for one month: estimated cost, checks, rewrites, API calls, tokens, accepted and dismissed suggestions, then the same by model and by day">
 
 ## 8. Checking with LanguageTool (free, no API key)
 
@@ -166,6 +200,8 @@ java -cp languagetool-server.jar org.languagetool.server.HTTPServer --port 8081
 1. The address is `http://localhost:8081` by default. Click **Test connection**: you should see ✓ with LanguageTool's version. Nib sends a fixed test sentence, never your text.
 2. Choose **LanguageTool** or **Hybrid**. Chrome asks once for access to `localhost`, which is your server: allow it. If you don't, nothing changes.
 
+<img src="screenshots/options-engine.png" width="680" alt="Options, Checking engine: Claude (default), LanguageTool or Hybrid, the LanguageTool server address http://localhost:8081, Save address and Test connection">
+
 | Engine | Finds | Sends what you write to | Cost | Needs |
 |---|---|---|---|---|
 | **Claude** (default) | Spelling, grammar, punctuation, word choice, clarity, tone | Anthropic | A few cents a day | Your API key |
@@ -187,6 +223,8 @@ cd ~/Apps/nib && git pull && npm ci && npm run build
 ```
 
 Then `chrome://extensions` → Nib → **reload** (↻). Open tabs on the sites you turned on get the new version by themselves; on other sites the next hotkey press starts it.
+
+With a ready build (section 2): download the new build, delete the old files in Nib's folder and unzip the new `nib-…-chrome.zip` into that same folder, then **reload** Nib the same way. Keep the folder's place: Chrome ties your settings and key to it.
 
 In Firefox, sign the new version and install it over the old one (section 14).
 
