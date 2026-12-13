@@ -24,6 +24,7 @@ const pages = [
   'layout-torture',
   'chat',
   'canvas-editor',
+  'compose',
 ];
 
 export default defineConfig({

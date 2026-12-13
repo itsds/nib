@@ -73,10 +73,12 @@ export const test = base.extend<Fixtures>({
     expect(errors, 'console errors from the extension').toEqual([]);
   },
 
-  context: async ({ consoleErrors }, use) => {
+  // `test.use({ deviceScaleFactor: 2 })` gives sharp pictures (usage-shots.spec.ts); unset, it's 1.
+  context: async ({ consoleErrors, deviceScaleFactor }, use) => {
     const context = await chromium.launchPersistentContext('', {
       channel: 'chromium',
       args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`],
+      ...(deviceScaleFactor ? { deviceScaleFactor } : {}),
     });
     const watch = (page: Page) => {
       page.on('console', (msg) => {

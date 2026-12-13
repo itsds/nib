@@ -46,6 +46,12 @@ Phase 6d adds:
 |---|---|
 | `canvas-editor.html` | A Google Docs-style canvas editor: the text is drawn on a `<canvas>`, so none is in the page's DOM; keys go to a hidden same-origin frame built with `document.open()` (so it has the page's address, as Docs' does); the editor keeps its own selection and does its own copy, cut and paste through the clipboard events. `#model` shows its text and selection for the tests, `#events` counts the clipboard, input and key events that reach the page's document from outside the editor (CLP-10), and `window.canvasEditor.setText()` sets a long text without typing it (CLP-05). The E2E also serves it at `https://docs.google.com/document/d/nib-e2e/edit` (`tests/e2e/canvas.ts`) |
 
+For the pictures in `docs/USAGE.md`:
+
+| Fixture | Simulates |
+|---|---|
+| `compose.html` | A plain email compose window (To, Subject, a contenteditable body with a few mistakes, Send), served at `https://mail.nib.test`. `tests/e2e/usage-shots.spec.ts` walks through first run, live checks, a rewrite, the Google Docs panel, the popup and Options on it, and `NIB_USAGE_SHOTS=1` saves the pictures to `docs/screenshots/` |
+
 Two dependency notes, to keep `npm audit` clean: Draft.js pins an old `immutable`, so
 `package.json` overrides it to 3.8.4 (same 3.x API, with the security fixes), and
 Quill is pinned to 2.0.2 because the advisory GHSA-v3m3-f69x-jf25 affects 2.0.3 only.

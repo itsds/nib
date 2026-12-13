@@ -4,6 +4,10 @@ A personal, Grammarly-style writing assistant for the browser. Nib underlines re
 
 **Status:** v1.4. Phases 0 to 4 are done, and Phase 5 (hardening and release v1.0) is done except for the steps that need a person or an API key: the manual checklist on real sites, the final prompt eval and three days of real use (the 4-hour soak passed on GitHub Actions in 1.4.1). Phase 6c adds a second live-check engine: a LanguageTool server you run (Docker or Java), alone or as a hybrid with Claude, chosen in Options → **Checking engine**. Rewrites always use Claude. Phase 6a brings Nib to Firefox (142 or newer) with the same features, as a temporary add-on or your own copy signed by Mozilla as an unlisted add-on. Phase 6d makes Google Docs, Sheets and Slides (and other editors Nib can't read) one hotkey and one paste: copy in your document, press the hotkey, paste into Nib's panel, choose a mode, **Copy**, paste back. Nib reads nothing from those pages, never reads your clipboard itself and asks for no new permission. Phase 6b adds **Nib Helper**, an optional program for Windows and macOS: select text in any app (Word, the Slack or Claude app), press its hotkey, pick a mode, and the rewrite is pasted back. It hands the text to Nib in the browser over native messaging, so your key, prompts, settings and budget stay in Nib, and puts your clipboard back. See [CHANGELOG.md](CHANGELOG.md). Nib tests and saves your API key and rewrites text on any site: the hotkey, the Nib badge or the context menu open a panel that streams a rewrite you can Replace, Insert below or Copy, and `Ctrl+Z` undoes it. On sites you turn on, Nib checks as you write: after a pause it underlines mistakes in red, blue or violet, a card offers the fix with Accept, Dismiss, Add to dictionary and Turn off, the Badge counts the suggestions and offers **Fix all**, and sending a message clears its underlines. A first run walks you through the key, your sites and a budget. Options manages your sites, dictionary, style profile and checking settings, daily and monthly caps with a hard stop, usage by month, model and day, diagnostics for bug reports, keyboard shortcuts, and settings export and import. The popup turns Nib on or off per site, sets its formality, pauses it, shows the day's and month's spend and has a Scratchpad, and there is a practice page. Nib reads every common editor exactly (Gmail, Outlook, ProseMirror, Lexical, Quill, Draft.js, Slate, TinyMCE, CKEditor 5, frames and shadow roots) and edits only the characters a fix changes. See the status table in [CLAUDE.md](CLAUDE.md) and the phases in [docs/PLAN.md](docs/PLAN.md).
 
+<img src="docs/screenshots/card.png" width="720" alt="Nib in an email: red, violet and blue underlines, and the card for realy offering really, with Dismiss, Add to dictionary and Turn off spelling">
+
+More pictures, of first run, rewrites, Google Docs, the popup and Options, are in [docs/USAGE.md](docs/USAGE.md).
+
 ## Quick start
 
 You need Node.js 24 LTS (22.18 or newer works), Git, and a Chromium browser (Chrome, Edge, Brave or Arc) or Firefox 142 or newer.
@@ -16,7 +20,7 @@ git clone https://github.com/<you>/nib.git ~/Apps/nib
 cd ~/Apps/nib && npm ci && npm run build
 ```
 
-1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick `~/Apps/nib/.output/chrome-mv3`.
+1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick `~/Apps/nib/.output/chrome-mv3`. No Node.js? Take a ready build from the **Build** workflow instead ([docs/USAGE.md](docs/USAGE.md) section 2).
 2. The Nib options page opens. Paste your Anthropic API key (Console → API keys) and click **Test**. You should see ✓.
 3. Set a monthly spend limit in the Anthropic Console as a safety net.
 
