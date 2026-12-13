@@ -56,9 +56,9 @@ export function describeDesktop(status: DesktopStatus): string {
       return `Connected to Nib Helper ${helper.version}. Select text in any app and press ${helper.hotkey}.`;
     }
     case 'update-helper':
-      return 'Nib Helper is older than Nib. Download the helper from the same release as Nib.';
+      return 'Nib Helper is older than Nib. Get the helper of the same version as Nib: from a run of Nib’s Build workflow on GitHub, or build it with helper/packaging.';
     case 'update-nib':
-      return 'Nib Helper is newer than Nib. Update Nib to the same release.';
+      return 'Nib Helper is newer than Nib. Update Nib to the same version as the helper.';
     case 'failed':
       return 'Nib couldn’t reach Nib Helper after several tries. Make sure it’s running, then click Check again.';
   }

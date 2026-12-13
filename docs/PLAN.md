@@ -2,7 +2,7 @@
 
 > **Working name:** Nib (the tip of a pen). Rename with one find-and-replace if your repo uses another name.
 > **What it is:** a personal, Grammarly-style writing assistant for the browser, powered by the Claude API.
-> **Status:** Phase 0 done (0.0.1) · Phase 1 done (0.1.0) · Phases 2 to 4 done (0.2.0 to 0.4.0) · Phase 5 done (1.0.0; open: the steps that need a person or an API key) · Phase 6c done (1.1.0) · Phase 6a done (1.2.0) · Phase 6d done (1.3.0) · Phase 6b done (1.4.0; open: the checks on Windows and macOS). No tags and no GitHub releases: a version is its merge commit (D-12). `CLAUDE.md` has the details
+> **Status:** Phase 0 done (0.0.1) · Phase 1 done (0.1.0) · Phases 2 to 4 done (0.2.0 to 0.4.0) · Phase 5 done (1.0.0; open: the steps that need a person or an API key) · Phase 6c done (1.1.0) · Phase 6a done (1.2.0) · Phase 6d done (1.3.0) · Phase 6b done (1.4.0; open: the checks on Windows and macOS) · 1.4.1 follow-up (the helper's wording, the soak on GitHub Actions). No tags and no GitHub releases: a version is its merge commit (D-12). `CLAUDE.md` has the details
 > **Plan date:** 2026-12-07
 
 ## 0. How to read these documents
@@ -564,7 +564,8 @@ Tasks
 - [ ] 5.1 The full manual checklist on every Tier 1 site (and Tier 2 as best effort). Record results in `docs/TESTING.md`.
   - **Open: yours, with a real key.** The results tables are ready in `docs/TESTING.md` section 6.1: G1–G12 per Tier 1 site, every `SITE-*` row, P1–P4, the accessibility checks A1–A3 (section 6.2), the pages Nib can't work on, Tier 2 and a bugs table.
 - [ ] 5.2 Soak test: 4 hours of simulated typing on fixtures. Memory stays flat (under 5 MB growth), with no leaked observers.
-  - **Open: yours.** `npm run test:soak` (`tests/long/soak.spec.ts`, MockEngine, not in CI). Two runs in the cloud session were stopped by restarts of its machine: the first at about 3.5 hours with no report, the second at minute 122. Since then the soak writes its report at every sample. Report: `tests/long/reports/2026-12-09-soak-stopped-at-122min.md`. Every limit was met up to minute 122: worst heap growth 1.51 MB in the Gmail-like tab, 1.11 MB in the chat tab and 0.68 MB in the service worker; nothing left watching a closed window; no closed field in memory; no errors. To finish: run `npm run test:soak` on a computer that stays awake for about 4 hours, commit the report it writes to `tests/long/reports/`, then tick this box and the release-checklist item.
+  - `npm run test:soak` (`tests/long/soak.spec.ts`, MockEngine, not in CI). Two runs in the cloud session were stopped by restarts of its machine: the first at about 3.5 hours with no report, the second at minute 122. Since then the soak writes its report at every sample. Report: `tests/long/reports/2026-12-09-soak-stopped-at-122min.md`. Every limit was met up to minute 122: worst heap growth 1.51 MB in the Gmail-like tab, 1.11 MB in the chat tab and 0.68 MB in the service worker; nothing left watching a closed window; no closed field in memory; no errors.
+  - **Running on GitHub Actions (1.4.1, task 1.4.1.3).** The **Soak** workflow (`.github/workflows/soak.yml`, `docs/TESTING.md` section 8) runs the full 240 minutes on a GitHub runner and commits the report it writes to `tests/long/reports/`. When a run meets every limit, this box and the release-checklist item are ticked.
 - [x] 5.3 Stress test: 10 compose windows, a 20,000-character field, pasting 50 paragraphs.
   - `npm run test:stress` (`tests/long/stress.spec.ts`, MockEngine, about a minute, not in CI). Report: `tests/long/reports/2026-12-08-stress.md`. It found RWR-17 (with text too long or empty, focus stayed in the editor and Esc couldn't close the panel), now fixed.
 - [x] 5.4 Accessibility pass: keyboard only; screen reader labels; focus never trapped or lost.
@@ -789,6 +790,25 @@ Exit criteria
 - [x] After a rewrite through the helper, the profile scan finds neither the text nor the rewrite, and the helper wrote no text to disk.
 
 Your hands-on check: on Windows and on macOS, in Notepad or TextEdit, Word, and the Slack or Claude desktop app: select → hotkey → Polish → the selection is replaced and your clipboard is what it was (steps in the PR, split into ones that need no API key and ones that do).
+
+#### 1.4.1 follow-up (after Phase 6b)
+
+**Goal:** a patch, not a phase. The shipped words no longer send you to a release page, which doesn't exist (D-12), and task 5.2's 4-hour soak runs on GitHub Actions, because a cloud session's machine restarts before 4 hours. Nib and Nib Helper are 1.4.1 together. No new permission, no change to what Nib sends or stores, and no protocol change (a 1.4.0 helper still works with Nib 1.4.1, and the other way round).
+
+Tasks
+- [x] 1.4.1.1 The wording. Options → **Desktop helper** says where Nib Helper comes from: a run of Nib's Build workflow on GitHub, or built with `helper/packaging` (it said "on Nib's release page"). The version messages say "the same version" (they said "the same release"): Options' `update-helper` and `update-nib` (`src/entrypoints/options/desktop-actions.ts`) and the helper's three (`helper/internal/flow/messages.go`). DSK-32's unit and Go tests check the new words, the mismatch found mid-rewrite included, and that none speaks of a release; the desktop E2E checks the Options text. USAGE section 15 loses its notes about the old words.
+- [x] 1.4.1.2 Version 1.4.1 in `package.json` and `helper/internal/version/version.go` (the Build workflow refuses a helper whose version isn't Nib's); `CHANGELOG.md`.
+- [ ] 1.4.1.3 The **Soak** workflow (`.github/workflows/soak.yml`): `npm run test:soak` for 240 minutes on an Ubuntu runner, set up as CI's check job; the report kept as the artifact `soak-report` and committed to the PR's branch by the only job that may write; run on its own PR (workflow_dispatch works once it's on `main`). Every limit met closes task 5.2; a limit that fails is a bug: an edge-case row, a fix and another run.
+- [ ] 1.4.1.4 After the merge, a later session adds 1.4.1's row, with its merge commit, to "How to get a version" in `docs/TESTING.md` section 9.
+
+Edge cases: `DSK-32` (its words), and the soak's limits (task 5.2).
+
+Exit criteria
+- [ ] `npm run check`, `npm run test:e2e`, `cd helper && go test ./...` and `npm run test:e2e:desktop` green, locally and in CI.
+- [x] No shipped text points to a release page or "the same release"; USAGE matches the build.
+- [ ] The Soak workflow's 240-minute run on its PR meets every limit, and its report is committed.
+
+Your hands-on check: Options → **Desktop helper** names the Build workflow and `helper/packaging`, and with a 1.4.1 helper Options says "Connected to Nib Helper 1.4.1" (steps in the PR, split into ones that need no API key and ones that do).
 
 ---
 

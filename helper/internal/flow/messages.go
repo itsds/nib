@@ -29,11 +29,14 @@ const (
 	msgAccessibility = "To copy your selection and paste the rewrite, Nib Helper needs Accessibility: System Settings → Privacy & Security → Accessibility → Nib Helper."
 
 	// MsgNoBrowser is DSK-25's message.
-	MsgNoBrowser    = "Open Chrome (or Firefox) with Nib, then press the hotkey again."
-	msgNoBrowser    = MsgNoBrowser + " If it's open, turn on Desktop helper in Nib's Options."
-	msgUpdateHelper = "Nib is newer than Nib Helper. Download the helper from the same release as Nib."
-	msgUpdateNib    = "Nib Helper is newer than Nib. Update Nib to the same release."
-	msgUpdateEither = "Nib and Nib Helper are from different releases. Use both from the same release."
+	MsgNoBrowser = "Open Chrome (or Firefox) with Nib, then press the hotkey again."
+	msgNoBrowser = MsgNoBrowser + " If it's open, turn on Desktop helper in Nib's Options."
+
+	// DSK-32's messages. There are no releases (PLAN D-12): the helper comes
+	// from a run of the Build workflow, or is built with helper/packaging.
+	msgUpdateHelper = "Nib is newer than Nib Helper. Get the helper of the same version as Nib: from a run of Nib's Build workflow on GitHub, or build it with helper/packaging."
+	msgUpdateNib    = "Nib Helper is newer than Nib. Update Nib to the same version as the helper."
+	msgUpdateEither = "Nib and Nib Helper are different versions. Use the same version of both."
 
 	// MsgNothingSelected is DSK-06's message.
 	MsgNothingSelected = "Select some text first."

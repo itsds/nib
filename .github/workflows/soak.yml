@@ -1,0 +1,206 @@
+name: Soak
+
+# The soak test (docs/PLAN.md task 5.2): `npm run test:soak` for 4 hours on a
+# GitHub runner, with the E2E build (MockEngine: no API calls, no key, no
+# secrets). A cloud session's machine restarts before 4 hours; a runner
+# doesn't need a computer that stays awake.
+#
+# The report, tests/long/reports/<date>-soak-<minutes>min.md, is this run's
+# artifact `soak-report`. For a pull request from this repository, or a run by
+# hand on a branch other than main, the `report` job also commits it to that
+# branch: it is the only job that may write, and it pushes nothing else. A
+# commit pushed by a workflow starts no other workflow. Nothing here creates a
+# tag or a release (PLAN D-12).
+#
+# Code that already passed a soak of the same length, with only docs and
+# reports changed since, isn't soaked again: the run says which report and
+# commit passed (`force` runs it anyway).
+run-name: Soak ${{ github.event_name == 'pull_request' && format('PR {0}', github.event.pull_request.number) || github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Minutes of writing (240 for PLAN 5.2; fewer for a trial)
+        required: true
+        default: '240'
+        type: string
+      force:
+        description: Run even if this code already passed a soak of that length
+        required: false
+        default: false
+        type: boolean
+  # A pull request that changes this file runs it, so the workflow is proven
+  # before it merges (workflow_dispatch works only once the file is on main).
+  pull_request:
+    paths:
+      - .github/workflows/soak.yml
+
+permissions:
+  contents: read
+
+# A new push to the pull request stops the soak of the old one.
+concurrency:
+  group: soak-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  soak:
+    name: Soak test
+    runs-on: ubuntu-latest
+    # A few minutes to set up and build, the soak itself (240 minutes at
+    # most), and up to 15 more for its last round and report.
+    timeout-minutes: 300
+    env:
+      SOAK_MINUTES: ${{ inputs.minutes || '240' }}
+      FORCE: ${{ inputs.force || false }}
+    outputs:
+      report: ${{ steps.report.outputs.file }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Was this code soaked already?
+        id: done
+        run: |
+          set -euo pipefail
+          if [[ ! "$SOAK_MINUTES" =~ ^[0-9]+$ ]] || ((SOAK_MINUTES < 1 || SOAK_MINUTES > 240)); then
+            echo "::error::Minutes must be a whole number from 1 to 240."
+            exit 1
+          fi
+          if [ "$FORCE" = true ]; then exit 0; fi
+          shopt -s nullglob
+          reports=(tests/long/reports/*-soak-"$SOAK_MINUTES"min.md)
+          for f in $(printf '%s\n' "${reports[@]}" | sort -r); do
+            # A passing report this workflow committed names the commit it
+            # tested, in backticks.
+            grep -q '^\*\*Result: pass\.\*\*' "$f" || continue
+            # shellcheck disable=SC2016
+            sha=$(sed -n 's/^Tested by the Soak workflow on commit `\([0-9a-f]\{40\}\)`.*/\1/p' "$f" | head -n 1)
+            if [ -z "$sha" ] || ! git cat-file -e "$sha^{commit}" 2>/dev/null; then continue; fi
+            # Anything changed since that commit, besides docs and reports?
+            changed=$(git diff --name-only "$sha" HEAD)
+            other=$(printf '%s\n' "$changed" |
+              grep -vE '^(docs/|tests/long/reports/|README\.md$|CHANGELOG\.md$|CLAUDE\.md$)|^$' || true)
+            if [ -n "$other" ]; then continue; fi
+            echo "sha=$sha" >>"$GITHUB_OUTPUT"
+            echo "::notice title=Soak already passed::$f: commit $sha passed the $SOAK_MINUTES-minute soak, and only docs and reports changed since, so it isn't run again."
+            {
+              echo "## Soak: already passed"
+              echo
+              echo "\`$f\`: commit \`$sha\` passed the $SOAK_MINUTES-minute soak, and only docs and reports changed since. Run the workflow by hand with **force** to soak it again."
+            } >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          done
+
+      - uses: actions/setup-node@v4
+        if: steps.done.outputs.sha == ''
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        if: steps.done.outputs.sha == ''
+        run: npm ci
+
+      - name: Install Chromium for Playwright
+        if: steps.done.outputs.sha == ''
+        run: npx playwright install --with-deps chromium
+
+      - name: Soak test (mock engine, no API calls)
+        if: steps.done.outputs.sha == ''
+        run: npm run test:soak
+
+      # Also after a failed or timed-out soak: the report is written at every
+      # sample, so it holds what was measured.
+      - name: The report
+        id: report
+        if: (success() || failure()) && steps.done.outputs.sha == ''
+        env:
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          # The report this run wrote: new or changed under tests/long/reports.
+          file=$(git status --porcelain --untracked-files=all -- tests/long/reports |
+            sed -n "s/^.. \(tests\/long\/reports\/.*-soak-${SOAK_MINUTES}min\.md\)$/\1/p" |
+            xargs -r ls -t | head -n 1)
+          if [ -z "$file" ]; then
+            echo "::error::The soak wrote no report."
+            exit 1
+          fi
+          {
+            echo
+            echo "Tested by the Soak workflow on commit \`$SHA\`, run $RUN (attempt $ATTEMPT), on ${ImageOS:-ubuntu} (image ${ImageVersion:-unknown}), Node $(node --version)."
+          } >>"$file"
+          result=$(grep -m 1 -E '^\*\*(Result|In progress)' "$file" | sed 's/\*\*//g' | cut -c 1-900)
+          if grep -q '^\*\*Result: pass\.\*\*' "$file"; then
+            echo "::notice title=Soak result::$result"
+          else
+            echo "::error title=Soak result::$result"
+          fi
+          cat "$file" >>"$GITHUB_STEP_SUMMARY"
+          echo "file=$file" >>"$GITHUB_OUTPUT"
+
+      - name: Upload the report
+        if: steps.report.outputs.file != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: soak-report
+          path: ${{ steps.report.outputs.file }}
+          if-no-files-found: error
+
+  report:
+    name: Commit the report
+    needs: soak
+    # The report of a pull request from this repository goes to its branch; a
+    # run by hand commits it only on a branch other than main.
+    if: >-
+      (success() || failure()) && needs.soak.outputs.report != '' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'workflow_dispatch' && github.ref_name != github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+      FILE: ${{ needs.soak.outputs.report }}
+      RUN: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: soak-report
+          path: tests/long/reports
+
+      - name: Commit it to the branch
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$FILE"
+          if git diff --cached --quiet; then
+            echo "The branch has this report already."
+            exit 0
+          fi
+          result=$(grep -m 1 -oE '^\*\*(Result: [A-Za-z]+|In progress)' "$FILE" | tr -d '*' || true)
+          git commit -q -m "Soak report: ${result:-no result} ($(basename "$FILE"))" \
+            -m "Written by the Soak workflow, run $RUN (PLAN 5.2)."
+          for attempt in 1 2 3 4; do
+            if git push origin "HEAD:refs/heads/$BRANCH"; then
+              echo "::notice title=Soak report committed::$FILE on $BRANCH"
+              exit 0
+            fi
+            sleep $((attempt * 5))
+            git pull --rebase origin "$BRANCH"
+          done
+          echo "::error::Couldn't push the report to $BRANCH."
+          exit 1

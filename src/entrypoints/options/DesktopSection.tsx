@@ -67,7 +67,8 @@ export function DesktopSection() {
         Rewrite text in any app on your computer (Word, Notepad, TextEdit, the Slack or Claude app):
         select it, press the helper’s hotkey and pick a mode. Nib does the rewrite here, with your
         key, settings and budget, and Nib Helper pastes it back. Nib Helper is a separate program
-        for Windows and macOS, on Nib’s release page.
+        for Windows and macOS: download it from a run of Nib’s Build workflow on GitHub, or build it
+        yourself with <code>helper/packaging</code>.
       </p>
       <label class="check">
         <input

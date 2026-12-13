@@ -1,6 +1,23 @@
 # Changelog
 
-All notable changes to Nib. Versions follow [semantic versioning](https://semver.org); each phase of `docs/PLAN.md` is one release. Dates are when the phase was merged. There are no tags and no GitHub releases: a version is its merge commit on `main` (`docs/TESTING.md` section 9 lists them, and its Build workflow makes a version's zips).
+All notable changes to Nib. Versions follow [semantic versioning](https://semver.org); each phase of `docs/PLAN.md` is one version, and a fix between phases is a patch version (1.4.1). Dates are when the version was merged. There are no tags and no GitHub releases: a version is its merge commit on `main` (`docs/TESTING.md` section 9 lists them, and its Build workflow makes a version's zips).
+
+## [1.4.1] — The helper's wording, and the soak on GitHub Actions (follow-up to Phase 6b, 2026-12-13)
+
+A patch: Nib and Nib Helper no longer send you to a release page, which doesn't exist (there are no GitHub releases, PLAN D-12), and the 4-hour soak test runs on GitHub. No new permission, no change to what Nib sends or stores, and the same protocol: a 1.4.0 helper still works with Nib 1.4.1.
+
+### Changed
+
+- Options → **Desktop helper** says where Nib Helper comes from: "download it from a run of Nib’s Build workflow on GitHub, or build it yourself with `helper/packaging`" (it said "on Nib’s release page").
+- When Nib and the helper don't match, Options and the helper say "the same version" instead of "the same release": "Get the helper of the same version as Nib: from a run of Nib’s Build workflow on GitHub, or build it with helper/packaging.", "Update Nib to the same version as the helper." and "Nib and Nib Helper are different versions. Use the same version of both."
+- Nib and Nib Helper are 1.4.1. Use them together: the Build workflow refuses a helper whose version isn't Nib's.
+- `docs/USAGE.md` section 15 no longer asks you to read the old words differently, and names the 1.4.1 files.
+- The soak's report keeps the date it started in its file name, so a run past midnight writes one file.
+
+### Added
+
+- The **Soak** workflow (`.github/workflows/soak.yml`): `npm run test:soak` for 240 minutes on a GitHub runner, with the mock engine and no secrets. The report is the run's artifact and, for a pull request, is committed to its branch by the only job that may write. A pull request that changes the workflow runs it; on `main`, run it by hand. Code that already passed, with only docs changed since, isn't soaked again.
+- Tests: DSK-32's words, word for word, in the unit and Go tests, with the mismatch found mid-rewrite and a check that no message speaks of a release; the desktop E2E checks the Options text.
 
 ## [1.4.0] — Desktop helper (Phase 6b, merged 2026-12-12)
 

@@ -37,6 +37,7 @@ No key yet? Live checks can run on LanguageTool, free and on your computer: star
 | `npm run check` | Typecheck, lint, format check, unit tests with coverage |
 | `npm run test:e2e` | Builds with the mock engine, then runs Playwright against the real extension. Costs nothing |
 | `npm run test:soak` / `npm run test:stress` | The long runs: a 4-hour soak and the stress cases, on fixtures with the mock engine. Not in CI |
+| GitHub → Actions → **Soak** → **Run workflow** | The 4-hour soak on a GitHub runner, so no computer has to stay awake; its report is the run's artifact and is committed to the branch. A pull request that changes the workflow runs it too. [docs/TESTING.md](docs/TESTING.md) section 8 |
 | `npm run build:debug` | A developer build with the debug overlay, in `.output/chrome-mv3-debug` |
 | `npm run zip` | Zips the production build into `.output/nib-<version>-chrome.zip` |
 | `npm run build:firefox` / `npm run zip:firefox` | The Firefox build in `.output/firefox-mv3`, and its zip with the sources zip next to it |

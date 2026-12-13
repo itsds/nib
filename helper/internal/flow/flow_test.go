@@ -81,6 +81,16 @@ func (r *rig) noticeHas(t *testing.T, part string) {
 	t.Fatalf("no notice says %q: %v", part, r.ui.Notices)
 }
 
+// noRelease: no notice points to a release; there are none (PLAN D-12).
+func (r *rig) noRelease(t *testing.T) {
+	t.Helper()
+	for _, n := range r.ui.Notices {
+		if strings.Contains(strings.ToLower(n.Title+" "+n.Text), "release") {
+			t.Fatalf("a notice speaks of a release: %v", n)
+		}
+	}
+}
+
 func answer(result hub.Result, err error) func(context.Context, hub.Request, func(hub.Event)) (hub.Result, error) {
 	return func(context.Context, hub.Request, func(hub.Event)) (hub.Result, error) { return result, err }
 }
@@ -512,13 +522,27 @@ func TestFlow(t *testing.T) {
 	})
 
 	t.Run("DSK-32: a protocol mismatch says which one to update and touches nothing", func(t *testing.T) {
-		for state, part := range map[hub.State]string{hub.UpdateHelper: "Download the helper", hub.UpdateNib: "Update Nib"} {
+		for state, part := range map[hub.State]string{
+			hub.UpdateHelper: "Get the helper of the same version as Nib: from a run of Nib's Build workflow on GitHub, or build it with helper/packaging.",
+			hub.UpdateNib:    "Update Nib to the same version as the helper.",
+		} {
 			r := newRig("hello")
 			r.bridge.State = state
 			r.run(t, flow.NoBrowser)
 			r.noticeHas(t, part)
+			r.noRelease(t)
 			r.untouched(t)
 		}
+	})
+
+	t.Run("DSK-32: a protocol mismatch found mid-rewrite says to use the same version of both, pastes nothing", func(t *testing.T) {
+		r := newRig("hello")
+		r.bridge.Answer = answer(hub.Result{}, hub.ErrUpdate)
+		r.run(t, flow.NoBrowser)
+		r.noticeHas(t, "Use the same version of both.")
+		r.noRelease(t)
+		r.notPasted(t, "hello")
+		r.clipboardBack(t)
 	})
 
 	t.Run("DSK-29: the connection drops during the rewrite: say so, paste nothing", func(t *testing.T) {
