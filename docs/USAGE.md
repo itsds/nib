@@ -336,7 +336,7 @@ It runs on Windows 10 (version 1803 or newer) and 11, and macOS 12 or newer, wit
 
 Take the helper from a run of Nib's **Build** workflow on GitHub, or build it yourself (below, **Build it yourself**); there are no GitHub releases. Options → **Desktop helper** says the same.
 
-1. Signed in to GitHub, open Nib's repository → **Actions** → **Build** → **Run workflow**. **Ref** `main` builds the newest version, the one you get with `git pull` (section 9); a version's commit from `docs/TESTING.md` section 9 builds that version (1.4.0: `d1dbfa6`; the files below then say 1.4.0 instead of 1.4.1). Click **Run workflow**.
+1. Signed in to GitHub, open Nib's repository → **Actions** → **Build** → **Run workflow**. **Ref** `main` builds the newest version, the one you get with `git pull` (section 9); a version's commit from `docs/TESTING.md` section 9 builds that version (1.4.1: `e98ce92`; 1.4.0: `d1dbfa6`, and the files below then say 1.4.0 instead of 1.4.1). Click **Run workflow**.
 2. When the run is done (a few minutes), open it and download **nib-helper-1.4.1-windows** or **nib-helper-1.4.1-macos** under **Artifacts**. GitHub zips each artifact, so the download holds `nib-helper-1.4.1-windows.zip` (or `nib-helper-1.4.1-macos.zip`): unzip the download once, if your browser didn't, to get the file the steps below use.
 3. A run keeps its files for 90 days. After that, run it again.
 
